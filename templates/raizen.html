@@ -43,58 +43,67 @@
     </div>
 </div>
 
-<!-- FILTRO DE PENDÊNCIA -->
-<div class="d-flex gap-2 flex-wrap mb-5">
-    <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if not filtro else 'btn-outline-secondary' }}"
-       href="{{ url_for('raizen.raizen', q=q) }}">
-        Todas <span class="badge badge-light border ms-1">{{ contagens_filtro.total }}</span>
-    </a>
-    <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if filtro == 'pedidos' else 'btn-outline-secondary' }}"
-       href="{{ url_for('raizen.raizen', q=q, filtro='pedidos') }}">
-        <i class="bi bi-file-earmark-arrow-up me-1"></i> Pedidos pendentes <span class="badge badge-light border ms-1">{{ contagens_filtro.pedidos }}</span>
-    </a>
-    <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if filtro == 'propostas' else 'btn-outline-secondary' }}"
-       href="{{ url_for('raizen.raizen', q=q, filtro='propostas') }}">
-        <i class="bi bi-cash-coin me-1"></i> Proposta pendente <span class="badge badge-light border ms-1">{{ contagens_filtro.propostas }}</span>
-    </a>
-    <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if filtro == 'ambos' else 'btn-outline-secondary' }}"
-       href="{{ url_for('raizen.raizen', q=q, filtro='ambos') }}">
-        <i class="bi bi-exclamation-diamond me-1"></i> Ambos <span class="badge badge-light border ms-1">{{ contagens_filtro.ambos }}</span>
-    </a>
+<!-- FILTRO DE PENDÊNCIA (foco em PEDIDOS: o que precisa ser enviado agora x o que já foi cobrado e aguarda retorno) -->
+<div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-5">
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if not filtro else 'btn-outline-secondary' }}"
+           href="{{ url_for('raizen.raizen', q=q) }}">
+            Todas <span class="badge badge-light border ms-1">{{ contagens_filtro.total }}</span>
+        </a>
+        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-danger' if filtro == 'pedidos' else 'btn-outline-danger' }}"
+           href="{{ url_for('raizen.raizen', q=q, filtro='pedidos') }}">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> Pedidos pendentes <span class="badge badge-light border ms-1">{{ contagens_filtro.pedidos }}</span>
+        </a>
+        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-info text-dark' if filtro == 'cobrados' else 'btn-outline-info' }}"
+           href="{{ url_for('raizen.raizen', q=q, filtro='cobrados') }}">
+            <i class="bi bi-clock-history me-1"></i> Cobrados, sem retorno <span class="badge badge-light border ms-1">{{ contagens_filtro.cobrados }}</span>
+        </a>
+    </div>
+    <div class="dropdown">
+        <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="dropdown">
+            <i class="bi bi-sliders me-1"></i> Filtros de proposta
+        </button>
+        <ul class="dropdown-menu shadow-sm border">
+            <li>
+                <a class="dropdown-item {{ 'fw-bold' if filtro == 'propostas' else '' }}" href="{{ url_for('raizen.raizen', q=q, filtro='propostas') }}">
+                    Proposta pendente <span class="text-muted">({{ contagens_filtro.propostas }})</span>
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item {{ 'fw-bold' if filtro == 'ambos' else '' }}" href="{{ url_for('raizen.raizen', q=q, filtro='ambos') }}">
+                    Pedido + Proposta pendentes <span class="text-muted">({{ contagens_filtro.ambos }})</span>
+                </a>
+            </li>
+        </ul>
+    </div>
 </div>
 
 <div class="row g-4">
     {% for unidade in unidades %}
     
     {% set tem_pendencia = unidade.tem_pedido_pendente %}
-    {% set tem_cobrado = unidade.pedidos | selectattr("status", "equalto", "Cobrado") | list | length > 0 %}
+    {% set tem_cobrado = unidade.tem_pedido_cobrado %}
     {% set cliente = unidade.cliente_vinculado %}
-    {% set proposta_critica = cliente and cliente.dias_parado_maximo > critico_dias %}
-    {% set proposta_pendente = unidade.tem_proposta_pendente %}
 
-    {% if tem_pendencia or proposta_critica %}
-        {% set border_color = '#dc3545' if proposta_critica else '#ffc107' %}
+    {# Status do card = status do PEDIDO (o foco da tela). Proposta não entra
+       na cor/ícone principal — fica só como selo discreto, se houver. #}
+    {% if tem_pendencia %}
+        {% set border_color = '#dc3545' %}
         {% set status_icon = 'bi-exclamation-triangle-fill' %}
-        {% set icon_class = 'bg-danger text-white' if proposta_critica else 'bg-warning text-dark' %}
-        {% set status_text = 'Pedidos Pendentes!' if tem_pendencia else 'Proposta parada há +' ~ critico_dias ~ ' dias' %}
-        {% set text_class = 'text-danger' if proposta_critica else 'text-warning' %}
-    {% elif proposta_pendente %}
-        {% set border_color = '#ffc107' %}
-        {% set status_icon = 'bi-cash-coin' %}
-        {% set icon_class = 'bg-warning text-dark' %}
-        {% set status_text = 'Proposta pendente' %}
-        {% set text_class = 'text-warning' %}
+        {% set icon_class = 'bg-danger text-white' %}
+        {% set status_text = 'Pedido pendente — precisa cobrar' %}
+        {% set text_class = 'text-danger' %}
     {% elif tem_cobrado %}
         {% set border_color = '#0dcaf0' %}  {# Azul #}
         {% set status_icon = 'bi-clock-history' %}
         {% set icon_class = 'bg-info text-dark bg-opacity-25' %}
-        {% set status_text = 'Aguardando Retorno' %}
+        {% set status_text = 'Cobrado — aguardando retorno' %}
         {% set text_class = 'text-info' %}
     {% else %}
         {% set border_color = '#e0e0e0' %}  {# Cinza Padrão #}
         {% set status_icon = 'bi-building-fill' %}
         {% set icon_class = 'bg-light text-primary-custom' %}
-        {% set status_text = 'Sem pendências' %}
+        {% set status_text = 'Sem pedido pendente' %}
         {% set text_class = 'text-muted' %}
     {% endif %}
     
@@ -163,34 +172,29 @@
                     </div>
                 </div>
 
-                {% if cliente and cliente.propostas %}
-                <div class="d-flex justify-content-between align-items-center mb-3 p-2 rounded-3 {{ 'bg-danger bg-opacity-10' if cliente.valor_pendente > 0 else 'bg-success bg-opacity-10' }}">
-                    <span class="small fw-bold text-dark"><i class="bi bi-cash-coin me-1"></i>{{ cliente.qtd_pendentes }} proposta(s) pendente(s)</span>
-                    {% if cliente.valor_pendente > 0 %}
-                        <span class="badge bg-danger">{{ cliente.valor_pendente | moeda }}</span>
-                    {% else %}
-                        <span class="badge bg-success">Ok</span>
-                    {% endif %}
-                </div>
-                {% endif %}
-
-                <hr class="border-light">
-
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.7rem;">Último Pedido</span>
                     {% if unidade.pedidos %}
                         {% set ultimo = unidade.pedidos[-1] %}
                         {% if ultimo.status == 'Pendente' %}
-                            <span class="badge bg-warning text-dark shadow-sm fw-normal">{{ ultimo.data_upload.strftime('%d/%m') }}</span>
+                            <span class="badge bg-danger shadow-sm fw-normal">Pendente · {{ ultimo.data_upload.strftime('%d/%m') }}</span>
                         {% elif ultimo.status == 'Cobrado' %}
-                            <span class="badge bg-info text-dark shadow-sm fw-normal">{{ ultimo.data_upload.strftime('%d/%m') }}</span>
+                            <span class="badge bg-info text-dark shadow-sm fw-normal">Cobrado · {{ ultimo.data_upload.strftime('%d/%m') }}</span>
                         {% else %}
-                            <span class="badge bg-white text-dark border shadow-sm fw-normal">{{ ultimo.data_upload.strftime('%d/%m') }}</span>
+                            <span class="badge bg-white text-dark border shadow-sm fw-normal">Concluído · {{ ultimo.data_upload.strftime('%d/%m') }}</span>
                         {% endif %}
                     {% else %}
                         <span class="text-muted small">-</span>
                     {% endif %}
                 </div>
+
+                {% if cliente and cliente.qtd_pendentes %}
+                <div class="mt-2 text-end">
+                    <span class="badge bg-light text-muted border fw-normal" style="font-size: 0.7rem;">
+                        <i class="bi bi-cash-coin me-1"></i>{{ cliente.qtd_pendentes }} proposta(s) pendente(s)
+                    </span>
+                </div>
+                {% endif %}
             </div>
             
             <div class="card-footer bg-white border-top-0 pt-0 pb-3">

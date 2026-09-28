@@ -13,7 +13,7 @@ from app.utils.formatters import limpar_input
 bp = Blueprint('raizen', __name__)
 
 
-FILTROS_PENDENCIA_VALIDOS = ('pedidos', 'propostas', 'ambos')
+FILTROS_PENDENCIA_VALIDOS = ('pedidos', 'cobrados', 'propostas', 'ambos')
 
 
 @bp.route('/raizen')
@@ -38,6 +38,8 @@ def raizen():
         # usados tanto pro filtro "pedidos pendentes / proposta pendente /
         # ambos" quanto pelo template pra decidir cor/ícone do card.
         u.tem_pedido_pendente = any(p.status == 'Pendente' for p in u.pedidos)
+        # "Cobrado" = pedido já cobrado/contatado, mas ainda sem retorno/resolução.
+        u.tem_pedido_cobrado = any(p.status == 'Cobrado' for p in u.pedidos)
         u.tem_proposta_pendente = bool(u.cliente_vinculado) and u.cliente_vinculado.status_cobranca == 'Pendente'
 
     # Contagens pro rótulo de cada botão de filtro — sobre o resultado da
@@ -47,6 +49,7 @@ def raizen():
     contagens_filtro = {
         'total': len(unidades),
         'pedidos': sum(1 for u in unidades if u.tem_pedido_pendente),
+        'cobrados': sum(1 for u in unidades if u.tem_pedido_cobrado),
         'propostas': sum(1 for u in unidades if u.tem_proposta_pendente),
         'ambos': sum(1 for u in unidades if u.tem_pedido_pendente and u.tem_proposta_pendente),
     }
@@ -59,26 +62,22 @@ def raizen():
 
     if filtro == 'pedidos':
         unidades = [u for u in unidades if u.tem_pedido_pendente]
+    elif filtro == 'cobrados':
+        unidades = [u for u in unidades if u.tem_pedido_cobrado]
     elif filtro == 'propostas':
         unidades = [u for u in unidades if u.tem_proposta_pendente]
     elif filtro == 'ambos':
         unidades = [u for u in unidades if u.tem_pedido_pendente and u.tem_proposta_pendente]
 
     # --- ORDENAÇÃO INTELIGENTE ---
-    # 3 = Pedido pendente ou proposta crítica (+15 dias) -> Topo
-    # 2 = Tem proposta pendente (sem estar crítica ainda)
-    # 1 = Sem pendência ativa, mas tem pedido cobrado
-    # 0 = Sem nenhuma pendência
+    # O foco da tela é o PEDIDO, não a proposta:
+    # 2 = Pedido pendente (ainda não cobrado) -> precisa de ação agora -> Topo
+    # 1 = Pedido já cobrado, aguardando retorno
+    # 0 = Sem pedido pendente/cobrado
     def get_prioridade(u):
-        tem_pedido_cobrado = any(p.status == 'Cobrado' for p in u.pedidos)
-        cliente = u.cliente_vinculado
-        tem_proposta_critica = bool(cliente) and cliente.dias_parado_maximo > CRITICO_DIAS
-
-        if u.tem_pedido_pendente or tem_proposta_critica:
-            return 3
-        if u.tem_proposta_pendente:
+        if u.tem_pedido_pendente:
             return 2
-        if tem_pedido_cobrado:
+        if u.tem_pedido_cobrado:
             return 1
         return 0
 
