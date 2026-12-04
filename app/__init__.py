@@ -6,7 +6,7 @@ from pathlib import Path
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, abort, flash, redirect, request, session, url_for
+from flask import Flask, abort, flash, g, redirect, request, session, url_for
 
 from app.extensions import db, migrate
 from app.utils.formatters import formatar_cnpj, formatar_moeda, link_whatsapp
@@ -17,20 +17,6 @@ from app.utils.formatters import formatar_cnpj, formatar_moeda, link_whatsapp
 # estiver setado no processo, então isso é seguro nos dois casos. Se o
 # arquivo não existir, não faz nada (sem erro).
 load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), '.env'))
-
-
-def _resolver_credenciais_auth():
-    """AUTH_USER/AUTH_PASSWORD são obrigatórias sempre — não tem fallback de
-    dev aqui como em SECRET_KEY, porque autenticação sem credencial não é
-    autenticação nenhuma. Sem elas, o app nem sobe."""
-    usuario = os.environ.get('AUTH_USER')
-    senha = os.environ.get('AUTH_PASSWORD')
-    if not usuario or not senha:
-        raise RuntimeError(
-            'AUTH_USER e AUTH_PASSWORD precisam estar definidas nas variáveis de '
-            'ambiente — o sistema lida com dados de clientes e não pode ficar '
-            'aberto sem autenticação.')
-    return usuario, senha
 
 
 def _resolver_secret_key():
@@ -70,7 +56,6 @@ def create_app(config_overrides=None):
                 template_folder=os.path.join(os.path.dirname(os.path.dirname(__file__)), 'templates'),
                 static_folder=os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static'))
     app.secret_key = _resolver_secret_key()
-    _resolver_credenciais_auth()  # só valida na subida que AUTH_USER/AUTH_PASSWORD existem
 
     ENDPOINTS_PUBLICOS = {'auth.login', 'static'}
 
@@ -82,7 +67,11 @@ def create_app(config_overrides=None):
                 abort(404)
         if request.endpoint in ENDPOINTS_PUBLICOS:
             return None
-        if not session.get('autenticado'):
+        usuario_id = session.get('usuario_id')
+        g.usuario = db.session.get(models.Usuario, usuario_id) if usuario_id is not None else None
+        if g.usuario is None or not g.usuario.ativo:
+            if usuario_id is not None:
+                session.clear()
             return redirect(url_for('auth.login', next=request.path))
 
     basedir = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
@@ -127,7 +116,7 @@ def create_app(config_overrides=None):
     app.jinja_env.filters['moeda'] = formatar_moeda
     app.jinja_env.filters['whatsapp'] = link_whatsapp
 
-    from app import models  # noqa: F401 garante que os modelos são registrados no db antes das migrations
+    from app import auditoria, models  # noqa: F401 garante que os modelos são registrados no db antes das migrations
 
     from app.routes import register_blueprints
     register_blueprints(app)

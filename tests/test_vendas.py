@@ -112,11 +112,17 @@ def test_intervalo_sobreposto_sinaliza_ausente_e_atualiza_itens(db):
     assert PedidoVenda.query.count() == 3
 
 
-def test_botao_e_upload_restritos_ao_administrador(client, monkeypatch):
-    monkeypatch.setenv('AUTH_USER', 'admin-teste')
-    monkeypatch.setenv('AUTH_PASSWORD', 'senha-admin-teste')
-    monkeypatch.setenv('AUTH_COMERCIAL_USER', 'comercial-teste')
-    monkeypatch.setenv('AUTH_COMERCIAL_PASSWORD', 'senha-comercial-teste')
+def test_botao_e_upload_restritos_ao_administrador(client, db):
+    from app.models import Usuario
+
+    for nome, senha, papel in (
+        ('admin-teste', 'senha-admin-teste', 'admin'),
+        ('comercial-teste', 'senha-comercial-teste', 'comercial'),
+    ):
+        usuario = Usuario(nome=nome, papel=papel)
+        usuario.definir_senha(senha)
+        db.session.add(usuario)
+    db.session.commit()
     assert client.post('/login', data={
         'usuario': 'comercial-teste', 'senha': 'senha-comercial-teste',
     }).status_code == 302

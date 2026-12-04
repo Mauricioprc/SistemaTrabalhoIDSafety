@@ -11,3 +11,5 @@ __all__ = [
     'Cliente', 'Contato', 'Proposta', 'Unidade', 'Pedido', 'Tarefa',
     'IndicadorRetencao', 'NotaNPS', 'ClasseABC', 'RazaoSocialAlias',
 ]
+
+from app.models.usuario import AlteracaoOperacional, Usuario

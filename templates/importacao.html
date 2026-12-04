@@ -33,7 +33,7 @@
     {% endfor %}
 </div>
 
-{% if session.get('administrador') %}
+{% if g.usuario.papel == 'admin' %}
 <section class="card p-3 mb-4">
     <h2 class="h5">Pedidos de venda</h2>
     <form id="importar-vendas" data-sugestao="{{ url_for('importacao.suggest_vendas') }}" action="{{ url_for('importacao.importar_pedidos_venda') }}" method="POST" enctype="multipart/form-data">

@@ -133,7 +133,7 @@ def test_rota_cliente_mostra_bloco_reconquista_quando_sem_comprar(client, db):
     db.session.commit()
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get(f'/cliente/{cliente.id}')
     corpo = resposta.get_data(as_text=True)
@@ -147,7 +147,7 @@ def test_rota_cliente_escapa_razao_social_no_bloco_de_reconquista(client, db):
     db.session.commit()
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get(f'/cliente/{cliente.id}')
     corpo = resposta.get_data(as_text=True)
@@ -165,7 +165,7 @@ def test_rota_cliente_quebra_de_linha_vira_br_real_nao_escapado(client, db):
     db.session.commit()
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get(f'/cliente/{cliente.id}')
     corpo = resposta.get_data(as_text=True)

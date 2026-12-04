@@ -1,7 +1,7 @@
 from datetime import date, datetime
 import secrets
 
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 
 from app.extensions import db
 from app.models import Cliente, ClasseABC, LoteImportacao, RazaoSocialAlias
@@ -27,7 +27,7 @@ def importacao():
     aliases_sem_match = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='sem_match').all()
     aliases_ambiguos = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='ambiguo').all()
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
-    if session.get('administrador') and 'csrf_vendas' not in session:
+    if g.usuario.papel == 'admin' and 'csrf_vendas' not in session:
         session['csrf_vendas'] = secrets.token_urlsafe(32)
     return render_template('importacao.html', fontes=IMPORTADORES,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
@@ -118,7 +118,7 @@ def _periodo_formulario():
 
 
 def _autorizar_vendas():
-    if not session.get('administrador') or not session.get('usuario'):
+    if g.usuario.papel != 'admin':
         abort(403)
     token = session.get('csrf_vendas')
     enviado = request.form.get('csrf_vendas', '')
@@ -149,7 +149,7 @@ def importar_pedidos_venda():
         if not arquivo or not arquivo.filename:
             raise ValueError('Selecione um arquivo CSV')
         inicio, fim = _periodo_formulario()
-        lote, duplicado = importar_vendas(arquivo, inicio, fim, session['usuario'])
+        lote, duplicado = importar_vendas(arquivo, inicio, fim, g.usuario.nome)
     except ValueError as erro:
         flash(str(erro), 'danger')
         return redirect(url_for('importacao.importacao'))
@@ -161,7 +161,7 @@ def importar_pedidos_venda():
 
 @bp.get('/importacao/vendas/lotes/<int:lote_id>')
 def lote_vendas(lote_id):
-    if not session.get('administrador') or not session.get('usuario'):
+    if g.usuario.papel != 'admin':
         abort(403)
     lote = db.get_or_404(LoteImportacao, lote_id)
     return render_template('lote_vendas.html', lote=lote)
