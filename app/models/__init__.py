@@ -4,7 +4,10 @@ from app.models.pedido import Pedido
 from app.models.tarefa import Tarefa
 from app.models.indicadores import IndicadorRetencao, NotaNPS, ClasseABC, RazaoSocialAlias
 
+from app.models.vendas import LoteImportacao, PedidoVenda, PedidoVendaItem
+
 __all__ = [
+    'LoteImportacao', 'PedidoVenda', 'PedidoVendaItem',
     'Cliente', 'Contato', 'Proposta', 'Unidade', 'Pedido', 'Tarefa',
     'IndicadorRetencao', 'NotaNPS', 'ClasseABC', 'RazaoSocialAlias',
 ]
