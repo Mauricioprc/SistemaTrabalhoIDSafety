@@ -1,3 +1,4 @@
+import re
 from urllib.parse import urlparse
 
 from flask import Blueprint, render_template, request, url_for
@@ -82,11 +83,35 @@ def lista():
 @bp.route('/cliente/<int:id>/propostas')
 def propostas_cliente(id):
     """Tela enxuta de Propostas Paradas do cliente — só propostas
-    pendentes, valores totais, contato de cobrança e as mensagens prontas.
+    pendentes, valores totais, contato de cobrança e a mensagem de acompanhamento.
     É pra onde o Painel de Ação (/cobranca) leva ao clicar em "Ver
     proposta"; o Cliente 360 completo continua em /cliente/<id>."""
     c = Cliente.query.options(joinedload(Cliente.propostas)).get_or_404(id)
-    return render_template('propostas_cliente.html', cliente=c, critico_dias=CRITICO_DIAS)
+    pendentes = sorted(
+        (proposta for proposta in c.propostas if proposta.status_cobranca == 'Pendente'),
+        key=lambda proposta: proposta.dias_parado,
+        reverse=True,
+    )
+    solicitantes = _emails_distintos(proposta.email_solicit for proposta in pendentes)
+    cobranca = _emails_distintos([*(proposta.email_aprov for proposta in pendentes), c.emails_cobranca])
+    para = solicitantes or cobranca
+    copia = [email for chave, email in cobranca.items() if chave not in para]
+
+    return render_template(
+        'propostas_cliente.html', cliente=c, critico_dias=CRITICO_DIAS, pendentes=pendentes,
+        emails_para=', '.join(para.values()), emails_copia=', '.join(copia),
+        emails_cobranca=', '.join(cobranca.values()),
+    )
+
+
+def _emails_distintos(campos):
+    emails = {}
+    for campo in campos:
+        for email in re.split(r'[,;\n]+', campo or ''):
+            email = email.strip()
+            if email:
+                emails.setdefault(email.casefold(), email)
+    return emails
 
 
 @bp.route('/cliente/<int:id>')

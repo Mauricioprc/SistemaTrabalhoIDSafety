@@ -3,51 +3,46 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Sistema ID</title>
+    <title>{% block title %}Sistema interno{% endblock %} · ID Safety</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <style>
-        body { font-family: 'Inter', sans-serif; background-color: #f8f9fa; }
-        .navbar-custom { background-color: #ffffff; box-shadow: 0 4px 20px rgba(0,0,0,0.03); padding: 1rem 0; }
-        .brand-logo { text-decoration: none; }
-        .nav-pills-custom .nav-link { color: #6c757d; font-weight: 700; padding: 0.8rem 2rem; border-radius: 50px; font-size: 1.1rem; display: flex; align-items: center; gap: 10px; }
-        .nav-pills-custom .nav-link i { font-size: 1.3rem; }
-        .nav-pills-custom .nav-link:hover { color: var(--primary); background-color: rgba(0,0,0,0.03); }
-        .nav-pills-custom .nav-link.active { background-color: var(--primary); color: #fff !important; box-shadow: 0 6px 15px rgba(0,0,0,0.2); }
-        .nav-pills-custom .nav-link.active i { color: #fff !important; }
-        .user-profile { width: 45px; height: 45px; background-color: #f1f3f5; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--primary); cursor: pointer; transition: 0.2s; font-size: 1.2rem; }
-        .user-profile:hover { background-color: #e9ecef; }
-    </style>
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-custom fixed-top">
-      <div class="container-fluid px-5">
-        <a class="brand-logo" href="/"><i class="bi bi-box-seam-fill text-success" style="font-size: 2.5rem;"></i></a>
-        <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"><span class="navbar-toggler-icon"></span></button>
-        <div class="collapse navbar-collapse justify-content-center" id="navbarNav">
-            <ul class="navbar-nav nav-pills-custom gap-3">
-                <li class="nav-item"><a class="nav-link {% if request.endpoint == 'cobranca.cobranca' %}active{% endif %}" href="/cobranca"><i class="bi bi-stopwatch-fill"></i> Propostas Paradas</a></li>
-                <li class="nav-item"><a class="nav-link {% if request.endpoint == 'radar.radar' %}active{% endif %}" href="/radar"><i class="bi bi-binoculars-fill"></i> Radar</a></li>
-                <li class="nav-item"><a class="nav-link {% if request.endpoint == 'raizen.raizen' or request.endpoint == 'raizen.detalhe_unidade' %}active{% endif %}" href="/raizen"><i class="bi bi-building-fill"></i> Raízen</a></li>
-                <li class="nav-item"><a class="nav-link {% if request.endpoint == 'clientes.lista' or request.endpoint == 'clientes.detalhe_cliente' %}active{% endif %}" href="/clientes"><i class="bi bi-people-fill"></i> Clientes</a></li>
-                <li class="nav-item"><a class="nav-link {% if request.endpoint == 'tarefas.tarefas' %}active{% endif %}" href="/tarefas"><i class="bi bi-kanban-fill"></i> Tarefas</a></li>
-                <li class="nav-item"><a class="nav-link {% if request.endpoint == 'importacao.importacao' %}active{% endif %}" href="/importacao"><i class="bi bi-cloud-upload-fill"></i> Importação</a></li>
-            </ul>
-        </div>
-        <div class="d-none d-lg-flex align-items-center gap-3">
-            <a href="/backup" class="user-profile text-decoration-none" title="Fazer Backup do Sistema">
-                <i class="bi bi-cloud-download-fill"></i>
-            </a>
-            <a href="{{ url_for('auth.logout') }}" class="user-profile text-decoration-none" title="Sair">
-                <i class="bi bi-box-arrow-right"></i>
-            </a>
-        </div>
-      </div>
-    </nav>
-    <div style="height: 120px;"></div>
-    <div class="container">
+    <a class="visually-hidden-focusable skip-link" href="#conteudo">Ir para o conteúdo</a>
+    <header class="workspace-header">
+        <a class="workspace-brand" href="{{ url_for('dashboard.dashboard') }}">
+            <span class="brand-symbol"><i class="bi bi-shield-check" aria-hidden="true"></i></span>
+            ID Safety
+        </a>
+        <button class="btn menu-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#workspace-nav"
+                aria-controls="workspace-nav" aria-expanded="false">
+            <i class="bi bi-list" aria-hidden="true"></i> Menu
+        </button>
+    </header>
+    <div class="workspace-layout">
+        <aside class="workspace-sidebar collapse" id="workspace-nav">
+            <nav class="workspace-nav" aria-label="Menu principal">
+                {% for modulo, endpoint, icone, rotulo in [
+                    ('cobranca', 'cobranca.cobranca', 'stopwatch', 'Propostas paradas'),
+                    ('raizen', 'raizen.raizen', 'building', 'Raízen'),
+                    ('tarefas', 'tarefas.tarefas', 'kanban', 'Tarefas'),
+                    ('importacao', 'importacao.importacao', 'cloud-upload', 'Importação')
+                ] %}
+                {% set ativo = request.blueprint == modulo or (modulo == 'cobranca' and request.endpoint == 'clientes.propostas_cliente') %}
+                <a class="workspace-link{% if ativo %} is-current{% endif %}" href="{{ url_for(endpoint) }}"
+                   {% if ativo %}aria-current="true"{% endif %}>
+                    <i class="bi bi-{{ icone }}" aria-hidden="true"></i>{{ rotulo }}
+                </a>
+                {% endfor %}
+            </nav>
+            <nav class="workspace-nav workspace-utilities" aria-label="Sistema">
+                <a class="workspace-link" href="{{ url_for('dashboard.backup') }}"><i class="bi bi-download" aria-hidden="true"></i>Backup</a>
+                <a class="workspace-link" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sair</a>
+            </nav>
+        </aside>
+        <main class="workspace-content" id="conteudo" tabindex="-1">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -58,9 +53,9 @@
             {% endif %}
         {% endwith %}
         {% block content %}{% endblock %}
+        </main>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script>setTimeout(function() { let alerts = document.querySelectorAll('.alert'); alerts.forEach(function(alert) { var bsAlert = new bootstrap.Alert(alert); bsAlert.close(); }); }, 4000);</script>
     <script>
         // Copia `texto` e troca o ícone do botão clicado por um check por 1s.
         function copiarComFeedback(botao, texto) {

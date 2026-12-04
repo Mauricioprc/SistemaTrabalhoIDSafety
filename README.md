@@ -81,3 +81,24 @@ export FLASK_APP=run.py
 flask db upgrade      # aplica migrations pendentes
 flask db migrate -m "descrição"   # gera uma nova migration a partir de mudanças nos models
 ```
+
+## PDFs de pedidos
+
+Os PDFs ficam em `instance/pedidos_pdfs` e são servidos pelo Flask após o login.
+Mantenha `instance` fora dos diretórios públicos do servidor web.
+
+Para atualizar uma instalação que já tem PDFs:
+
+1. Pause a aplicação e faça uma cópia de segurança da pasta `static/pedidos_pdfs`
+   fora do diretório público **antes** de atualizar o checkout. A atualização
+   remove do Git os PDFs que estavam versionados.
+2. Atualize o código e rode `flask --app run.py mover-pdfs-pedidos` para
+   transferir os arquivos legados ainda presentes na pasta estática. Recupere
+   os arquivos removidos na atualização a partir do backup, mantendo os
+   nomes originais, na pasta `instance/pedidos_pdfs`. Se houver uma colisão
+   de nomes com conteúdo diferente, confira as cópias antes de substituir.
+3. Confira que a pasta estática ficou vazia e que nenhuma configuração do
+   servidor publica `instance`. Reinicie a aplicação e abra um PDF existente
+   pela tela da unidade.
+
+Arquivos removidos do checkout ainda podem existir no histórico do Git.

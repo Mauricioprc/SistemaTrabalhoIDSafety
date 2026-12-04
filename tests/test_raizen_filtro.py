@@ -1,6 +1,6 @@
-"""Filtro de pendência (Pedidos pendentes / Proposta pendente / Ambos) nas
-telas do Raízen — lista de unidades (/raizen) e detalhe (/unidade/<id>)."""
-from datetime import date
+"""Filtros da lista Raízen e pedidos do detalhe da unidade."""
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from app.models import Pedido, Unidade
 from tests.conftest import cria_cliente, cria_proposta
@@ -57,44 +57,19 @@ def test_raizen_filtro_pedidos_mostra_so_unidade_com_pedido_pendente(client, db)
     assert f'/unidade/{sem_pedido.id}"' not in corpo
 
 
-def test_raizen_filtro_propostas_mostra_so_unidade_com_proposta_pendente(client, db):
-    cnpj_com = '10000000000515'
-    com_proposta = cria_unidade(db, 'Unidade Com Proposta', cnpj_com)
-    cliente = cria_cliente(db, cnpj=cnpj_com, razao_social='Cliente Vinculado LTDA')
-    cria_proposta(db, cliente, status_cobranca='Pendente')
-    sem_proposta = cria_unidade(db, 'Unidade Sem Proposta', '10000000000606')
+def test_raizen_filtros_antigos_de_proposta_caem_em_todas(client, db):
+    unidade = cria_unidade(db, 'Unidade com pedidos', '10000000000515')
+    cria_pedido(db, unidade)
+    outra = cria_unidade(db, 'Outra unidade', '10000000000606')
     db.session.commit()
     _login(client)
 
-    resposta = client.get('/raizen?filtro=propostas')
-    corpo = resposta.get_data(as_text=True)
-    assert f'/unidade/{com_proposta.id}"' in corpo
-    assert f'/unidade/{sem_proposta.id}"' not in corpo
-
-
-def test_raizen_filtro_ambos_exige_pedido_e_proposta_pendentes(client, db):
-    cnpj_ambos = '10000000000687'
-    ambos = cria_unidade(db, 'Unidade Ambos', cnpj_ambos)
-    cria_pedido(db, ambos, status='Pendente')
-    cliente = cria_cliente(db, cnpj=cnpj_ambos, razao_social='Cliente Ambos LTDA')
-    cria_proposta(db, cliente, status_cobranca='Pendente')
-
-    so_pedido = cria_unidade(db, 'Unidade So Pedido', '10000000000768')
-    cria_pedido(db, so_pedido, status='Pendente')
-
-    cnpj_so_proposta = '10000000000849'
-    so_proposta = cria_unidade(db, 'Unidade So Proposta', cnpj_so_proposta)
-    cliente2 = cria_cliente(db, cnpj=cnpj_so_proposta, razao_social='Cliente So Proposta LTDA')
-    cria_proposta(db, cliente2, status_cobranca='Pendente')
-
-    db.session.commit()
-    _login(client)
-
-    resposta = client.get('/raizen?filtro=ambos')
-    corpo = resposta.get_data(as_text=True)
-    assert f'/unidade/{ambos.id}"' in corpo
-    assert f'/unidade/{so_pedido.id}"' not in corpo
-    assert f'/unidade/{so_proposta.id}"' not in corpo
+    for filtro in ('propostas', 'ambos'):
+        resposta = client.get('/raizen', query_string={'filtro': filtro})
+        corpo = resposta.get_data(as_text=True)
+        assert f'/unidade/{unidade.id}"' in corpo
+        assert f'/unidade/{outra.id}"' in corpo
+        assert 'Filtros de proposta' not in corpo
 
 
 def test_raizen_filtro_invalido_cai_em_todas(client, db):
@@ -125,74 +100,95 @@ def test_raizen_modal_lancar_pedido_lista_todas_unidades_mesmo_com_filtro_ativo(
 
 # --- /unidade/<id> (detalhe) ---
 
-def test_detalhe_unidade_sem_filtro_mostra_pedidos_e_propostas(client, db):
+def test_detalhe_unidade_mostra_so_pedidos_mesmo_com_filtro_antigo(client, db):
     cnpj = '10000000001173'
     unidade = cria_unidade(db, 'Unidade Detalhe', cnpj)
-    cria_pedido(db, unidade, status='Pendente')
-    cliente = cria_cliente(db, cnpj=cnpj, razao_social='Cliente Detalhe LTDA')
-    cria_proposta(db, cliente, status_cobranca='Pendente')
+    for status in ('Pendente', 'Cobrado', 'Concluído'):
+        cria_pedido(db, unidade, status=status)
+    cliente = cria_cliente(db, cnpj=cnpj)
+    cria_proposta(db, cliente, numero_proposta='PROPOSTA-COMERCIAL-999')
     db.session.commit()
     _login(client)
 
-    resposta = client.get(f'/unidade/{unidade.id}')
-    corpo = resposta.get_data(as_text=True)
-    assert 'Precisa de Ação' in corpo
-    assert 'Propostas' in corpo
+    for filtro in ('', 'pedidos', 'propostas', 'ambos'):
+        resposta = client.get(f'/unidade/{unidade.id}', query_string={'filtro': filtro})
+        assert resposta.status_code == 200
+        corpo = resposta.get_data(as_text=True)
+        assert 'Pedidos pendentes (1)' in corpo
+        assert 'Aguardando retorno (1)' in corpo
+        assert 'Data da cobrança não registrada' in corpo
+        assert 'Histórico recente (1)' in corpo
+        assert 'PROPOSTA-COMERCIAL-999' not in corpo
 
 
-def test_detalhe_unidade_filtro_pedidos_esconde_propostas(client, db):
-    cnpj = '10000000001254'
-    unidade = cria_unidade(db, 'Unidade Filtro Pedidos', cnpj)
-    cria_pedido(db, unidade, status='Pendente')
-    cliente = cria_cliente(db, cnpj=cnpj, razao_social='Cliente Filtro Pedidos LTDA')
-    cria_proposta(db, cliente, status_cobranca='Pendente')
+def test_ja_cobrei_registra_a_data_e_mostra_no_detalhe(client, db):
+    unidade = cria_unidade(db, 'Unidade Cobrança', '10000000001578')
+    pedido = cria_pedido(db, unidade)
     db.session.commit()
     _login(client)
 
-    resposta = client.get(f'/unidade/{unidade.id}?filtro=pedidos')
-    corpo = resposta.get_data(as_text=True)
-    assert 'Precisa de Ação' in corpo
-    assert '💰 Propostas' not in corpo
+    detalhe = f'/unidade/{unidade.id}'
+    resposta = client.get(f'/marcar_cobrado/{pedido.id}', headers={'Referer': detalhe}, follow_redirects=True)
+    assert resposta.status_code == 200
+    assert pedido.status == 'Cobrado'
+    assert pedido.data_cobranca == datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+    assert f'Cobrado em <time datetime="{pedido.data_cobranca.isoformat()}">' in resposta.get_data(as_text=True)
+
+    pedido.data_cobranca = date(2025, 12, 15)
+    db.session.commit()
+    client.get(f'/marcar_cobrado/{pedido.id}')
+    assert pedido.data_cobranca == date(2025, 12, 15)
 
 
-def test_detalhe_unidade_filtro_propostas_esconde_pedidos_pendentes(client, db):
-    cnpj = '10000000001335'
-    unidade = cria_unidade(db, 'Unidade Filtro Propostas', cnpj)
-    cria_pedido(db, unidade, status='Pendente')
-    cliente = cria_cliente(db, cnpj=cnpj, razao_social='Cliente Filtro Propostas LTDA')
-    cria_proposta(db, cliente, status_cobranca='Pendente')
+def test_pdf_pedido_exige_login_e_preserva_arquivo_legado(app, client, db, tmp_path):
+    app.static_folder = str(tmp_path / 'static')
+    destino = tmp_path / 'privado'
+    app.config['PASTA_PDFS'] = str(destino)
+    unidade = cria_unidade(db, 'Unidade PDF', '10000000001659')
+    pedido = cria_pedido(db, unidade)
+    db.session.commit()
+
+    origem = tmp_path / 'static' / 'pedidos_pdfs'
+    origem.mkdir(parents=True)
+    conteudo = b'%PDF-1.7\nArquivo ficticio de teste\n'
+    (origem / pedido.arquivo).write_bytes(conteudo)
+
+    url = f'/pedido/{pedido.id}/pdf'
+    resposta = client.get(url)
+    assert resposta.status_code == 302
+    assert resposta.location.startswith('/login?')
+    assert client.get(f'/static/pedidos_pdfs/{pedido.arquivo}').status_code == 404
+
+    runner = app.test_cli_runner()
+    assert runner.invoke(args=['mover-pdfs-pedidos']).exit_code == 0
+    assert runner.invoke(args=['mover-pdfs-pedidos']).exit_code == 0
+    assert not (origem / pedido.arquivo).exists()
+
+    _login(client)
+    resposta = client.get(url)
+    assert resposta.status_code == 200
+    assert resposta.mimetype == 'application/pdf'
+    assert resposta.cache_control.no_store
+    assert resposta.data == conteudo
+
+
+def test_upload_pdf_com_mesmo_nome_preserva_ambos(app, client, db, tmp_path):
+    from io import BytesIO
+
+    app.config['PASTA_PDFS'] = str(tmp_path / 'privado')
+    unidade = cria_unidade(db, 'Unidade Upload', '10000000001730')
     db.session.commit()
     _login(client)
 
-    resposta = client.get(f'/unidade/{unidade.id}?filtro=propostas')
-    corpo = resposta.get_data(as_text=True)
-    assert '⚠️ Precisa de Ação' not in corpo
-    assert '💰 Propostas' in corpo
+    conteudos = [b'%PDF-1.7\nPrimeiro', b'%PDF-1.7\nSegundo']
+    for conteudo in conteudos:
+        resposta = client.post('/lancar_pedido', data={
+            'unidade_id': str(unidade.id),
+            'arquivo': (BytesIO(conteudo), '123.pdf'),
+        })
+        assert resposta.status_code == 302
 
-
-def test_detalhe_unidade_filtro_ambos_mostra_as_duas_secoes(client, db):
-    cnpj = '10000000001416'
-    unidade = cria_unidade(db, 'Unidade Filtro Ambos', cnpj)
-    cria_pedido(db, unidade, status='Pendente')
-    cliente = cria_cliente(db, cnpj=cnpj, razao_social='Cliente Filtro Ambos LTDA')
-    cria_proposta(db, cliente, status_cobranca='Pendente')
-    db.session.commit()
-    _login(client)
-
-    resposta = client.get(f'/unidade/{unidade.id}?filtro=ambos')
-    corpo = resposta.get_data(as_text=True)
-    assert '⚠️ Precisa de Ação' in corpo
-    assert '💰 Propostas' in corpo
-
-
-def test_detalhe_unidade_aguardando_retorno_sempre_visivel_mesmo_com_filtro(client, db):
-    """Pedido já 'Cobrado' não é 'pendência' no sentido do filtro — a seção
-    Aguardando Retorno não deve ser afetada por filtro=pedidos/propostas."""
-    unidade = cria_unidade(db, 'Unidade Aguardando', '10000000001497')
-    cria_pedido(db, unidade, status='Cobrado')
-    db.session.commit()
-    _login(client)
-
-    resposta = client.get(f'/unidade/{unidade.id}?filtro=propostas')
-    corpo = resposta.get_data(as_text=True)
-    assert 'Aguardando Retorno' in corpo
+    pedidos = Pedido.query.order_by(Pedido.id).all()
+    assert len(pedidos) == 2
+    assert [pedido.numero for pedido in pedidos] == ['123', '123']
+    assert [client.get(f'/pedido/{pedido.id}/pdf').data for pedido in pedidos] == conteudos

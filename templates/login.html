@@ -8,16 +8,12 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <style>
-        body { font-family: 'Inter', sans-serif; background-color: #f8f9fa; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
-        .login-card { width: 100%; max-width: 380px; }
-    </style>
 </head>
-<body>
-    <div class="login-card">
+<body class="login-page">
+    <main class="login-card">
         <div class="text-center mb-4">
-            <i class="bi bi-box-seam-fill text-success" style="font-size: 3rem;"></i>
-            <h4 class="fw-bold mt-2 mb-0 text-primary-custom">Sistema ID</h4>
+            <span class="brand-symbol mx-auto"><i class="bi bi-shield-check" aria-hidden="true"></i></span>
+            <h1 class="h3 fw-bold mt-3 mb-0 text-primary-custom">ID Safety</h1>
             <p class="text-muted small">Entre para continuar</p>
         </div>
 
@@ -35,12 +31,12 @@
             <div class="card-body p-4">
                 <form method="POST" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
                     <div class="mb-3">
-                        <label class="form-label small fw-bold text-muted">Usuário</label>
-                        <input type="text" name="usuario" class="form-control" autofocus required>
+                        <label for="usuario" class="form-label small fw-bold text-muted">Usuário</label>
+                        <input type="text" id="usuario" name="usuario" autocomplete="username" class="form-control" autofocus required>
                     </div>
                     <div class="mb-4">
-                        <label class="form-label small fw-bold text-muted">Senha</label>
-                        <input type="password" name="senha" class="form-control" required>
+                        <label for="senha" class="form-label small fw-bold text-muted">Senha</label>
+                        <input type="password" id="senha" name="senha" autocomplete="current-password" class="form-control" required>
                     </div>
                     <button type="submit" class="btn btn-primary-custom w-100 fw-bold py-2">
                         <i class="bi bi-box-arrow-in-right me-1"></i> Entrar
@@ -48,7 +44,7 @@
                 </form>
             </div>
         </div>
-    </div>
+    </main>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

@@ -59,23 +59,7 @@
             <i class="bi bi-clock-history me-1"></i> Cobrados, sem retorno <span class="badge badge-light border ms-1">{{ contagens_filtro.cobrados }}</span>
         </a>
     </div>
-    <div class="dropdown">
-        <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="dropdown">
-            <i class="bi bi-sliders me-1"></i> Filtros de proposta
-        </button>
-        <ul class="dropdown-menu shadow-sm border">
-            <li>
-                <a class="dropdown-item {{ 'fw-bold' if filtro == 'propostas' else '' }}" href="{{ url_for('raizen.raizen', q=q, filtro='propostas') }}">
-                    Proposta pendente <span class="text-muted">({{ contagens_filtro.propostas }})</span>
-                </a>
-            </li>
-            <li>
-                <a class="dropdown-item {{ 'fw-bold' if filtro == 'ambos' else '' }}" href="{{ url_for('raizen.raizen', q=q, filtro='ambos') }}">
-                    Pedido + Proposta pendentes <span class="text-muted">({{ contagens_filtro.ambos }})</span>
-                </a>
-            </li>
-        </ul>
-    </div>
+
 </div>
 
 <div class="row g-4">

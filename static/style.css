@@ -212,3 +212,163 @@ a.text-decoration-none:hover,
     color: var(--accent) !important;
     transition: color 0.2s ease;
 }
+/* Estrutura compartilhada do sistema */
+:root {
+    --primary: #142923;
+    --primary-light: #25433a;
+    --accent: #007c57;
+    --accent-hover: #006448;
+    --brand-green: #00b07a;
+    --bg-body: #f4f7f6;
+    --text-main: #20342e;
+    --text-muted: #536660;
+    --workspace-line: #dce6e1;
+}
+
+.workspace-header {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 66px;
+    padding: .65rem clamp(1rem, 3vw, 2rem);
+    background: #10241e;
+    border-bottom: 1px solid #29453a;
+}
+
+.workspace-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .7rem;
+    color: #fff;
+    font-size: 1.15rem;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.workspace-brand:hover { color: #fff; }
+
+.brand-symbol {
+    display: grid;
+    place-items: center;
+    width: 35px;
+    height: 35px;
+    border-radius: 10px;
+    color: #10241e;
+    background: var(--brand-green);
+}
+
+.menu-toggle { color: #fff; border: 1px solid #678078; }
+.menu-toggle:hover, .menu-toggle:focus-visible { color: #fff; background: #25433a; }
+
+.workspace-sidebar {
+    background: #fff;
+    padding: 1rem;
+    border-bottom: 1px solid var(--workspace-line);
+}
+
+.workspace-nav { display: grid; gap: .25rem; }
+.workspace-utilities { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--workspace-line); }
+
+.workspace-link {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    padding: .65rem .8rem;
+    border-radius: 9px;
+    color: var(--text-muted);
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color .18s ease, color .18s ease;
+}
+
+.workspace-link:hover, .workspace-link.is-current { background: #e5f5ee; color: #006448; }
+.workspace-link.is-current { box-shadow: inset 3px 0 var(--brand-green); }
+.workspace-link i { font-size: 1.05rem; }
+
+.workspace-content {
+    min-width: 0;
+    width: min(100%, 1480px);
+    margin-inline: auto;
+    padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+.workspace-content h1 {
+    font-size: clamp(1.8rem, 4vw, 2.6rem);
+    letter-spacing: -.04em;
+}
+
+.skip-link { position: fixed; z-index: 1050; top: .5rem; left: .5rem; background: #fff; padding: .5rem; }
+:where(.workspace-header, .workspace-sidebar, .workspace-content) :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+@media (min-width: 992px) {
+    .workspace-layout { display: grid; grid-template-columns: 225px minmax(0, 1fr); }
+    .menu-toggle { display: none; }
+    .workspace-sidebar.collapse, .workspace-sidebar.collapsing {
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: 66px;
+        height: calc(100dvh - 66px);
+        overflow: auto;
+        border-right: 1px solid var(--workspace-line);
+        border-bottom: 0;
+        padding-top: 1.5rem;
+    }
+    .workspace-utilities { margin-top: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workspace-link { transition: none; }
+}
+
+.propostas-resumo {
+    padding: clamp(1.25rem, 3vw, 2rem);
+    border: 1px solid #2e5144;
+    border-radius: 16px;
+    background: linear-gradient(115deg, #142b23, #1c493a);
+    color: #e4f3ec;
+    box-shadow: 0 9px 24px rgb(20 43 35 / .12);
+}
+
+.propostas-valor {
+    margin-top: .25rem;
+    color: #fff;
+    font-size: clamp(1.75rem, 5vw, 2.7rem);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    letter-spacing: -.045em;
+}
+
+.proposta-linha { transition: background-color .18s ease; }
+.proposta-linha:hover, .proposta-linha:focus-within { background-color: #f5faf7; }
+
+@media (prefers-reduced-motion: reduce) {
+    .proposta-linha { transition: none; }
+}
+
+.login-page {
+    display: grid;
+    min-height: 100dvh;
+    place-items: center;
+    padding: 1rem;
+    background: radial-gradient(ellipse at top, #dff1e9, var(--bg-body) 60%);
+}
+
+.login-card { width: min(100%, 420px); }
+.login-card .brand-symbol { width: 52px; height: 52px; font-size: 1.55rem; }
+
+.pedido-secao-pendentes {
+    background-color: #fff3d5;
+    color: #734607;
+}
+
+.pedido-secao-cobrados {
+    background-color: #e5effe;
+    color: #214f8a;
+}
