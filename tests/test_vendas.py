@@ -134,6 +134,7 @@ def test_botao_e_upload_restritos_ao_administrador(client, monkeypatch):
         'cobertura_inicio': INICIO.isoformat(),
         'cobertura_fim': FIM.isoformat(),
         'csrf_vendas': token,
+        'confirmar_cobertura': 'sim',
     }, follow_redirects=True)
     assert resposta.status_code == 200
     assert b'1 pedido(s) publicado(s)' in resposta.data
@@ -149,3 +150,42 @@ def test_upgrade_em_banco_vazio(tmp_path):
         lote, _ = importar(cabecalho(), item())
         assert lote.status == 'publicado'
         assert PedidoVenda.query.one().qtd_pares == 1
+
+
+def test_arredondamento_e_metricas(db, caplog):
+    lote, _ = importar(cabecalho(valor='103,24'), item(qtd='30'),
+                       cabecalho('101', '103,26'), item('101/1'),
+                       cabecalho('102', '103,23'), item('102/1'))
+    assert lote.qtd_arredondamentos == 2
+    assert len(lote.divergencias_relevantes) == 1
+    assert lote.soma_diferencas_centavos == -2
+    assert (lote.qtd_pedidos, lote.qtd_itens, lote.qtd_pares, lote.total_com_ipi_centavos) == (3, 3, 32, 30973)
+    assert PedidoVenda.query.first().cliente.tipo_documento == 'CPF'
+    assert '11 dígitos' not in caplog.text
+
+
+def test_sugere_datas_apenas_pelos_cabecalhos():
+    from app.services.importacao.vendas import sugerir_cobertura
+
+    csv = arquivo(cabecalho(data='25/01/2026'), item(),
+                  cabecalho('101', data='03/01/2026'), item('101/1'))
+    assert sugerir_cobertura(csv) == (date(2026, 1, 3), date(2026, 1, 25))
+
+
+def test_cliente_de_venda_fica_fora_ate_validacao(db):
+    from app.services.priorizacao import calcular_score
+    from app.services.radar import cliente_novo, cliente_sem_comprar
+    from tests.conftest import cria_indicador_retencao, dias_atras
+
+    importar(cabecalho(), item())
+    cliente = PedidoVenda.query.one().cliente
+    cliente.data_cadastro = dias_atras(1)
+    cria_indicador_retencao(db, cliente, dias_desde_ultimo_pedido=60)
+    assert cliente.origem == 'pedido_venda'
+    assert not cliente_novo(cliente)
+    assert not cliente_sem_comprar(cliente)
+    assert calcular_score(cliente).score == 0
+    cliente.cadastro_validado_em = dias_atras(0)
+    assert cliente_novo(cliente)
+    assert cliente_sem_comprar(cliente)
+    assert calcular_score(cliente).score > 0

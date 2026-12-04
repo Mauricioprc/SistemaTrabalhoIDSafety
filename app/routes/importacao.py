@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 import secrets
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 from app.extensions import db
 from app.models import Cliente, ClasseABC, LoteImportacao, RazaoSocialAlias
@@ -9,7 +9,7 @@ from app.services.importacao.curva_abc import CurvaABCImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
 from app.services.importacao.retencao import RetencaoImportador
-from app.services.importacao.vendas import importar_vendas
+from app.services.importacao.vendas import importar_vendas, sugerir_cobertura
 from app.services.priorizacao import recalcular_todos
 
 bp = Blueprint('importacao', __name__)
@@ -117,8 +117,7 @@ def _periodo_formulario():
     return inicio, fim
 
 
-@bp.post('/importacao/vendas')
-def importar_pedidos_venda():
+def _autorizar_vendas():
     if not session.get('administrador') or not session.get('usuario'):
         abort(403)
     token = session.get('csrf_vendas')
@@ -126,8 +125,27 @@ def importar_pedidos_venda():
     if not token or not secrets.compare_digest(token.encode(), enviado.encode()):
         abort(400)
 
+
+@bp.post('/importacao/vendas/sugerir-cobertura')
+def suggest_vendas():
+    _autorizar_vendas()
+    arquivo = request.files.get('arquivo')
+    if not arquivo:
+        return jsonify(erro='Selecione um CSV'), 400
+    try:
+        inicio, fim = sugerir_cobertura(arquivo)
+    except ValueError as erro:
+        return jsonify(erro=str(erro)), 400
+    return jsonify(inicio=inicio.isoformat(), fim=fim.isoformat())
+
+
+@bp.post('/importacao/vendas')
+def importar_pedidos_venda():
+    _autorizar_vendas()
     arquivo = request.files.get('arquivo')
     try:
+        if request.form.get('confirmar_cobertura') != 'sim':
+            raise ValueError('Confirme a cobertura do relatório antes de importar')
         if not arquivo or not arquivo.filename:
             raise ValueError('Selecione um arquivo CSV')
         inicio, fim = _periodo_formulario()
@@ -147,3 +165,14 @@ def lote_vendas(lote_id):
         abort(403)
     lote = db.get_or_404(LoteImportacao, lote_id)
     return render_template('lote_vendas.html', lote=lote)
+
+
+@bp.post('/importacao/vendas/validar-cliente/<int:cliente_id>')
+def validar_cliente_venda(cliente_id):
+    _autorizar_vendas()
+    cliente = db.get_or_404(Cliente, cliente_id)
+    if cliente.cadastro_pendente:
+        cliente.cadastro_validado_em = datetime.utcnow()
+        db.session.commit()
+        recalcular_todos()
+    return redirect(url_for('importacao.importacao'))

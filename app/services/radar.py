@@ -21,7 +21,7 @@ def cliente_novo(cliente):
     sem nenhuma Proposta. Clientes com data_cadastro=NULL (toda a base
     anterior a esse campo existir) nunca entram aqui — não há como saber se
     são recentes, então ficam de fora em vez de aparecerem errado."""
-    if cliente.data_cadastro is None:
+    if cliente.cadastro_pendente or cliente.data_cadastro is None:
         return False
     if len(cliente.propostas) > 0:
         return False
@@ -34,7 +34,7 @@ def cliente_sem_comprar(cliente):
     frequência de compra dele. Mesma regra usada no score de priorização
     (services/priorizacao.dias_atraso_frequencia) — fonte única, evita as
     duas telas divergirem silenciosamente."""
-    return dias_atraso_frequencia(cliente.indicador_retencao) is not None
+    return not cliente.cadastro_pendente and dias_atraso_frequencia(cliente.indicador_retencao) is not None
 
 
 def clientes_sem_comprar(clientes):
@@ -43,6 +43,8 @@ def clientes_sem_comprar(clientes):
     sem comprar primeiro)."""
     resultado = []
     for cliente in clientes:
+        if cliente.cadastro_pendente:
+            continue
         info = dias_atraso_frequencia(cliente.indicador_retencao)
         if info:
             dias, esperado = info

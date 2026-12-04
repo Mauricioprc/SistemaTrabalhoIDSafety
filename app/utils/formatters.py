@@ -11,15 +11,10 @@ def limpar_input(texto):
 
 
 def limpar_cnpj(valor):
-    """Remove tudo que não é dígito. Não descarta o dado se o resultado não
-    tiver 14 dígitos (CNPJ incompleto/CPF/lixo de planilha) — só sinaliza
-    via log, pra quem for gravar o dado decidir o que fazer. Usar sempre que
-    for GRAVAR Cliente.cnpj/Proposta — a formatação com pontuação é só na
-    exibição, via o filtro Jinja 'cnpj' (formatar_cnpj)."""
+    """Normaliza documentos e sinaliza comprimentos desconhecidos."""
     limpo = limpar_input(valor)
-    if limpo and len(limpo) != 14:
-        logger.warning('CNPJ com %d dígitos após limpeza (esperado 14): valor original=%r, limpo=%r',
-                        len(limpo), valor, limpo)
+    if limpo and len(limpo) not in (11, 14):
+        logger.warning('CNPJ com %d dígitos após limpeza (esperado 11 ou 14)', len(limpo))
     return limpo
 
 

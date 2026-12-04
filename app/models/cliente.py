@@ -1,5 +1,7 @@
 from datetime import datetime
 
+from sqlalchemy.orm import validates
+
 from app.extensions import db
 
 
@@ -7,6 +9,9 @@ class Cliente(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     razao_social = db.Column(db.String(150), nullable=False)
     cnpj = db.Column(db.String(20), unique=True)
+    tipo_documento = db.Column(db.String(4))
+    origem = db.Column(db.String(20))
+    cadastro_validado_em = db.Column(db.DateTime)
     emails_cobranca = db.Column(db.Text)
     telefone = db.Column(db.String(50))
     vendedor = db.Column(db.String(100))
@@ -29,6 +34,15 @@ class Cliente(db.Model):
     classes_abc = db.relationship('ClasseABC', backref='cliente', lazy=True,
                                    cascade="all, delete-orphan",
                                    order_by='ClasseABC.trimestre_referencia.desc()')
+
+    @validates('cnpj')
+    def identificar_documento(self, _chave, documento):
+        self.tipo_documento = {11: 'CPF', 14: 'CNPJ'}.get(len(documento or ''))
+        return documento
+
+    @property
+    def cadastro_pendente(self):
+        return self.origem == 'pedido_venda' and self.cadastro_validado_em is None
 
     @property
     def status_cobranca(self):

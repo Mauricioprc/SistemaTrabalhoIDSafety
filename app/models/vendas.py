@@ -17,6 +17,19 @@ class LoteImportacao(db.Model):
     pedidos_ausentes = db.Column(db.JSON, nullable=False, default=list)
     qtd_pedidos = db.Column(db.Integer, nullable=False, default=0)
 
+    qtd_itens = db.Column(db.Integer)
+    qtd_pares = db.Column(db.Integer)
+    total_com_ipi_centavos = db.Column(db.Integer)
+    qtd_arredondamentos = db.Column(db.Integer)
+
+    @property
+    def divergencias_relevantes(self):
+        return [linha for linha in self.divergencias if abs(linha['diferenca']) > 1]
+
+    @property
+    def soma_diferencas_centavos(self):
+        return sum(linha['diferenca'] for linha in self.divergencias_relevantes)
+
 
 class PedidoVenda(db.Model):
     id = db.Column(db.Integer, primary_key=True)

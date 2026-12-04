@@ -18,6 +18,20 @@ COLUNAS = {
 FATOR_IPI = Decimal('1.0325')
 
 
+def sugerir_cobertura(arquivo):
+    try:
+        leitor = csv.DictReader(io.StringIO(arquivo.read().decode('utf-8-sig')),
+                                delimiter=';', strict=True)
+        leitor.fieldnames = [campo.strip() for campo in leitor.fieldnames or []]
+        datas = [data for linha in leitor if campo(linha, 'Tipo').upper() == 'PEDIDO'
+                 if (data := parse_data_br(campo(linha, 'Data Aprovação')))]
+    except (UnicodeDecodeError, csv.Error) as erro:
+        raise ValueError('Não foi possível ler as datas do CSV') from erro
+    if not datas:
+        raise ValueError('O arquivo não contém datas válidas nos cabeçalhos PEDIDO')
+    return min(datas), max(datas)
+
+
 def _ler_vendas(conteudo, inicio, fim):
     pedidos = {}
     itens = defaultdict(dict)
@@ -155,6 +169,7 @@ def importar_vendas(arquivo, inicio, fim, usuario):
             por_numero = {pedido.numero_externo: pedido for pedido in existentes}
             clientes = {cliente.cnpj: cliente for cliente in Cliente.query.filter(Cliente.cnpj.isnot(None))}
             divergencias = []
+            lote.qtd_arredondamentos = 0
             for numero, (_, dados, documento) in pedidos.items():
                 pedido = por_numero.get(numero)
                 if pedido is None:
@@ -165,15 +180,17 @@ def importar_vendas(arquivo, inicio, fim, usuario):
 
                 cliente = clientes.get(documento)
                 if documento and cliente is None:
-                    cliente = Cliente(cnpj=documento, razao_social=dados['empresa'])
+                    cliente = Cliente(cnpj=documento, razao_social=dados['empresa'], origem='pedido_venda')
                     db.session.add(cliente)
                     clientes[documento] = cliente
                 pedido.cliente = cliente
 
                 itens_pedido = {chave: item for chave, (_, item) in itens[numero].items()}
                 conciliacao = _conciliar(numero, dados, itens_pedido)
-                if conciliacao['diferenca']:
+                if abs(conciliacao['diferenca']) > 1:
                     divergencias.append(conciliacao)
+                elif conciliacao['diferenca']:
+                    lote.qtd_arredondamentos += 1
                 for campo_pedido, valor in dados.items():
                     setattr(pedido, campo_pedido, valor)
                 pedido.lote_id = lote.id
@@ -189,6 +206,9 @@ def importar_vendas(arquivo, inicio, fim, usuario):
                 for item in itens_atuais.values():
                     pedido.itens.remove(item)
             lote.qtd_pedidos = len(pedidos)
+            lote.qtd_itens = sum(len(itens[numero]) for numero in pedidos)
+            lote.qtd_pares = sum(item['quantidade'] for linhas in itens.values() for _, item in linhas.values())
+            lote.total_com_ipi_centavos = sum(dados['total_com_ipi_centavos'] for _, dados, _ in pedidos.values())
             lote.divergencias = divergencias
         db.session.commit()
     except IntegrityError:
