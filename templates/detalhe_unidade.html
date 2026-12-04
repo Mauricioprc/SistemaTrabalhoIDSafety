@@ -1,87 +1,141 @@
 {% extends 'base.html' %}
 
+{% block title %}Pedidos da unidade{% endblock %}
+
 {% block content %}
+<a href="{{ url_for('raizen.raizen') }}" class="d-inline-flex gap-2 align-items-center text-decoration-none text-muted small fw-semibold mb-3">
+    <i class="bi bi-arrow-left" aria-hidden="true"></i> Unidades Raízen
+</a>
 
-{% set propostas_pendentes = propostas | selectattr('status_cobranca', 'equalto', 'Pendente') | list %}
-
-{% set mensagem_combinada %}
-{%- if pendentes -%}
-Pedidos aguardando identificação de proposta:<br>
-{% for pedido in pendentes %}• Pedido nº {{ pedido.numero }} (enviado em {{ pedido.data_upload.strftime('%d/%m/%Y') }})<br>
-{% endfor %}
-{% endif -%}
-{%- if propostas_pendentes -%}
-<br>Propostas pendentes de aprovação:<br>
-{% for p in propostas_pendentes %}• Proposta nº {{ p.numero_proposta }} — {{ p.valor | moeda }}<br>
-{% endfor %}
-{% endif -%}
-{%- if not pendentes and not propostas_pendentes -%}
-[ Nenhum pedido ou proposta pendente localizado automaticamente. ]
-{% endif -%}
-{% endset %}
-
-<div class="row align-items-center mb-4">
-    <div class="col-md-8">
-        <a href="/raizen" class="text-decoration-none text-muted fw-bold small mb-2 d-inline-block hover-arrow">
-            <i class="bi bi-arrow-left me-1"></i> Voltar para Lista
-        </a>
-        <h2 class="fw-bold text-primary-custom mb-2">{{ unidade.nome }}</h2>
-        <div class="d-flex gap-2 align-items-center flex-wrap">
-            <span class="badge bg-white text-dark border shadow-sm py-2 px-3 rounded-pill">
-                <i class="bi bi-geo-alt-fill text-danger me-2"></i>{{ unidade.cidade }}
-            </span>
-            <span class="badge bg-white text-secondary border shadow-sm py-2 px-3 rounded-pill d-inline-flex align-items-center">
-                <i class="bi bi-card-heading me-2"></i>
-                {{ unidade.cnpj | cnpj }}
-                <button class="btn btn-link p-0 ms-2 text-secondary" onclick="copiarCNPJ('{{ unidade.cnpj }}')" title="Copiar">
-                    <i class="bi bi-clipboard"></i>
-                </button>
-            </span>
+<header class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-4">
+    <div class="mw-100 text-break">
+        <h1 class="fw-bold mb-1">{{ unidade.nome }}</h1>
+        <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
+            {% if unidade.cidade %}<span>{{ unidade.cidade }}</span>{% endif %}
+            {% if unidade.cnpj %}
+            <span>{{ unidade.cnpj | cnpj }}</span>
+            <button type="button" class="btn btn-link p-0 text-secondary" aria-label="Copiar CNPJ"
+                    onclick='copiarComFeedback(this, {{ unidade.cnpj | cnpj | tojson }})'>
+                <i class="bi bi-clipboard" aria-hidden="true"></i>
+            </button>
+            {% endif %}
         </div>
     </div>
-    <div class="col-md-4 text-md-end mt-3 mt-md-0">
-        <button class="btn btn-orange-custom text-white btn-lg shadow-sm" data-bs-toggle="modal" data-bs-target="#modalPedidoIndividual">
-            <i class="bi bi-cloud-upload me-2"></i>Novo Pedido Aqui
-        </button>
+    <button type="button" class="btn btn-orange-custom" data-bs-toggle="modal" data-bs-target="#modalPedidoIndividual">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Novo pedido
+    </button>
+</header>
+
+{% for chave, titulo, pedidos, vazio in [
+    ('pendentes', 'Pedidos pendentes', pendentes, 'Nenhum pedido pendente.'),
+    ('cobrados', 'Aguardando retorno', cobrados, 'Nenhum pedido aguardando retorno.')
+] %}
+<section class="card mb-3" aria-labelledby="titulo-{{ chave }}">
+    <h2 id="titulo-{{ chave }}" class="h6 fw-bold p-3 mb-0 border-bottom rounded-top pedido-secao-{{ chave }}">
+        {% if chave == 'pendentes' %}<i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{% endif %}
+        {% if chave == 'cobrados' %}<i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>{% endif %}
+        {{ titulo }} ({{ pedidos | length }})
+    </h2>
+    <div class="list-group list-group-flush rounded-bottom">
+        {% for pedido in pedidos %}
+        {% set pdf = url_for('raizen.pdf_pedido', id=pedido.id) %}
+        <div class="list-group-item proposta-linha d-flex flex-wrap align-items-center justify-content-between gap-3 p-3">
+            <div class="mw-100 text-break">
+                <a href="{{ pdf }}" class="text-decoration-none fw-semibold"
+                   onclick='abrirPDF({{ pdf | tojson }}); return false;'>
+                    <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i> Pedido nº {{ pedido.numero }}
+                </a>
+                <div class="small text-muted mt-1">
+                    {% if chave == 'cobrados' %}
+                        {% if pedido.data_cobranca %}
+                        Cobrado em <time datetime="{{ pedido.data_cobranca.isoformat() }}">{{ pedido.data_cobranca.strftime('%d/%m/%Y') }}</time>
+                        {% else %}
+                        Data da cobrança não registrada
+                        {% endif %}
+                        {% if pedido.data_upload %}
+                        <span> · Enviado em {{ pedido.data_upload.strftime('%d/%m/%Y') }}</span>
+                        {% endif %}
+                    {% elif pedido.data_upload %}
+                        {{ pedido.data_upload.strftime('%d/%m/%Y') }}
+                    {% endif %}
+                    {% if pedido.observacao %}<div>{{ pedido.observacao }}</div>{% endif %}
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                {% if chave == 'pendentes' %}
+                <a href="{{ url_for('raizen.marcar_cobrado', id=pedido.id) }}" class="btn btn-sm btn-outline-secondary">Já cobrei</a>
+                {% endif %}
+                <a href="{{ url_for('raizen.concluir_pedido', id=pedido.id) }}" class="btn btn-sm btn-outline-success">Concluir</a>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"
+                            aria-label="Mais ações do pedido {{ pedido.numero }}">
+                        <i class="bi bi-three-dots" aria-hidden="true"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalEditarPedido{{ pedido.id }}">Editar observação</button></li>
+                        {% if chave == 'cobrados' %}
+                        <li>
+                            <form action="{{ url_for('raizen.excluir_pedido', id=pedido.id) }}" method="post" onsubmit="return confirm('Excluir este pedido?');">
+                                <button type="submit" class="dropdown-item text-danger">Excluir pedido</button>
+                            </form>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <p class="small text-muted p-3 mb-0">{{ vazio }}</p>
+        {% endfor %}
     </div>
-</div>
+</section>
+{% endfor %}
 
-<!-- FILTRO DE PENDÊNCIA — mesmo conceito da lista de unidades (/raizen),
-     aqui controla só a visibilidade das seções Propostas e Precisa de Ação
-     (Aguardando Retorno e Histórico continuam sempre visíveis). -->
-<div class="d-flex gap-2 flex-wrap mb-4">
-    <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if not filtro else 'btn-outline-secondary' }}"
-       href="{{ url_for('raizen.detalhe_unidade', id=unidade.id) }}">
-        Todas
-    </a>
-    <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if filtro == 'pedidos' else 'btn-outline-secondary' }}"
-       href="{{ url_for('raizen.detalhe_unidade', id=unidade.id, filtro='pedidos') }}">
-        <i class="bi bi-file-earmark-arrow-up me-1"></i> Pedidos pendentes <span class="badge badge-light border ms-1">{{ pendentes | length }}</span>
-    </a>
-    <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if filtro == 'propostas' else 'btn-outline-secondary' }}"
-       href="{{ url_for('raizen.detalhe_unidade', id=unidade.id, filtro='propostas') }}">
-        <i class="bi bi-cash-coin me-1"></i> Proposta pendente <span class="badge badge-light border ms-1">{{ qtd_propostas_pendentes }}</span>
-    </a>
-    <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if filtro == 'ambos' else 'btn-outline-secondary' }}"
-       href="{{ url_for('raizen.detalhe_unidade', id=unidade.id, filtro='ambos') }}">
-        <i class="bi bi-exclamation-diamond me-1"></i> Ambos
-    </a>
-</div>
+{% if pendentes or cobrados %}
+{% set referencias = [] %}
+{% for pedido in pendentes + cobrados %}
+    {% set _ = referencias.append('• Pedido nº ' ~ pedido.numero ~ (' (enviado em ' ~ pedido.data_upload.strftime('%d/%m/%Y') ~ ')' if pedido.data_upload else '')) %}
+{% endfor %}
+<details class="card mb-3 p-3">
+    <summary class="fw-semibold">Mensagem de acompanhamento</summary>
+    <label for="mensagem-pedidos" class="visually-hidden">Mensagem editável</label>
+    <textarea class="form-control my-3" id="mensagem-pedidos" rows="7">{{ 'Olá! Tudo bem?\n\nEstou acompanhando os pedidos abaixo da unidade ' ~ unidade.nome ~ ':\n\n' ~ (referencias | join('\n')) ~ '\n\nPoderiam confirmar o número da proposta correspondente a cada pedido ou nos informar se já houve algum retorno? Assim podemos dar andamento.\n\nObrigado!' }}</textarea>
+    <button type="button" class="btn btn-sm btn-outline-secondary align-self-start" id="copiar-mensagem-pedidos">Copiar mensagem</button>
+    <p class="small text-muted mt-2 mb-0" id="status-mensagem-pedidos" role="status" hidden></p>
+</details>
+{% endif %}
 
-<div class="row g-4">
-    
-    <div class="col-lg-4">
-        
+<details class="small mb-3">
+    <summary class="fw-semibold text-muted py-1">Histórico recente ({{ concluidos | length }})</summary>
+    <ul class="list-unstyled mb-0 mt-1">
+        {% for pedido in concluidos %}
+        {% set pdf = url_for('raizen.pdf_pedido', id=pedido.id) %}
+        <li class="border-bottom py-2">
+            <div class="d-flex flex-wrap justify-content-between gap-2">
+                <a href="{{ pdf }}" class="link-secondary text-break"
+                   onclick='abrirPDF({{ pdf | tojson }}); return false;'>Pedido nº {{ pedido.numero }}</a>
+                {% if pedido.data_upload %}<span class="text-muted">{{ pedido.data_upload.strftime('%d/%m/%Y') }}</span>{% endif %}
+            </div>
+            {% if pedido.observacao %}<div class="text-muted text-break mt-1">{{ pedido.observacao }}</div>{% endif %}
+        </li>
+        {% else %}
+        <li class="text-muted py-2">Nenhum pedido concluído.</li>
+        {% endfor %}
+    </ul>
+</details>
+
+<details class="mb-4">
+    <summary class="fw-semibold text-muted mb-2">Contatos da unidade</summary>
         <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px; overflow: hidden;">
             <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                 <h6 class="fw-bold text-dark m-0">
-                    <i class="bi bi-people-fill me-2 text-primary-custom"></i>Contatos
+                    Contatos cadastrados
                 </h6>
                 <div class="d-flex gap-1">
                     <button class="btn btn-sm btn-outline-secondary fw-bold rounded-pill" onclick="copiarTodosEmails()" title="Copiar todos os e-mails para envio em massa">
                         <i class="bi bi-envelope-check-fill me-1"></i> Copiar Todos
                     </button>
-                    <button class="btn btn-sm btn-light text-primary-custom fw-bold rounded-pill" data-bs-toggle="modal" data-bs-target="#modalNovoContato">
+                    <button class="btn btn-sm btn-light text-primary-custom fw-bold rounded-pill" data-bs-toggle="modal" data-bs-target="#modalNovoContato" aria-label="Novo contato">
                         <i class="bi bi-plus-lg"></i>
                     </button>
                 </div>
@@ -97,7 +151,7 @@ Pedidos aguardando identificação de proposta:<br>
                                 <div class="small text-muted">{{ contato.cargo or '' }}</div>
                             </div>
                             <div class="dropdown">
-                                <button class="btn btn-link text-muted p-0" type="button" data-bs-toggle="dropdown"><i class="bi bi-three-dots"></i></button>
+                                <button class="btn btn-link text-muted p-0" type="button" data-bs-toggle="dropdown" aria-label="Ações do contato {{ contato.nome }}"><i class="bi bi-three-dots"></i></button>
                                 <ul class="dropdown-menu dropdown-menu-end border-0 shadow">
                                     <li><a class="dropdown-item small" href="#" data-bs-toggle="modal" data-bs-target="#modalEditarContato{{ contato.id }}">Editar</a></li>
                                     <li><hr class="dropdown-divider"></li>
@@ -121,179 +175,7 @@ Pedidos aguardando identificação de proposta:<br>
             </div>
         </div>
 
-        <div class="card shadow-sm border-0" style="border-radius: 12px;">
-            <div class="card-header bg-primary-custom text-white py-3">
-                <h6 class="fw-bold m-0"><i class="bi bi-chat-quote-fill me-2"></i>Mensagens Prontas</h6>
-            </div>
-            <div class="card-body bg-light">
-                <div class="card border mb-3">
-                    <div class="card-body p-3">
-                        <div class="d-flex justify-content-between mb-2">
-                            <h6 class="fw-bold text-dark small mb-0">1. Pedidos e Propostas Pendentes</h6>
-                            <button class="btn btn-sm btn-outline-dark py-0" onclick="copiarModelo('msgRaizen1')">Copiar</button>
-                        </div>
-                        <div class="bg-white p-2 rounded border text-muted small fst-italic" id="msgRaizen1" contenteditable="true">
-                            Bom dia, prezados.<br><br>
-                            Segue relação de pendências da unidade <strong>{{ unidade.nome }}</strong>:<br><br>
-                            {{ mensagem_combinada }}<br>
-                            Poderia, por gentileza, nos retornar o quanto antes? Gostaríamos de reforçar a importância de identificar corretamente a proposta no pedido, a fim de evitar retrabalhos e atrasos.<br><br>
-                            Agradecemos pela atenção e aguardamos seu retorno.
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card border">
-                    <div class="card-body p-3">
-                        <div class="d-flex justify-content-between mb-2">
-                            <h6 class="fw-bold text-dark small mb-0">2. Cobrança Padrão</h6>
-                            <button class="btn btn-sm btn-outline-dark py-0" onclick="copiarModelo('msgRaizen2')">Copiar</button>
-                        </div>
-                        <div class="bg-white p-2 rounded border text-muted small fst-italic" id="msgRaizen2" contenteditable="true">
-                            Olá,<br><br>
-                            Identificamos que o pedido em anexo encontra-se pendente de identificação/aprovação.<br>
-                            Poderiam nos dar um retorno para prosseguirmos?<br><br>
-                            Ficamos no aguardo.
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-    <div class="col-lg-8">
-
-        {% if mostrar_propostas %}
-        {% if cliente and cliente.propostas %}
-        <div class="d-flex justify-content-between align-items-center mb-3 ps-1">
-            <h6 class="fw-bold text-dark mb-0">💰 Propostas ({{ cliente.propostas | length }})</h6>
-            <a href="/cliente/{{ cliente.id }}" class="small fw-bold text-decoration-none text-primary-custom">
-                Ver cobrança completa <i class="bi bi-arrow-right"></i>
-            </a>
-        </div>
-        <div class="row g-3 mb-4">
-            {% for p in propostas %}
-            {% set dias = p.dias_parado %}
-            {% set cor = 'success' if dias < 7 else ('warning' if dias <= critico_dias else 'danger') %}
-            <div class="col-md-6">
-                <div class="card border shadow-sm {{ 'border-danger' if p.status_cobranca == 'Pendente' and dias > critico_dias }}">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between">
-                            <span class="fw-bold">Proposta #{{ p.numero_proposta }}</span>
-                            <span class="badge bg-danger">{{ p.valor | moeda }}</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center mt-1">
-                            <small class="text-muted">{{ p.data_criacao_proposta.strftime('%d/%m/%Y') if p.data_criacao_proposta }} — {{ p.email_solicit or 'sem e-mail' }}</small>
-                            {% if p.status_cobranca == 'Pendente' %}
-                            <span class="badge bg-{{ cor }} {{ 'text-dark' if cor == 'warning' }}"><i class="bi bi-stopwatch me-1"></i>{{ dias }}d</span>
-                            {% endif %}
-                        </div>
-                        <span class="badge bg-secondary mt-2">{{ p.status_cobranca }}</span>
-                        <div class="mt-2 w-100">
-                            <form action="/proposta/{{ p.id }}/status/Ok" method="POST">
-                                <button type="submit" class="btn btn-outline-success w-100">Marcar como Ok</button>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
-        {% endif %}
-
-        {% if mostrar_pedidos_pendentes %}
-        <h6 class="fw-bold text-dark mb-3 ps-1">⚠️ Precisa de Ação ({{ pendentes|length }})</h6>
-        {% if pendentes %}
-            {% for pedido in pendentes %}
-            <div class="card border-0 shadow-sm mb-3 border-start border-4 border-warning" style="border-radius: 8px;">
-                <div class="card-body d-flex align-items-center justify-content-between p-3">
-                    <div class="d-flex align-items-center">
-                        <div class="me-3 text-center">
-                            <span class="d-block fw-bold text-warning small">{{ pedido.data_upload.strftime('%d/%m') }}</span>
-                            <i class="bi bi-file-earmark-pdf fs-4 text-secondary"></i>
-                        </div>
-                        <div>
-                            <a href="#" onclick="abrirPDF('{{ url_for('static', filename='pedidos_pdfs/' + pedido.arquivo) }}'); return false;" class="text-decoration-none text-dark fw-bold">
-                                Pedido nº {{ pedido.numero }}
-                            </a>
-                            <div class="small text-muted mt-1" style="max-width: 300px;">
-                                <i class="bi bi-pencil me-1"></i> {{ pedido.observacao or 'Sem observação' }}
-                            </div>
-                        </div>
-                    </div>
-                    <div class="d-flex gap-2">
-                        <a href="/marcar_cobrado/{{ pedido.id }}" class="btn btn-outline-primary-custom btn-sm fw-bold px-3"><i class="bi bi-envelope-check me-2"></i>Já Cobrei</a>
-                        <a href="/concluir_pedido/{{ pedido.id }}" class="btn btn-success btn-sm text-white" title="Resolver"><i class="bi bi-check-lg"></i></a>
-                        <button class="btn btn-light btn-sm text-muted" data-bs-toggle="modal" data-bs-target="#modalEditarPedido{{ pedido.id }}"><i class="bi bi-pencil"></i></button>
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        {% else %}
-            <div class="alert alert-light border border-dashed text-center text-muted mb-4 py-4">
-                <i class="bi bi-check-circle fs-4 d-block mb-2 text-success opacity-50"></i>
-                Nenhuma pendência para cobrar!
-            </div>
-        {% endif %}
-        {% endif %}
-
-        {% if not mostrar_propostas or not mostrar_pedidos_pendentes %}
-        <div class="alert alert-light border small text-muted mb-4">
-            <i class="bi bi-funnel me-1"></i> Filtro ativo — algumas seções desta unidade estão ocultas.
-            <a href="{{ url_for('raizen.detalhe_unidade', id=unidade.id) }}" class="fw-bold text-decoration-none">Mostrar tudo</a>
-        </div>
-        {% endif %}
-
-        <h6 class="fw-bold text-dark mb-3 mt-4 ps-1">📨 Aguardando Retorno ({{ cobrados|length }})</h6>
-        {% if cobrados %}
-            {% for pedido in cobrados %}
-            <div class="card border-0 shadow-sm mb-3 border-start border-4 border-primary" style="border-radius: 8px; background-color: #f8faff;">
-                <div class="card-body d-flex align-items-center justify-content-between p-3">
-                    <div class="d-flex align-items-center">
-                        <div class="me-3 text-center opacity-75">
-                            <span class="d-block fw-bold text-primary small">{{ pedido.data_upload.strftime('%d/%m') }}</span>
-                            <i class="bi bi-clock-history fs-4 text-primary"></i>
-                        </div>
-                        <div>
-                            <a href="#" onclick="abrirPDF('{{ url_for('static', filename='pedidos_pdfs/' + pedido.arquivo) }}'); return false;" class="text-decoration-none text-dark fw-medium">
-                                Pedido nº {{ pedido.numero }}
-                            </a>
-                            <div class="small text-primary fst-italic mt-1">Status: Aguardando cliente</div>
-                        </div>
-                    </div>
-                    <div class="d-flex gap-2">
-                        <a href="/concluir_pedido/{{ pedido.id }}" class="btn btn-success btn-sm text-white fw-bold px-3"><i class="bi bi-check-lg me-2"></i>Resolvido</a>
-                        <form action="/excluir_pedido/{{ pedido.id }}" method="POST" onsubmit="return confirm('Excluir?');">
-                            <button class="btn btn-light btn-sm text-danger"><i class="bi bi-trash"></i></button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        {% else %}
-            <div class="text-muted small ms-2 mb-4 fst-italic">Nenhum pedido em espera.</div>
-        {% endif %}
-
-        <h6 class="fw-bold text-muted mb-3 mt-4 ps-1 small text-uppercase">Histórico Recente</h6>
-        <div class="list-group shadow-sm" style="border-radius: 12px;">
-            {% for pedido in concluidos %}
-            <div class="list-group-item border-light py-2 d-flex justify-content-between align-items-center bg-white opacity-75">
-                <div class="d-flex align-items-center">
-                    <i class="bi bi-check-circle-fill text-success me-3"></i>
-                    <a href="#" onclick="abrirPDF('{{ url_for('static', filename='pedidos_pdfs/' + pedido.arquivo) }}'); return false;" class="text-decoration-none text-muted small">
-                        Pedido nº {{ pedido.numero }}
-                    </a>
-                </div>
-                <span class="badge bg-light text-secondary fw-normal border">{{ pedido.data_upload.strftime('%d/%m/%Y') }}</span>
-            </div>
-            {% else %}
-            <div class="list-group-item text-center text-muted small py-3">Sem histórico.</div>
-            {% endfor %}
-        </div>
-
-    </div>
-</div>
+</details>
 
 <div class="modal fade" id="modalVerPDF" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered" style="height: 90vh;">
@@ -386,38 +268,34 @@ Pedidos aguardando identificação de proposta:<br>
 </div>
 {% endfor %}
 
+{% endblock %}
+
+{% block scripts %}
 <script>
+    {% if pendentes or cobrados %}
+    document.getElementById('copiar-mensagem-pedidos').addEventListener('click', async () => {
+        const mensagem = document.getElementById('mensagem-pedidos');
+        const status = document.getElementById('status-mensagem-pedidos');
+        try {
+            await navigator.clipboard.writeText(mensagem.value);
+            status.textContent = 'Mensagem copiada.';
+        } catch {
+            mensagem.focus();
+            mensagem.select();
+            status.textContent = 'Texto selecionado. Use o comando de copiar do seu dispositivo.';
+        }
+        status.hidden = false;
+    });
+    {% endif %}
+
     function abrirPDF(url) {
         var modal = new bootstrap.Modal(document.getElementById('modalVerPDF'));
         document.getElementById('iframePDF').src = url;
         modal.show();
     }
     
-    function copiarModelo(idDiv) {
-        var texto = document.getElementById(idDiv).innerText;
-        navigator.clipboard.writeText(texto);
-        alert("Mensagem copiada!");
-    }
-    
-    function copiarCNPJ(texto) {
-        navigator.clipboard.writeText(texto);
-        alert("CNPJ Copiado!");
-    }
-
-    // NOVA FUNÇÃO: COPIAR TODOS OS EMAILS
     function copiarTodosEmails() {
-        // Pega todos os emails da página renderizados no python
-        // Como o JS não tem acesso direto ao objeto 'unidade' depois de renderizado,
-        // vamos ler direto da lista de contatos, mas para garantir limpeza,
-        // o jeito mais seguro é injetar a lista limpa via template:
-        
-        const emails = [
-            {% for c in unidade.contatos_lista %}
-                {% if c.email %} "{{ c.email }}", {% endif %}
-            {% endfor %}
-        ];
-        
-        // Limpa e remove duplicados
+        const emails = {{ unidade.contatos_lista | selectattr('email') | map(attribute='email') | list | tojson }};
         const emailsUnicos = [...new Set(emails.filter(e => e.trim() !== ""))];
         
         if (emailsUnicos.length === 0) {

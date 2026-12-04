@@ -1,9 +1,12 @@
+import filecmp
 import os
 import secrets
 import warnings
+from pathlib import Path
 
+import click
 from dotenv import load_dotenv
-from flask import Flask, flash, redirect, request, session, url_for
+from flask import Flask, abort, flash, redirect, request, session, url_for
 
 from app.extensions import db, migrate
 from app.utils.formatters import formatar_cnpj, formatar_moeda, link_whatsapp
@@ -73,6 +76,10 @@ def create_app(config_overrides=None):
 
     @app.before_request
     def exigir_autenticacao():
+        if request.endpoint == 'static':
+            partes = Path(request.view_args['filename']).parts
+            if 'pedidos_pdfs' in partes:
+                abort(404)
         if request.endpoint in ENDPOINTS_PUBLICOS:
             return None
         if not session.get('autenticado'):
@@ -83,14 +90,35 @@ def create_app(config_overrides=None):
     app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(basedir, 'raizen_gestao.db')
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-    pasta_pdfs = os.path.join(basedir, 'static', 'pedidos_pdfs')
-    os.makedirs(pasta_pdfs, exist_ok=True)
-    app.config['PASTA_PDFS'] = pasta_pdfs
+    app.config['PASTA_PDFS'] = os.path.join(basedir, 'instance', 'pedidos_pdfs')
 
     app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB — suficiente pra qualquer planilha
 
     if config_overrides:
         app.config.update(config_overrides)
+
+    @app.cli.command('mover-pdfs-pedidos')
+    def mover_pdfs_pedidos():
+        """Move os PDFs legados para a pasta privada, preservando os nomes."""
+        origem = Path(app.static_folder) / 'pedidos_pdfs'
+        destino = Path(app.config['PASTA_PDFS'])
+        arquivos = sorted(origem.glob('*'))
+        if not arquivos:
+            click.echo('Nenhum arquivo legado para mover.')
+            return
+
+        destino.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for arquivo in arquivos:
+            novo = destino / arquivo.name
+            if arquivo.is_symlink() or not arquivo.is_file():
+                raise click.ClickException('Há uma entrada inesperada na pasta legada.')
+            try:
+                os.link(arquivo, novo, follow_symlinks=False)
+            except FileExistsError:
+                if novo.is_symlink() or not novo.is_file() or not filecmp.cmp(arquivo, novo, shallow=False):
+                    raise click.ClickException('Há um arquivo diferente com o mesmo nome no destino.')
+            arquivo.unlink()
+        click.echo(f'{len(arquivos)} arquivo(s) movido(s) para a pasta privada.')
 
     db.init_app(app)
     migrate.init_app(app, db)

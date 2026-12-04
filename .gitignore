@@ -3,3 +3,5 @@ __pycache__/
 *.db.antes_*
 .env
 .db
+/instance/pedidos_pdfs/
+/static/pedidos_pdfs/

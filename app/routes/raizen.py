@@ -1,19 +1,21 @@
-import os
 from datetime import datetime
+from pathlib import Path
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, send_from_directory, url_for
 from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
+from werkzeug.utils import secure_filename
 
 from app.extensions import db
 from app.models import Contato, Pedido, Unidade
-from app.services.priorizacao import CRITICO_DIAS
 from app.utils.formatters import limpar_input
 
 bp = Blueprint('raizen', __name__)
 
 
-FILTROS_PENDENCIA_VALIDOS = ('pedidos', 'cobrados', 'propostas', 'ambos')
+FILTROS_PENDENCIA_VALIDOS = ('pedidos', 'cobrados')
 
 
 @bp.route('/raizen')
@@ -34,13 +36,9 @@ def raizen():
     clientes_por_cnpj = {c.cnpj: c for c in Cliente.query.options(joinedload(Cliente.propostas)).all()}
     for u in unidades:
         u.cliente_vinculado = clientes_por_cnpj.get(limpar_input(u.cnpj))
-        # Sinalizadores de pendência calculados uma vez aqui (não no Jinja) —
-        # usados tanto pro filtro "pedidos pendentes / proposta pendente /
-        # ambos" quanto pelo template pra decidir cor/ícone do card.
         u.tem_pedido_pendente = any(p.status == 'Pendente' for p in u.pedidos)
         # "Cobrado" = pedido já cobrado/contatado, mas ainda sem retorno/resolução.
         u.tem_pedido_cobrado = any(p.status == 'Cobrado' for p in u.pedidos)
-        u.tem_proposta_pendente = bool(u.cliente_vinculado) and u.cliente_vinculado.status_cobranca == 'Pendente'
 
     # Contagens pro rótulo de cada botão de filtro — sobre o resultado da
     # busca (q) mas antes do filtro de pendência ser aplicado, senão o botão
@@ -50,8 +48,6 @@ def raizen():
         'total': len(unidades),
         'pedidos': sum(1 for u in unidades if u.tem_pedido_pendente),
         'cobrados': sum(1 for u in unidades if u.tem_pedido_cobrado),
-        'propostas': sum(1 for u in unidades if u.tem_proposta_pendente),
-        'ambos': sum(1 for u in unidades if u.tem_pedido_pendente and u.tem_proposta_pendente),
     }
 
     # O modal "Lançar Pedido" precisa listar TODAS as unidades da busca,
@@ -64,10 +60,6 @@ def raizen():
         unidades = [u for u in unidades if u.tem_pedido_pendente]
     elif filtro == 'cobrados':
         unidades = [u for u in unidades if u.tem_pedido_cobrado]
-    elif filtro == 'propostas':
-        unidades = [u for u in unidades if u.tem_proposta_pendente]
-    elif filtro == 'ambos':
-        unidades = [u for u in unidades if u.tem_pedido_pendente and u.tem_proposta_pendente]
 
     # --- ORDENAÇÃO INTELIGENTE ---
     # O foco da tela é o PEDIDO, não a proposta:
@@ -84,47 +76,30 @@ def raizen():
     unidades = sorted(unidades, key=lambda u: (get_prioridade(u), u.nome), reverse=True)
 
     return render_template('raizen.html', unidades=unidades, unidades_para_modal=unidades_para_modal,
-                           q=q, critico_dias=CRITICO_DIAS, filtro=filtro, contagens_filtro=contagens_filtro)
+                           q=q, filtro=filtro, contagens_filtro=contagens_filtro)
 
 
 @bp.route('/marcar_cobrado/<int:id>')
 def marcar_cobrado(id):
-    p = Pedido.query.get(id)
-    if p:
-        p.status = 'Cobrado'
-        db.session.commit()
-        flash('Status: Cobrado.', 'info')
+    data_cobranca = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+    atualizados = Pedido.query.filter_by(id=id, status='Pendente').update(
+        {Pedido.status: 'Cobrado', Pedido.data_cobranca: data_cobranca}
+    )
+    db.session.commit()
+    if atualizados:
+        flash('Cobrança registrada.', 'info')
     return redirect(request.referrer or url_for('raizen.raizen'))
 
 
 @bp.route('/unidade/<int:id>')
 def detalhe_unidade(id):
-    from app.models import Cliente
-    u = Unidade.query.get_or_404(id)
-    p1 = Pedido.query.filter_by(unidade_id=id, status='Pendente').order_by(Pedido.data_upload.asc()).all()
-    p2 = Pedido.query.filter_by(unidade_id=id, status='Cobrado').order_by(Pedido.data_upload.desc()).all()
-    p3 = Pedido.query.filter_by(unidade_id=id, status='Concluído').order_by(Pedido.data_upload.desc()).limit(10).all()
-
-    cnpj_limpo = limpar_input(u.cnpj)
-    cliente = Cliente.query.options(joinedload(Cliente.propostas)).filter_by(cnpj=cnpj_limpo).first() if cnpj_limpo else None
-    propostas = sorted(cliente.propostas, key=lambda p: p.dias_parado, reverse=True) if cliente else []
-    qtd_propostas_pendentes = sum(1 for p in propostas if p.status_cobranca == 'Pendente')
-
-    filtro = request.args.get('filtro', '')
-    if filtro not in FILTROS_PENDENCIA_VALIDOS:
-        filtro = ''
-    # Mesmo filtro da lista de unidades (/raizen), aplicado aqui só nos dois
-    # blocos que são de fato "pendência": Propostas e Pedidos Pendentes
-    # ("Precisa de Ação"). Aguardando Retorno (pedido já cobrado) e
-    # Histórico (concluído) continuam sempre visíveis — não são pendência,
-    # são outra etapa do ciclo de vida do pedido.
-    mostrar_pedidos_pendentes = filtro in ('', 'pedidos', 'ambos')
-    mostrar_propostas = filtro in ('', 'propostas', 'ambos')
-
-    return render_template('detalhe_unidade.html', unidade=u, pendentes=p1, cobrados=p2, concluidos=p3,
-                           cliente=cliente, propostas=propostas, critico_dias=CRITICO_DIAS,
-                           qtd_propostas_pendentes=qtd_propostas_pendentes, filtro=filtro,
-                           mostrar_pedidos_pendentes=mostrar_pedidos_pendentes, mostrar_propostas=mostrar_propostas)
+    unidade = Unidade.query.get_or_404(id)
+    pedidos = Pedido.query.filter_by(unidade_id=id)
+    pendentes = pedidos.filter_by(status='Pendente').order_by(Pedido.data_upload.asc()).all()
+    cobrados = pedidos.filter_by(status='Cobrado').order_by(Pedido.data_upload.desc()).all()
+    concluidos = pedidos.filter_by(status='Concluído').order_by(Pedido.data_upload.desc()).limit(10).all()
+    return render_template('detalhe_unidade.html', unidade=unidade, pendentes=pendentes,
+                           cobrados=cobrados, concluidos=concluidos)
 
 
 @bp.route('/criar_unidade', methods=['POST'])
@@ -161,21 +136,51 @@ def excluir_unidade(id):
     return redirect(url_for('raizen.raizen'))
 
 
+@bp.route('/pedido/<int:id>/pdf')
+def pdf_pedido(id):
+    pedido = Pedido.query.get_or_404(id)
+    resposta = send_from_directory(
+        current_app.config['PASTA_PDFS'], pedido.arquivo, mimetype='application/pdf'
+    )
+    resposta.cache_control.private = True
+    resposta.cache_control.no_store = True
+    resposta.headers['X-Content-Type-Options'] = 'nosniff'
+    return resposta
+
+
 @bp.route('/lancar_pedido', methods=['POST'])
 def lancar_pedido():
-    uid = request.form.get('unidade_id')
-    arq = request.files.get('arquivo')
-    if uid and arq:
-        pasta_pdfs = current_app.config['PASTA_PDFS']
-        path = os.path.join(pasta_pdfs, arq.filename.replace(" ", "_"))
-        arq.save(path)
-        db.session.add(Pedido(arquivo=arq.filename.replace(" ", "_"), unidade_id=uid,
-                               observacao=request.form.get('observacao'), data_upload=datetime.now().date()))
+    unidade = Unidade.query.filter_by(id=request.form.get('unidade_id', type=int)).first()
+    arquivo = request.files.get('arquivo')
+    retorno = url_for('raizen.raizen')
+    if unidade and request.form.get('origem') == 'detalhe':
+        retorno = url_for('raizen.detalhe_unidade', id=unidade.id)
+    if not unidade or not arquivo:
+        flash('Selecione uma unidade e um arquivo PDF.', 'warning')
+        return redirect(retorno)
+
+    nome = secure_filename(arquivo.filename)
+    if not nome.lower().endswith('.pdf') or len(nome) > 167 or arquivo.stream.read(5) != b'%PDF-':
+        flash('Selecione um PDF válido com um nome de até 167 caracteres.', 'warning')
+        return redirect(retorno)
+    arquivo.stream.seek(0)
+
+    pasta = Path(current_app.config['PASTA_PDFS']) / uuid4().hex
+    pasta.mkdir(parents=True, exist_ok=False, mode=0o700)
+    destino = pasta / nome
+    try:
+        arquivo.save(destino)
+        db.session.add(Pedido(arquivo=f'{pasta.name}/{nome}', unidade_id=unidade.id,
+                              observacao=request.form.get('observacao'), data_upload=datetime.now().date()))
         db.session.commit()
-        flash('Pedido lançado!', 'success')
-    if request.form.get('origem') == 'detalhe':
-        return redirect(url_for('raizen.detalhe_unidade', id=uid))
-    return redirect(url_for('raizen.raizen'))
+    except Exception:
+        db.session.rollback()
+        destino.unlink(missing_ok=True)
+        pasta.rmdir()
+        raise
+
+    flash('Pedido lançado!', 'success')
+    return redirect(retorno)
 
 
 @bp.route('/concluir_pedido/<int:id>')
