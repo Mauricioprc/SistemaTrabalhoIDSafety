@@ -123,7 +123,7 @@ def test_rota_radar_busca_filtra_por_razao_social(client, db):
     db.session.commit()
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get('/radar?q=Alvo')
     assert resposta.status_code == 200
@@ -138,7 +138,7 @@ def test_rota_radar_busca_por_cnpj(client, db):
     db.session.commit()
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get('/radar?q=80000000001416')
     corpo = resposta.get_data(as_text=True)
@@ -156,7 +156,7 @@ def test_rota_clientes_mostra_badge_radar_para_cliente_sem_comprar(client, db):
     db.session.commit()
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get('/clientes')
     corpo = resposta.get_data(as_text=True)

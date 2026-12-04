@@ -47,7 +47,7 @@ def test_marcar_status_proposta_seta_data_ultima_mudanca_status(client, db):
     proposta_id = proposta.id
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.post(f'/proposta/{proposta_id}/status/Ok', follow_redirects=True)
     assert resposta.status_code == 200
@@ -67,7 +67,7 @@ def test_marcar_status_propostas_lote_seta_data_ultima_mudanca_status(client, db
     db.session.commit()
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.post(f'/cliente/{cliente.id}/propostas/status/Ok', follow_redirects=True)
     assert resposta.status_code == 200
@@ -95,7 +95,7 @@ def test_rota_marcar_status_proposta_rejeita_status_invalido(client, db):
     proposta_id = proposta.id
 
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.post(f'/proposta/{proposta_id}/status/Negociando', follow_redirects=True)
     assert resposta.status_code == 200

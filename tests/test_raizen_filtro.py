@@ -23,7 +23,7 @@ def cria_pedido(db, unidade, status='Pendente'):
 
 def _login(client):
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
 
 # --- /raizen (lista) ---
