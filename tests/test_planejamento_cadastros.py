@@ -131,3 +131,24 @@ def test_alerta_de_retencao_sem_atraso_estimado(db):
     db.session.commit()
     assert montar_radar([cliente], '')['em_risco'] == [cliente]
     assert contexto_atraso(cliente)['apenas_retencao']
+
+
+def test_cabecalho_invalido_nao_apaga_vinculo_e_nova_filial_herda(db):
+    grupo = GrupoEconomico(codigo='7', nome='Grupo Sintético')
+    explicito = cria_cliente(db, '11111111000111')
+    explicito.grupo = grupo
+    explicito.origem_vinculo = 'abc_explicito'
+    db.session.commit()
+
+    invalido = csv('Razão Social;CNPJ/CPF', 'Empresa;11111111000111')
+    resultado = CurvaABCGrupoImportador().processar(invalido)
+    assert resultado.qtd_erros == 1
+    assert explicito.grupo == grupo
+
+    RetencaoImportador().processar(csv(
+        'Razão Social;CNPJ/CPF;Gauge', 'Filial Sintética;11111111000211;20%',
+    ))
+    db.session.commit()
+    filial = Cliente.query.filter_by(cnpj='11111111000211').one()
+    assert filial.grupo == grupo
+    assert filial.origem_vinculo == 'raiz_cnpj'

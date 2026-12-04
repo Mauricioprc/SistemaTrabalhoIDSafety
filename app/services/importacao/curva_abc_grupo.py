@@ -15,6 +15,10 @@ class CurvaABCGrupoImportador(ImportadorBase):
     def processar(self, arquivo):
         linhas = self.ler(arquivo)
         resultado = ResultadoImportacao(self.nome_fonte, total_linhas=len(linhas))
+        obrigatorias = {'#', 'Nº Grupo', 'Grupo Econômico', 'Razão Social', 'CNPJ/CPF'}
+        if not linhas or not obrigatorias.issubset(linhas[0]):
+            resultado.erros.append((1, ['CSV de grupos vazio ou com cabeçalho incompleto']))
+            return resultado
         grupo = None
         clientes = {c.cnpj: c for c in Cliente.query.filter(Cliente.cnpj.isnot(None))}
         grupos = {g.codigo: g for g in GrupoEconomico.query.all()}

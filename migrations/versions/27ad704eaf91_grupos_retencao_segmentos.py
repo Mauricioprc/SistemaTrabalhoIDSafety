@@ -43,6 +43,14 @@ def upgrade():
         sa.Column('id', sa.Integer(), primary_key=True),
         sa.Column('nome', sa.String(100), nullable=False, unique=True),
     )
+    op.bulk_insert(sa.table('segmento', sa.column('nome', sa.String())), [
+        {'nome': nome} for nome in (
+            'Usinas e Bioenergia', 'Papel e Celulose', 'Mineração',
+            'Alimentos e Bebidas', 'Metalurgia e Siderurgia', 'Automotivo e Autopeças',
+            'Químico e Farmacêutico', 'Embalagens e Plásticos', 'Agro',
+            'Energia e Utilities', 'Outros',
+        )
+    ])
     with op.batch_alter_table('cliente') as tabela:
         tabela.add_column(sa.Column('canal', sa.String(3)))
         tabela.add_column(sa.Column('grupo_id', sa.Integer()))

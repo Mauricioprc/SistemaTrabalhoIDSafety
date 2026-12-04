@@ -6,6 +6,7 @@ from flask import current_app, has_app_context
 
 from app.extensions import db
 from app.models import Cliente, IndicadorRetencao
+from app.services.grupos import reajustar_vinculos_grupo
 from app.services.importacao.base import ImportadorBase
 from app.services.importacao.parsing import campo, cnpj_limpo, parse_data_br
 
@@ -53,6 +54,7 @@ class RetencaoImportador(ImportadorBase):
             resultado.extra['avisos'] = [aviso]
             if has_app_context():
                 current_app.logger.warning(aviso)
+        reajustar_vinculos_grupo()
         return resultado
 
     def validar(self, linha: dict) -> list:
