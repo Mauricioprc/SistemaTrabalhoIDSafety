@@ -48,13 +48,18 @@ def contexto_atraso(cliente, agora=None):
     """Dados pra montar a mensagem de reconquista. None se o cliente não
     estiver com pedido em atraso (mesma regra do Radar, via
     dias_atraso_frequencia — fonte única)."""
-    atraso = dias_atraso_frequencia(cliente.indicador_retencao)
-    if not atraso:
+    if cliente.cadastro_pendente:
         return None
+    atraso = dias_atraso_frequencia(cliente.indicador_retencao)
     agora = agora or datetime.utcnow()
+    retencao = cliente.indicador_retencao
+    if not atraso:
+        if retencao and retencao.ira_cair is None and retencao.risco_queda_em(agora.date()):
+            return {'sugestao': 'urgente', 'apenas_retencao': True, 'ira_cair': True}
+        return None
     dias, esperado = atraso
     proporcao = dias / esperado if esperado else 1
-    ira_cair = bool(cliente.indicador_retencao.ira_cair)
+    ira_cair = cliente.indicador_retencao.risco_queda_em(agora.date())
 
     if ira_cair or proporcao >= LIMIAR_PROPORCAO_URGENTE:
         sugestao = 'urgente'
@@ -81,6 +86,14 @@ def mensagens_reconquista(cliente, contexto):
     pede algo diferente: check-in simples, reunião, ou intervenção
     prioritária)."""
     nome = cliente.razao_social
+    if contexto.get('apenas_retencao'):
+        corpo = (
+            f'Olá, tudo bem? Gostaria de entender como está o abastecimento da {nome} '
+            'e verificar se podemos ajudar com a próxima solicitação. '
+            'Podemos conversar esta semana?'
+        )
+        return {'urgente': {'titulo': 'Retomar contato', 'assunto': f'Abastecimento — {nome}',
+                            'corpo': corpo, 'corpo_html': _para_html(corpo)}}
     dias = contexto['dias']
     esperado = contexto['esperado']
     frequencia = contexto['frequencia'] or 'a frequência de compra combinada'

@@ -29,7 +29,8 @@ def radar():
 
     dados = montar_radar(clientes, '')
 
-    return render_template('radar.html', sem_comprar=dados['sem_comprar'], novos=dados['novos'], q=q,
+    return render_template('radar.html', sem_comprar=dados['sem_comprar'], novos=dados['novos'],
+                           em_risco=dados['em_risco'], q=q,
                            agora=datetime.utcnow(),
                            qtd_criticos=qtd_criticos_sem_comprar(dados['sem_comprar']),
                            fator_critico=FATOR_CRITICO_SEM_COMPRAR)

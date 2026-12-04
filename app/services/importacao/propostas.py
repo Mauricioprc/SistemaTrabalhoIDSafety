@@ -10,6 +10,7 @@ import pandas as pd
 
 from app.extensions import db
 from app.models import Cliente, Proposta
+from app.services.grupos import reajustar_vinculos_grupo
 from app.utils.formatters import limpar_cnpj
 from app.services.importacao.parsing import parse_valor_brl
 
@@ -115,6 +116,8 @@ def importar_propostas(arquivo):
     propostas_removidas = Proposta.query.filter(
         ~Proposta.numero_proposta.in_(numeros_no_import)).delete(synchronize_session=False)
 
+    if clientes_novos:
+        reajustar_vinculos_grupo()
     db.session.commit()
 
     return {

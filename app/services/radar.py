@@ -48,7 +48,11 @@ def clientes_sem_comprar(clientes):
         info = dias_atraso_frequencia(cliente.indicador_retencao)
         if info:
             dias, esperado = info
-            resultado.append({'cliente': cliente, 'dias': dias, 'esperado': esperado})
+            retencao = cliente.indicador_retencao
+            resultado.append({'cliente': cliente, 'dias': dias, 'esperado': esperado,
+                              'risco_queda': retencao.risco_queda,
+                              'termometro': retencao.termometro,
+                              'previsao_queda': retencao.previsao_queda})
     resultado.sort(key=lambda item: -item['dias'])
     return resultado
 
@@ -63,7 +67,10 @@ def qtd_criticos_sem_comprar(sem_comprar):
     FATOR_CRITICO_SEM_COMPRAR vezes o prazo esperado — usado só pro resumo
     da tela do Radar, cálculo fora do template por consistência com o resto
     do projeto (ver CLASSE_CSS_POR_TIPO_MOTIVO em services/priorizacao.py)."""
-    return sum(1 for item in sem_comprar if item['dias'] >= item['esperado'] * FATOR_CRITICO_SEM_COMPRAR)
+    return sum(
+        1 for item in sem_comprar
+        if item.get('risco_queda') or item['dias'] >= item['esperado'] * FATOR_CRITICO_SEM_COMPRAR
+    )
 
 
 def clientes_novos_recentes(clientes):
@@ -78,7 +85,16 @@ def montar_radar(clientes, q):
         s = q.lower()
         clientes = [c for c in clientes if s in (c.razao_social or '').lower() or s in (c.cnpj or '')]
 
+    sem_comprar = clientes_sem_comprar(clientes)
+    atrasados = {item['cliente'].id for item in sem_comprar}
+    em_risco = [
+        cliente for cliente in clientes
+        if cliente.id not in atrasados and not cliente.cadastro_pendente
+        and cliente.indicador_retencao and cliente.indicador_retencao.ira_cair is None
+        and cliente.indicador_retencao.risco_queda
+    ]
     return {
-        'sem_comprar': clientes_sem_comprar(clientes),
+        'sem_comprar': sem_comprar,
+        'em_risco': em_risco,
         'novos': clientes_novos_recentes(clientes),
     }

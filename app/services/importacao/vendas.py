@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import Cliente, LoteImportacao, PedidoVenda, PedidoVendaItem
+from app.services.grupos import reajustar_vinculos_grupo
 from app.services.importacao.parsing import campo, cnpj_limpo, parse_centavos_brl, parse_data_br
 
 COLUNAS = {
@@ -210,6 +211,7 @@ def importar_vendas(arquivo, inicio, fim, usuario):
             lote.qtd_pares = sum(item['quantidade'] for linhas in itens.values() for _, item in linhas.values())
             lote.total_com_ipi_centavos = sum(dados['total_com_ipi_centavos'] for _, dados, _ in pedidos.values())
             lote.divergencias = divergencias
+            reajustar_vinculos_grupo()
         db.session.commit()
     except IntegrityError:
         db.session.rollback()

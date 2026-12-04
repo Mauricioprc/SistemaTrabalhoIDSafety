@@ -11,3 +11,6 @@ __all__ = [
     'Cliente', 'Contato', 'Proposta', 'Unidade', 'Pedido', 'Tarefa',
     'IndicadorRetencao', 'NotaNPS', 'ClasseABC', 'RazaoSocialAlias',
 ]
+
+from app.models.grupo import GrupoEconomico, RevisaoRaizCnpj
+from app.models.segmento import Segmento
