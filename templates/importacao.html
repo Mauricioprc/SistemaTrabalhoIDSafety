@@ -14,6 +14,14 @@
             <div class="card-header bg-light fw-bold text-muted small border-bottom">{{ nome | upper }}</div>
             <div class="card-body">
                 <form action="{{ url_for('importacao.importar', fonte=chave) }}" method="POST" enctype="multipart/form-data">
+                    {% if chave == 'curva_abc' %}
+                    <label class="d-block mb-2">Data inicial do relatório
+                        <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required>
+                    </label>
+                    <label class="d-block mb-2">Data final do relatório
+                        <input type="date" name="cobertura_fim" class="form-control form-control-sm" required>
+                    </label>
+                    {% endif %}
                     <input type="file" name="arquivo" class="form-control form-control-sm mb-2" accept=".csv" required>
                     <button type="submit" class="btn btn-sm btn-primary-custom w-100">
                         <i class="bi bi-cloud-upload me-1"></i> Importar

@@ -1,3 +1,5 @@
+from datetime import date
+
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from app.extensions import db
@@ -41,7 +43,11 @@ def importar(fonte):
         return redirect(url_for('importacao.importacao'))
 
     try:
-        resultado = ImportadorClasse().processar(arquivo)
+        importador = ImportadorClasse()
+        if fonte == 'curva_abc':
+            inicio, fim = _periodo_formulario()
+            importador = ImportadorClasse(janela_inicio=inicio, janela_fim=fim)
+        resultado = importador.processar(arquivo)
         db.session.commit()
         recalcular_todos()
 
@@ -51,6 +57,9 @@ def importar(fonte):
             msg += (f" {resultado.extra['casados_automaticamente']} casado(s) automaticamente, "
                     f"{resultado.extra['sem_match']} sem match (resolução manual necessária).")
         flash(msg, 'success' if resultado.qtd_erros == 0 else 'warning')
+
+        for aviso in resultado.extra.get('avisos', []):
+            flash(aviso, 'warning')
 
         for linha_num, erros in resultado.erros[:20]:
             flash(f'Linha {linha_num}: {", ".join(erros)}', 'danger')
@@ -79,6 +88,9 @@ def resolver_alias(alias_id):
                 classe_abc = ClasseABC(cliente_id=alias.cliente_id,
                                        trimestre_referencia=alias.trimestre_referencia_pendente)
                 db.session.add(classe_abc)
+            classe_abc.janela_inicio = alias.janela_inicio_pendente
+            classe_abc.janela_fim = alias.janela_fim_pendente
+            classe_abc.importado_em = alias.importado_em_pendente
             classe_abc.classe = alias.classe_pendente
             classe_abc.total_vendas = alias.total_vendas_pendente
             classe_abc.percentual_individual = alias.percentual_individual_pendente
@@ -88,3 +100,15 @@ def resolver_alias(alias_id):
         recalcular_todos()
         flash(f'"{alias.razao_social_planilha}" associado ao cliente selecionado.', 'success')
     return redirect(url_for('importacao.importacao'))
+
+
+def _periodo_formulario():
+    try:
+        inicio = date.fromisoformat(request.form.get('cobertura_inicio', ''))
+        fim = date.fromisoformat(request.form.get('cobertura_fim', ''))
+    except ValueError as erro:
+        raise ValueError('Informe as datas inicial e final do relatório') from erro
+    if inicio > fim:
+        raise ValueError('A data inicial deve ser anterior ou igual à final')
+    return inicio, fim
+

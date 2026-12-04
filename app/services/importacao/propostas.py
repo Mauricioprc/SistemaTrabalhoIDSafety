@@ -11,16 +11,7 @@ import pandas as pd
 from app.extensions import db
 from app.models import Cliente, Proposta
 from app.utils.formatters import limpar_cnpj
-
-
-def _parse_valor_brl(valor_str):
-    if valor_str is None or (isinstance(valor_str, float) and pd.isna(valor_str)):
-        return 0.0
-    limpo = str(valor_str).replace('R$', '').strip().replace('.', '').replace(',', '.')
-    try:
-        return float(limpo)
-    except (ValueError, TypeError):
-        return 0.0
+from app.services.importacao.parsing import parse_valor_brl
 
 
 def _parse_data_proposta(data_str):
@@ -73,7 +64,7 @@ def importar_propostas(arquivo):
         numeros_no_import.add(numero_proposta)
 
         razao = _campo(row, 'Razão Social')
-        valor = _parse_valor_brl(row.get('Total', 0))
+        valor = parse_valor_brl(row.get('Total'))
         data_criacao = _parse_data_proposta(row.get('Data Criação'))
         vendedor = _campo(row, 'Vendedor')
         contato = _campo(row, 'Contato')
