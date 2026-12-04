@@ -38,10 +38,12 @@
                     <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
                         <small class="text-muted" style="font-size: 0.7em;">{{ tarefa.data_criacao.strftime('%d/%m') }}</small>
                         <div class="d-flex gap-1">
-                            <a href="/excluir_tarefa/{{ tarefa.id }}" class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></a>
-                            <a href="/mover_tarefa/{{ tarefa.id }}/doing" class="btn btn-sm btn-primary-custom" title="Iniciar">
+                            <form class="d-inline" method="post" action="/excluir_tarefa/{{ tarefa.id }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></button></form>
+                            <form class="d-inline" method="post" action="/mover_tarefa/{{ tarefa.id }}/doing">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-primary-custom" title="Iniciar">
                                 <i class="bi bi-play-fill"></i>
-                            </a>
+                            </button></form>
                         </div>
                     </div>
                 </div>
@@ -67,11 +69,13 @@
                     
                     <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
                         <div class="d-flex gap-1">
-                            <a href="/mover_tarefa/{{ tarefa.id }}/todo" class="btn btn-sm btn-light text-muted"><i class="bi bi-arrow-left"></i></a>
+                            <form class="d-inline" method="post" action="/mover_tarefa/{{ tarefa.id }}/todo">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-light text-muted"><i class="bi bi-arrow-left"></i></button></form>
                         </div>
-                        <a href="/mover_tarefa/{{ tarefa.id }}/done" class="btn btn-sm btn-success text-white">
+                        <form class="d-inline" method="post" action="/mover_tarefa/{{ tarefa.id }}/done">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-success text-white">
                             <i class="bi bi-check-lg me-1"></i> Concluir
-                        </a>
+                        </button></form>
                     </div>
                 </div>
             </div>
@@ -92,10 +96,12 @@
                     <h6 class="fw-bold mb-1 text-decoration-line-through text-muted">{{ tarefa.titulo }}</h6>
                     
                     <div class="d-flex justify-content-end align-items-center mt-2">
-                        <a href="/mover_tarefa/{{ tarefa.id }}/doing" class="btn btn-sm btn-light text-muted" title="Reabrir">
+                        <form class="d-inline" method="post" action="/mover_tarefa/{{ tarefa.id }}/doing">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-light text-muted" title="Reabrir">
                             <i class="bi bi-arrow-counterclockwise"></i>
-                        </a>
-                        <a href="/excluir_tarefa/{{ tarefa.id }}" class="btn btn-sm btn-light text-danger ms-1"><i class="bi bi-x-lg"></i></a>
+                        </button></form>
+                        <form class="d-inline" method="post" action="/excluir_tarefa/{{ tarefa.id }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-light text-danger ms-1"><i class="bi bi-x-lg"></i></button></form>
                     </div>
                 </div>
             </div>
@@ -113,6 +119,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form action="/nova_tarefa" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3">
                         <label class="fw-bold small text-muted">Título</label>

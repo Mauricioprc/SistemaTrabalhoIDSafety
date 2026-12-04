@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from flask import Flask, abort, flash, g, redirect, request, session, url_for
 
 from app.extensions import db, migrate
+from app.seguranca import csrf_token, validar_csrf
 from app.utils.formatters import formatar_cnpj, formatar_moeda, link_whatsapp
 
 # Carrega variáveis de app/../.env se o arquivo existir (dev local). Em
@@ -56,6 +57,17 @@ def create_app(config_overrides=None):
                 template_folder=os.path.join(os.path.dirname(os.path.dirname(__file__)), 'templates'),
                 static_folder=os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static'))
     app.secret_key = _resolver_secret_key()
+    app.config.update(
+        SESSION_COOKIE_SECURE=True,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE='Lax',
+        PERMANENT_SESSION_LIFETIME=8 * 60 * 60,
+        WTF_CSRF_ENABLED=True,
+        LOGIN_MAX_TENTATIVAS=5,
+        LOGIN_JANELA_SEGUNDOS=15 * 60,
+    )
+    if os.environ.get('FLASK_DEBUG', '').lower() in ('1', 'true', 'yes'):
+        app.config['SESSION_COOKIE_SECURE'] = False
 
     ENDPOINTS_PUBLICOS = {'auth.login', 'static'}
 
@@ -85,6 +97,9 @@ def create_app(config_overrides=None):
 
     if config_overrides:
         app.config.update(config_overrides)
+
+    app.before_request(validar_csrf)
+    app.jinja_env.globals['csrf_token'] = csrf_token
 
     @app.cli.command('mover-pdfs-pedidos')
     def mover_pdfs_pedidos():

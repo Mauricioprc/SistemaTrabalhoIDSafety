@@ -14,6 +14,7 @@
             <div class="card-header bg-light fw-bold text-muted small border-bottom">{{ nome | upper }}</div>
             <div class="card-body">
                 <form action="{{ url_for('importacao.importar', fonte=chave) }}" method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="file" name="arquivo" class="form-control form-control-sm mb-2" accept=".csv" required>
                     <button type="submit" class="btn btn-sm btn-primary-custom w-100">
                         <i class="bi bi-cloud-upload me-1"></i> Importar
@@ -46,6 +47,7 @@
             </td>
             <td>
                 <form action="{{ url_for('importacao.resolver_alias', alias_id=alias.id) }}" method="POST" class="d-flex gap-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <select name="cliente_id" class="form-select form-select-sm" required>
                         <option value="">Selecione...</option>
                         {% for cliente in clientes %}

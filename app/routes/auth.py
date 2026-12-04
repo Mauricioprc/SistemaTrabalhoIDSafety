@@ -1,11 +1,17 @@
 import os
+from hashlib import sha256
+from time import time
 
 import click
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
+from sqlalchemy import case
+from sqlalchemy.dialects.sqlite import insert
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db
 from app.models import Usuario
+from app.models.usuario import TentativaLogin
+from app.seguranca import destino_interno
 
 bp = Blueprint('auth', __name__)
 HASH_SEM_USUARIO = generate_password_hash(os.urandom(32).hex())
@@ -31,9 +37,33 @@ def migrar_usuarios(admin, senha_admin, comercial, senha_comercial):
     click.echo('Dois usuários individuais cadastrados.')
 
 
+def _reservar_tentativa():
+    janela_segundos = current_app.config['LOGIN_JANELA_SEGUNDOS']
+    janela = int(time()) // janela_segundos
+    chave = sha256((request.remote_addr or 'desconhecido').encode()).hexdigest()
+    registro = insert(TentativaLogin).values(chave=chave, janela=janela, quantidade=1)
+    registro = registro.on_conflict_do_update(
+        index_elements=[TentativaLogin.chave],
+        set_={
+            'janela': janela,
+            'quantidade': case(
+                (TentativaLogin.janela == janela, TentativaLogin.quantidade + 1), else_=1,
+            ),
+        },
+    ).returning(TentativaLogin.quantidade)
+    quantidade = db.session.execute(registro).scalar_one()
+    TentativaLogin.query.filter(TentativaLogin.janela < janela - 1).delete()
+    db.session.commit()
+    return quantidade <= current_app.config['LOGIN_MAX_TENTATIVAS'], janela_segundos - int(time()) % janela_segundos
+
+
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
+        permitida, espera = _reservar_tentativa()
+        if not permitida:
+            flash('Limite de tentativas atingido. Tente novamente mais tarde.', 'warning')
+            return render_template('login.html'), 429, {'Retry-After': str(espera)}
         nome = request.form.get('usuario', '').strip()
         senha = request.form.get('senha', '')
         usuario = Usuario.query.filter_by(nome=nome).first()
@@ -42,13 +72,13 @@ def login():
             session.clear()
             session['usuario_id'] = usuario.id
             session.permanent = True
-            destino = request.args.get('next') or url_for('dashboard.dashboard')
+            destino = destino_interno(request.args.get('next')) or url_for('dashboard.dashboard')
             return redirect(destino)
         flash('Usuário ou senha inválidos.', 'danger')
     return render_template('login.html')
 
 
-@bp.route('/logout')
+@bp.post('/logout')
 def logout():
     session.clear()
     flash('Você saiu do sistema.', 'info')

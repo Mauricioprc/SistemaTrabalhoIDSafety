@@ -128,7 +128,7 @@ def test_ja_cobrei_registra_a_data_e_mostra_no_detalhe(client, db):
     _login(client)
 
     detalhe = f'/unidade/{unidade.id}'
-    resposta = client.get(f'/marcar_cobrado/{pedido.id}', headers={'Referer': detalhe}, follow_redirects=True)
+    resposta = client.post(f'/marcar_cobrado/{pedido.id}', headers={'Referer': detalhe}, follow_redirects=True)
     assert resposta.status_code == 200
     assert pedido.status == 'Cobrado'
     assert pedido.data_cobranca == datetime.now(ZoneInfo('America/Sao_Paulo')).date()
@@ -136,7 +136,7 @@ def test_ja_cobrei_registra_a_data_e_mostra_no_detalhe(client, db):
 
     pedido.data_cobranca = date(2025, 12, 15)
     db.session.commit()
-    client.get(f'/marcar_cobrado/{pedido.id}')
+    client.post(f'/marcar_cobrado/{pedido.id}')
     assert pedido.data_cobranca == date(2025, 12, 15)
 
 

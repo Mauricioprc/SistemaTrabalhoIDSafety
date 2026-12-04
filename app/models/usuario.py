@@ -28,3 +28,9 @@ class AlteracaoOperacional(db.Model):
     registro_id = db.Column(db.Integer, nullable=False)
     acao = db.Column(db.String(20), nullable=False)
     ocorrido_em = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class TentativaLogin(db.Model):
+    chave = db.Column(db.String(64), primary_key=True)
+    janela = db.Column(db.Integer, nullable=False)
+    quantidade = db.Column(db.Integer, nullable=False)
