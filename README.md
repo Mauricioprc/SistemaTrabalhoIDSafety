@@ -8,38 +8,30 @@ Painel interno de apoio a vendas/cobrança (Flask + SQLAlchemy + SQLite).
 |---|---|---|
 | `SECRET_KEY` | Sim (fora de dev) | Chave de sessão do Flask. Gere com `python -c "import secrets; print(secrets.token_hex(32))"`. Em dev (`FLASK_DEBUG=1`) é opcional — cai para uma chave aleatória gerada a cada restart. |
 | `FLASK_DEBUG` | Não (default `False`) | `1`/`true` liga o modo debug (reload automático, traceback interativo). **Nunca `1` em produção** — expõe execução de código arbitrário via o debugger do Werkzeug. |
-| `AUTH_USER` / `AUTH_PASSWORD` | Sim | Credencial única exigida na tela de login (`/login`) que protege todas as rotas. |
-| `AUTH_COMERCIAL_USER` / `AUTH_COMERCIAL_PASSWORD` | Não | Par opcional para um segundo login. Use um usuário diferente de `AUTH_USER`. O login comercial acessa as telas existentes. A importação de pedidos de venda usa a credencial administradora `AUTH_USER`. |
+| `AUTH_USER` / `AUTH_PASSWORD` | Na migração | O comando `flask --app run.py auth migrar-usuarios` pode ler o login administrador legado destas variáveis. |
+| `AUTH_COMERCIAL_USER` / `AUTH_COMERCIAL_PASSWORD` | Na migração | Dados opcionais para o segundo login. O comando solicita os valores ausentes interativamente. |
 | `PORT` | Não (default `5000`) | Porta do servidor de desenvolvimento (`run.py`). Ignorada em produção via WSGI. |
 
 ## Rodando em desenvolvimento
 
-Copie `.env.example` para `.env` e preencha (`AUTH_USER`/`AUTH_PASSWORD` pelo
-menos — `SECRET_KEY` pode ficar em branco em dev, o app gera uma sozinha e
-avisa no console). O `.env` é carregado automaticamente pelo `python-dotenv`
-e **nunca é commitado** (está no `.gitignore`).
-
-```powershell
-py run.py
-```
+Copie `.env.example` para `.env` e configure `SECRET_KEY`. Para desenvolvimento
+via HTTP local, defina `FLASK_DEBUG=1`. Em seguida, execute:
 
 ```bash
+python -m pip install -r requirements-test.txt
+flask --app run.py db upgrade
+flask --app run.py auth migrar-usuarios
 python run.py
 ```
 
-Se preferir não usar `.env`, dá pra setar as variáveis direto no terminal
-(o `.env`, se existir, nunca sobrescreve o que já estiver no ambiente):
-
-```powershell
-$env:FLASK_DEBUG = "1"
-$env:AUTH_USER = "admin"
-$env:AUTH_PASSWORD = "troque-isso"
-py run.py
-```
+O comando de migração cria os dois usuários com hashes no banco e pode reutilizar
+a credencial legada. Use as variáveis de ambiente ou os prompts ocultos para as
+senhas. Depois de confirmar os dois logins, remova as variáveis de credenciais
+do ambiente. Sessões da versão anterior precisam de novo login.
 
 ## Rodando em produção
 
-Nunca defina `FLASK_DEBUG`. Defina `SECRET_KEY`, `AUTH_USER` e `AUTH_PASSWORD` de verdade. Sirva com um WSGI de produção — não use `run.py`/`app.run()` diretamente (é o servidor de desenvolvimento do Werkzeug, não é feito pra carga real).
+Nunca defina `FLASK_DEBUG`. Defina `SECRET_KEY`, use HTTPS e execute as migrações de banco e usuários antes do primeiro acesso. Sirva com um WSGI de produção — não use `run.py`/`app.run()` diretamente (é o servidor de desenvolvimento do Werkzeug, não é feito pra carga real).
 
 ### PythonAnywhere
 
@@ -63,14 +55,15 @@ Nunca defina `FLASK_DEBUG`. Defina `SECRET_KEY`, `AUTH_USER` e `AUTH_PASSWORD` d
 O padrão de application factory já expõe o que esses servidores esperam:
 
 ```bash
-export SECRET_KEY=... AUTH_USER=... AUTH_PASSWORD=...
+export SECRET_KEY=...
 gunicorn "app:create_app()"
 ```
 
 ## Testes
 
 ```bash
-pytest
+python -m pip install -r requirements-test.txt
+python -m pytest
 ```
 
 Roda sempre contra um banco SQLite em memória — nunca contra `raizen_gestao.db`.
@@ -103,7 +96,6 @@ Para atualizar uma instalação que já tem PDFs:
    pela tela da unidade.
 
 Arquivos removidos do checkout ainda podem existir no histórico do Git.
-
 
 ## Importação de pedidos de venda
 
