@@ -48,7 +48,11 @@ def clientes_sem_comprar(clientes):
         info = dias_atraso_frequencia(cliente.indicador_retencao)
         if info:
             dias, esperado = info
-            resultado.append({'cliente': cliente, 'dias': dias, 'esperado': esperado})
+            retencao = cliente.indicador_retencao
+            resultado.append({'cliente': cliente, 'dias': dias, 'esperado': esperado,
+                              'risco_queda': retencao.risco_queda,
+                              'termometro': retencao.termometro,
+                              'previsao_queda': retencao.previsao_queda})
     resultado.sort(key=lambda item: -item['dias'])
     return resultado
 

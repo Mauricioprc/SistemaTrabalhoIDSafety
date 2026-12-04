@@ -48,13 +48,15 @@ def contexto_atraso(cliente, agora=None):
     """Dados pra montar a mensagem de reconquista. None se o cliente não
     estiver com pedido em atraso (mesma regra do Radar, via
     dias_atraso_frequencia — fonte única)."""
+    if cliente.cadastro_pendente:
+        return None
     atraso = dias_atraso_frequencia(cliente.indicador_retencao)
     if not atraso:
         return None
     agora = agora or datetime.utcnow()
     dias, esperado = atraso
     proporcao = dias / esperado if esperado else 1
-    ira_cair = bool(cliente.indicador_retencao.ira_cair)
+    ira_cair = cliente.indicador_retencao.risco_queda_em(agora.date())
 
     if ira_cair or proporcao >= LIMIAR_PROPORCAO_URGENTE:
         sugestao = 'urgente'

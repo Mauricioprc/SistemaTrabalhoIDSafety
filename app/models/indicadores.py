@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from app.extensions import db
 
@@ -14,6 +14,38 @@ class IndicadorRetencao(db.Model):
     ira_cair = db.Column(db.Boolean)
     previsao_queda = db.Column(db.Date, nullable=True)
     atualizado_em = db.Column(db.DateTime, default=datetime.utcnow)
+    frequencia_compra_dias = db.Column(db.Integer)
+    classificacao_estrelas = db.Column(db.Integer)
+    data_conversao = db.Column(db.Date)
+    primeiro_pedido_ciclo = db.Column(db.Date)
+    segundo_pedido_ciclo = db.Column(db.Date)
+    terceiro_pedido_ciclo = db.Column(db.Date)
+    quarto_pedido_ciclo = db.Column(db.Date)
+    gauge_percentual = db.Column(db.Numeric(8, 2))
+
+    @property
+    def termometro(self):
+        gauge = self.gauge_percentual
+        if gauge is None:
+            return None
+        if gauge >= 100:
+            return 'preto'
+        if gauge > 60:
+            return 'vermelho'
+        if gauge > 30:
+            return 'amarelo'
+        return 'verde'
+
+    def risco_queda_em(self, referencia):
+        if self.ira_cair is not None:
+            return self.ira_cair
+        return self.termometro in ('vermelho', 'preto') or (
+            self.previsao_queda is not None and self.previsao_queda <= referencia
+        )
+
+    @property
+    def risco_queda(self):
+        return self.risco_queda_em(date.today())
 
 
 class NotaNPS(db.Model):

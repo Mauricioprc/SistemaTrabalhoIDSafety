@@ -255,13 +255,13 @@
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card border shadow-sm h-100 {{ 'border-danger' if indicador_retencao and indicador_retencao.ira_cair }}">
+        <div class="card border shadow-sm h-100 {{ 'border-danger' if indicador_retencao and indicador_retencao.risco_queda }}">
             <div class="card-body p-3 d-flex align-items-center gap-2">
-                <i class="bi bi-graph-down-arrow {{ 'text-danger' if indicador_retencao and indicador_retencao.ira_cair else 'text-muted' }} fs-5"></i>
+                <i class="bi bi-graph-down-arrow {{ 'text-danger' if indicador_retencao and indicador_retencao.risco_queda else 'text-muted' }} fs-5"></i>
                 <div>
                     <div class="small text-uppercase fw-bold text-muted">Irá cair?</div>
-                    <div class="fs-6 fw-bold {{ 'text-danger' if indicador_retencao and indicador_retencao.ira_cair else 'text-dark' }}">
-                        {% if indicador_retencao %}{{ 'Sim' if indicador_retencao.ira_cair else 'Não' }}{% else %}—{% endif %}
+                    <div class="fs-6 fw-bold {{ 'text-danger' if indicador_retencao and indicador_retencao.risco_queda else 'text-dark' }}">
+                        {% if indicador_retencao %}{{ 'Sim' if indicador_retencao.risco_queda else 'Não' }}{% else %}—{% endif %}
                     </div>
                 </div>
             </div>

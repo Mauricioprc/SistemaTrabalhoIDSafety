@@ -4,8 +4,11 @@ import secrets
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 from app.extensions import db
-from app.models import Cliente, ClasseABC, LoteImportacao, RazaoSocialAlias
+from app.models import Cliente, ClasseABC, GrupoEconomico, LoteImportacao, RazaoSocialAlias, RevisaoRaizCnpj, Segmento
 from app.services.importacao.curva_abc import CurvaABCImportador
+from app.services.grupos import reajustar_vinculos_grupo
+from app.services.segmentos import catalogo_segmentos, sugerir_segmento
+from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
 from app.services.importacao.retencao import RetencaoImportador
@@ -18,6 +21,7 @@ IMPORTADORES = {
     'retencao': ('Retenção', RetencaoImportador),
     'nps': ('NPS', NPSImportador),
     'curva_abc': ('Curva ABC', CurvaABCImportador),
+    'curva_abc_grupo': ('Curva ABC por grupo', CurvaABCGrupoImportador),
     'empresas': ('Empresas', EmpresasImportador),
 }
 
@@ -29,9 +33,13 @@ def importacao():
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
     if session.get('administrador') and 'csrf_vendas' not in session:
         session['csrf_vendas'] = secrets.token_urlsafe(32)
+    if 'csrf_revisao' not in session:
+        session['csrf_revisao'] = secrets.token_urlsafe(32)
     return render_template('importacao.html', fontes=IMPORTADORES,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
-                           clientes=clientes)
+                           clientes=clientes,
+                           revisoes_grupo=RevisaoRaizCnpj.query.filter_by(grupo_escolhido_id=None).all(),
+                           grupos={g.id: g.nome for g in GrupoEconomico.query.all()})
 
 
 @bp.route('/importacao/<fonte>', methods=['POST'])
@@ -48,7 +56,7 @@ def importar(fonte):
 
     try:
         importador = ImportadorClasse()
-        if fonte == 'curva_abc':
+        if fonte in ('curva_abc', 'curva_abc_grupo'):
             inicio, fim = _periodo_formulario()
             importador = ImportadorClasse(janela_inicio=inicio, janela_fim=fim)
         resultado = importador.processar(arquivo)
@@ -176,3 +184,64 @@ def validar_cliente_venda(cliente_id):
         db.session.commit()
         recalcular_todos()
     return redirect(url_for('importacao.importacao'))
+
+
+def _autorizar_revisao():
+    usuario = session.get('usuario')
+    token = session.get('csrf_revisao')
+    recebido = request.form.get('csrf_revisao', '')
+    if not usuario or not token or not secrets.compare_digest(token.encode(), recebido.encode()):
+        abort(403)
+    return usuario
+
+
+@bp.post('/importacao/grupos/revisar/<raiz>')
+def revisar_grupo(raiz):
+    usuario = _autorizar_revisao()
+    revisao = db.get_or_404(RevisaoRaizCnpj, raiz)
+    grupo = request.form.get('grupo_id', type=int)
+    if grupo not in revisao.grupos_candidatos:
+        abort(400)
+    revisao.grupo_escolhido_id = grupo
+    revisao.revisado_por = usuario
+    reajustar_vinculos_grupo()
+    db.session.commit()
+    return redirect(url_for('importacao.importacao'))
+
+
+@bp.get('/importacao/segmentos')
+def segmentos():
+    if 'csrf_revisao' not in session:
+        session['csrf_revisao'] = secrets.token_urlsafe(32)
+    clientes = Cliente.query.order_by(Cliente.razao_social).all()
+    opcoes = Segmento.query.order_by(Segmento.nome).all()
+    return render_template('segmentos.html', clientes=clientes, opcoes=opcoes)
+
+
+@bp.post('/importacao/segmentos/inferir')
+def inferir_segmentos():
+    _autorizar_revisao()
+    catalogo = catalogo_segmentos()
+    for cliente in Cliente.query.all():
+        sugerir_segmento(cliente, catalogo)
+    db.session.commit()
+    return redirect(url_for('importacao.segmentos'))
+
+
+@bp.post('/importacao/segmentos/validar')
+def validar_segmentos():
+    usuario = _autorizar_revisao()
+    ids = request.form.getlist('cliente_id', type=int)
+    selecionados = Cliente.query.filter(Cliente.id.in_(ids)).all()
+    for cliente in selecionados:
+        segmento_id = request.form.get(f'segmento_{cliente.id}', type=int)
+        segmento = db.session.get(Segmento, segmento_id) if segmento_id is not None else None
+        if segmento is None:
+            db.session.rollback()
+            abort(400)
+        cliente.segmento = segmento
+        cliente.segmento_status = 'validado'
+        cliente.segmento_validado_por = usuario
+        cliente.segmento_validado_em = datetime.utcnow()
+    db.session.commit()
+    return redirect(url_for('importacao.segmentos'))

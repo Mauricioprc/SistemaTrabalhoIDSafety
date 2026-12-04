@@ -14,7 +14,7 @@
             <div class="card-header bg-light fw-bold text-muted small border-bottom">{{ nome | upper }}</div>
             <div class="card-body">
                 <form action="{{ url_for('importacao.importar', fonte=chave) }}" method="POST" enctype="multipart/form-data">
-                    {% if chave == 'curva_abc' %}
+                    {% if chave in ('curva_abc', 'curva_abc_grupo') %}
                     <label class="d-block mb-2">Data inicial do relatório
                         <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required>
                     </label>
@@ -103,6 +103,25 @@
         }
     });
 </script>
+{% endif %}
+
+<a href="{{ url_for('importacao.segmentos') }}">Revisar segmentos</a>
+{% if revisoes_grupo %}
+<h2 class="h5 mt-4">Raízes de CNPJ com grupos conflitantes</h2>
+{% for revisao in revisoes_grupo %}
+<form method="post" action="{{ url_for('importacao.revisar_grupo', raiz=revisao.raiz) }}" class="mb-2">
+    <input type="hidden" name="csrf_revisao" value="{{ session.get('csrf_revisao') }}">
+    <label>Raiz {{ revisao.raiz }}
+        <select name="grupo_id" required>
+        <option value="">Selecione o grupo para as filiais sem vínculo explícito</option>
+        {% for grupo_id in revisao.grupos_candidatos %}
+        <option value="{{ grupo_id }}">{{ grupos[grupo_id] }}</option>
+        {% endfor %}
+        </select>
+    </label>
+    <button type="submit" class="btn btn-sm btn-primary-custom">Confirmar</button>
+</form>
+{% endfor %}
 {% endif %}
 
 {% macro tabela_pendentes(aliases) %}

@@ -72,9 +72,11 @@ def dias_atraso_frequencia(retencao):
     pra trás sem ninguém perceber.
 
     Retorna (dias, esperado) se estiver em atraso, None caso contrário."""
-    if not retencao or retencao.frequencia_compra not in DIAS_ESPERADOS_POR_FREQUENCIA:
+    if not retencao:
         return None
-    esperado = DIAS_ESPERADOS_POR_FREQUENCIA[retencao.frequencia_compra]
+    esperado = DIAS_ESPERADOS_POR_FREQUENCIA.get(retencao.frequencia_compra, retencao.frequencia_compra_dias)
+    if not esperado:
+        return None
     dias = retencao.dias_desde_ultimo_pedido or 0
     if dias > esperado:
         return dias, esperado
@@ -94,7 +96,7 @@ def calcular_score(cliente: Cliente) -> ScoreResultado:
 
     tem_proposta_pendente = cliente.qtd_pendentes > 0
 
-    if retencao and retencao.ira_cair and classe in ('A', 'B') and tem_proposta_pendente:
+    if retencao and retencao.risco_queda and classe in ('A', 'B') and tem_proposta_pendente:
         score += PESO_RISCO_QUEDA_CLASSE_AB_COM_PENDENTE
         motivos.append(_motivo('risco_queda', f'Classe {classe} + risco de queda + proposta pendente'))
 

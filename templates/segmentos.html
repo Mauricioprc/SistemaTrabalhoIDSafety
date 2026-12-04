@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1 class="h3">Revisão de segmentos</h1>
+<form method="post" action="{{ url_for('importacao.inferir_segmentos') }}" class="mb-3">
+    <input type="hidden" name="csrf_revisao" value="{{ session.get('csrf_revisao') }}">
+    <button type="submit" class="btn btn-outline-primary">Gerar propostas a partir dos nomes</button>
+</form>
+<form method="post" action="{{ url_for('importacao.validar_segmentos') }}">
+    <input type="hidden" name="csrf_revisao" value="{{ session.get('csrf_revisao') }}">
+    <table class="table">
+        <thead><tr><th>Selecionar</th><th>Cliente</th><th>Segmento</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for cliente in clientes %}
+        <tr>
+            <td><input type="checkbox" name="cliente_id" value="{{ cliente.id }}" aria-label="Selecionar {{ cliente.razao_social }}"></td>
+            <td>{{ cliente.razao_social }}</td>
+            <td><select name="segmento_{{ cliente.id }}" aria-label="Segmento de {{ cliente.razao_social }}">
+                <option value="">Selecione</option>
+                {% for opcao in opcoes %}
+                <option value="{{ opcao.id }}" {% if opcao.id == cliente.segmento_id %}selected{% endif %}>{{ opcao.nome }}</option>
+                {% endfor %}
+            </select></td>
+            <td>{{ cliente.segmento_status or 'Pendente' }}{% if cliente.segmento_validado_por %} · {{ cliente.segmento_validado_por }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <button type="submit" class="btn btn-primary-custom">Validar selecionados</button>
+</form>
+{% endblock %}
