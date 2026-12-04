@@ -11,7 +11,7 @@ class IndicadorRetencao(db.Model):
     classificacao = db.Column(db.String(30))          # ex: "★★", "Em análise"
     dias_desde_ultimo_pedido = db.Column(db.Integer)
     gauge = db.Column(db.String(20))
-    ira_cair = db.Column(db.Boolean, default=False)
+    ira_cair = db.Column(db.Boolean)
     previsao_queda = db.Column(db.Date, nullable=True)
     atualizado_em = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -34,6 +34,10 @@ class ClasseABC(db.Model):
     percentual_individual = db.Column(db.Float)
     percentual_acumulado = db.Column(db.Float)
     trimestre_referencia = db.Column(db.String(10))    # ex: "2026-Q3"
+
+    janela_inicio = db.Column(db.Date)
+    janela_fim = db.Column(db.Date)
+    importado_em = db.Column(db.DateTime)
 
     __table_args__ = (
         db.UniqueConstraint('cliente_id', 'trimestre_referencia', name='uq_classe_abc_cliente_trimestre'),
@@ -65,6 +69,10 @@ class RazaoSocialAlias(db.Model):
     percentual_individual_pendente = db.Column(db.Float)
     percentual_acumulado_pendente = db.Column(db.Float)
     trimestre_referencia_pendente = db.Column(db.String(10))
+
+    janela_inicio_pendente = db.Column(db.Date)
+    janela_fim_pendente = db.Column(db.Date)
+    importado_em_pendente = db.Column(db.DateTime)
 
     cliente = db.relationship('Cliente', foreign_keys=[cliente_id])
 

@@ -96,3 +96,11 @@ Para atualizar uma instalação que já tem PDFs:
    pela tela da unidade.
 
 Arquivos removidos do checkout ainda podem existir no histórico do Git.
+
+## Importação de pedidos de venda
+
+Na tela **Importação de Dados**, entre com o login administrador e informe as
+datas de início e fim do intervalo completo selecionado no exportador. Anexe o
+CSV de pedidos aprovados. O relatório do lote informa erros por linha, diferenças
+entre o cabeçalho e os itens com IPI e pedidos previamente conhecidos que ficaram
+ausentes no intervalo. O reenvio de um CSV já publicado abre o lote original.

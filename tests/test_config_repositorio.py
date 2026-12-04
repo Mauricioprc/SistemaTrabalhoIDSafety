@@ -10,11 +10,11 @@ RAIZ = Path(__file__).resolve().parents[1]
 def test_ignora_bancos_backups_e_instance(tmp_path):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
     shutil.copy(RAIZ / '.gitignore', tmp_path / '.gitignore')
-    subprocess.run(
-        ['git', '-C', str(tmp_path), 'check-ignore', 'dados.db', 'dados.db-wal',
-         'dados.db.antes_2027', 'backup_sistema_2027.db', 'backups/export.csv', 'instance/teste.txt'],
-        check=True, capture_output=True,
-    )
+    caminhos = ['dados.db', 'dados.db-wal', 'dados.db.antes_2027', 'backup_sistema_2027.db',
+                'backups/export.csv', 'instance/teste.txt']
+    ignorados = subprocess.run(['git', '-C', str(tmp_path), 'check-ignore', *caminhos],
+                               check=True, capture_output=True, text=True)
+    assert ignorados.stdout.splitlines() == caminhos
     resultado = subprocess.run(
         ['git', '-C', str(tmp_path), 'check-ignore', 'README.md'], capture_output=True,
     )

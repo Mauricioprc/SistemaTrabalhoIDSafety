@@ -28,6 +28,7 @@ def cobranca():
                       f"{resultado['propostas_atualizadas']} atualizadas, "
                       f"{resultado['propostas_removidas']} removidas.", 'success')
             except Exception as e:
+                db.session.rollback()
                 flash(f'Erro: {str(e)}', 'danger')
         return redirect(url_for('cobranca.cobranca'))
 
