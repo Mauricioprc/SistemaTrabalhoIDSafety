@@ -1,10 +1,10 @@
 from datetime import datetime
 
 from app.extensions import db
-from app.models import ClasseABC
+from app.models import ClasseABC, Cliente
 from app.services.importacao.base import ImportadorBase, ResultadoImportacao
 from app.services.importacao.matching import construir_indice_clientes, resolver_razao_social
-from app.services.importacao.parsing import campo, parse_percentual, parse_valor_brl
+from app.services.importacao.parsing import campo, cnpj_limpo, parse_percentual, parse_valor_brl
 
 
 def trimestre_atual() -> str:
@@ -20,12 +20,20 @@ class CurvaABCImportador(ImportadorBase):
     importação."""
     nome_fonte = 'Curva ABC'
 
+    def __init__(self, janela_inicio=None, janela_fim=None):
+        self.janela_inicio = janela_inicio
+        self.janela_fim = janela_fim
+
     def validar(self, linha: dict) -> list:
         erros = []
         if not campo(linha, 'Razão Social'):
             erros.append('Razão Social vazia')
         if not campo(linha, 'Classe'):
             erros.append('Classe vazia')
+        try:
+            parse_valor_brl(campo(linha, 'Total Vendas'))
+        except ValueError as erro:
+            erros.append(str(erro))
         return erros
 
     def aplicar(self, linha: dict) -> None:
@@ -35,6 +43,7 @@ class CurvaABCImportador(ImportadorBase):
         resultado = ResultadoImportacao(nome_fonte=self.nome_fonte)
         linhas = self.ler(arquivo)
         resultado.total_linhas = len(linhas)
+        importado_em = datetime.utcnow()
         trimestre = trimestre_atual()
         casados = 0
         sem_match = 0
@@ -43,6 +52,8 @@ class CurvaABCImportador(ImportadorBase):
         # loop de linhas — ver comentário em matching.construir_indice_clientes.
         indice_clientes = construir_indice_clientes()
 
+        documentos = {cliente.cnpj: cliente for cliente in Cliente.query.all() if cliente.cnpj}
+
         for i, linha in enumerate(linhas, start=2):
             erros_linha = self.validar(linha)
             if erros_linha:
@@ -50,7 +61,15 @@ class CurvaABCImportador(ImportadorBase):
                 continue
 
             razao = campo(linha, 'Razão Social')
-            cliente, alias = resolver_razao_social(razao, indice=indice_clientes)
+            documento = cnpj_limpo(linha, 'CNPJ/CPF')
+            alias = None
+            if documento:
+                cliente = documentos.get(documento)
+                if cliente is None:
+                    resultado.erros.append((i, ['Documento sem cadastro em Empresas']))
+                    continue
+            else:
+                cliente, alias = resolver_razao_social(razao, indice=indice_clientes)
 
             classe = campo(linha, 'Classe')
             total_vendas = parse_valor_brl(campo(linha, 'Total Vendas'))
@@ -63,6 +82,9 @@ class CurvaABCImportador(ImportadorBase):
                 if not classe_abc:
                     classe_abc = ClasseABC(cliente_id=cliente.id, trimestre_referencia=trimestre)
                     db.session.add(classe_abc)
+                classe_abc.janela_inicio = self.janela_inicio
+                classe_abc.janela_fim = self.janela_fim
+                classe_abc.importado_em = importado_em
                 classe_abc.classe = classe
                 classe_abc.total_vendas = total_vendas
                 classe_abc.percentual_individual = percentual_individual
@@ -70,6 +92,9 @@ class CurvaABCImportador(ImportadorBase):
                 casados += 1
             else:
                 if alias:
+                    alias.janela_inicio_pendente = self.janela_inicio
+                    alias.janela_fim_pendente = self.janela_fim
+                    alias.importado_em_pendente = importado_em
                     alias.classe_pendente = classe
                     alias.total_vendas_pendente = total_vendas
                     alias.percentual_individual_pendente = percentual_individual

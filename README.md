@@ -9,6 +9,7 @@ Painel interno de apoio a vendas/cobrança (Flask + SQLAlchemy + SQLite).
 | `SECRET_KEY` | Sim (fora de dev) | Chave de sessão do Flask. Gere com `python -c "import secrets; print(secrets.token_hex(32))"`. Em dev (`FLASK_DEBUG=1`) é opcional — cai para uma chave aleatória gerada a cada restart. |
 | `FLASK_DEBUG` | Não (default `False`) | `1`/`true` liga o modo debug (reload automático, traceback interativo). **Nunca `1` em produção** — expõe execução de código arbitrário via o debugger do Werkzeug. |
 | `AUTH_USER` / `AUTH_PASSWORD` | Sim | Credencial única exigida na tela de login (`/login`) que protege todas as rotas. |
+| `AUTH_COMERCIAL_USER` / `AUTH_COMERCIAL_PASSWORD` | Não | Par opcional para um segundo login. Use um usuário diferente de `AUTH_USER`. O login comercial acessa as telas existentes. A importação de pedidos de venda usa a credencial administradora `AUTH_USER`. |
 | `PORT` | Não (default `5000`) | Porta do servidor de desenvolvimento (`run.py`). Ignorada em produção via WSGI. |
 
 ## Rodando em desenvolvimento
@@ -102,3 +103,12 @@ Para atualizar uma instalação que já tem PDFs:
    pela tela da unidade.
 
 Arquivos removidos do checkout ainda podem existir no histórico do Git.
+
+
+## Importação de pedidos de venda
+
+Na tela **Importação de Dados**, entre com o login administrador e informe as
+datas de início e fim do intervalo completo selecionado no exportador. Anexe o
+CSV de pedidos aprovados. O relatório do lote informa erros por linha, diferenças
+entre o cabeçalho e os itens com IPI e pedidos previamente conhecidos que ficaram
+ausentes no intervalo. O reenvio de um CSV já publicado abre o lote original.

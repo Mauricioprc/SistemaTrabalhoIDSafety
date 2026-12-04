@@ -82,6 +82,8 @@ def dias_atraso_frequencia(retencao):
 
 
 def calcular_score(cliente: Cliente) -> ScoreResultado:
+    if cliente.cadastro_pendente:
+        return ScoreResultado(0, [])
     score = 0
     motivos = []
 

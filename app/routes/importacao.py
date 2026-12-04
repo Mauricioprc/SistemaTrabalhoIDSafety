@@ -1,11 +1,15 @@
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from datetime import date, datetime
+import secrets
+
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 
 from app.extensions import db
-from app.models import Cliente, ClasseABC, RazaoSocialAlias
+from app.models import Cliente, ClasseABC, LoteImportacao, RazaoSocialAlias
 from app.services.importacao.curva_abc import CurvaABCImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
 from app.services.importacao.retencao import RetencaoImportador
+from app.services.importacao.vendas import importar_vendas, sugerir_cobertura
 from app.services.priorizacao import recalcular_todos
 
 bp = Blueprint('importacao', __name__)
@@ -23,6 +27,8 @@ def importacao():
     aliases_sem_match = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='sem_match').all()
     aliases_ambiguos = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='ambiguo').all()
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
+    if g.usuario.papel == 'admin' and 'csrf_vendas' not in session:
+        session['csrf_vendas'] = secrets.token_urlsafe(32)
     return render_template('importacao.html', fontes=IMPORTADORES,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
                            clientes=clientes)
@@ -41,7 +47,11 @@ def importar(fonte):
         return redirect(url_for('importacao.importacao'))
 
     try:
-        resultado = ImportadorClasse().processar(arquivo)
+        importador = ImportadorClasse()
+        if fonte == 'curva_abc':
+            inicio, fim = _periodo_formulario()
+            importador = ImportadorClasse(janela_inicio=inicio, janela_fim=fim)
+        resultado = importador.processar(arquivo)
         db.session.commit()
         recalcular_todos()
 
@@ -51,6 +61,9 @@ def importar(fonte):
             msg += (f" {resultado.extra['casados_automaticamente']} casado(s) automaticamente, "
                     f"{resultado.extra['sem_match']} sem match (resolução manual necessária).")
         flash(msg, 'success' if resultado.qtd_erros == 0 else 'warning')
+
+        for aviso in resultado.extra.get('avisos', []):
+            flash(aviso, 'warning')
 
         for linha_num, erros in resultado.erros[:20]:
             flash(f'Linha {linha_num}: {", ".join(erros)}', 'danger')
@@ -79,6 +92,9 @@ def resolver_alias(alias_id):
                 classe_abc = ClasseABC(cliente_id=alias.cliente_id,
                                        trimestre_referencia=alias.trimestre_referencia_pendente)
                 db.session.add(classe_abc)
+            classe_abc.janela_inicio = alias.janela_inicio_pendente
+            classe_abc.janela_fim = alias.janela_fim_pendente
+            classe_abc.importado_em = alias.importado_em_pendente
             classe_abc.classe = alias.classe_pendente
             classe_abc.total_vendas = alias.total_vendas_pendente
             classe_abc.percentual_individual = alias.percentual_individual_pendente
@@ -87,4 +103,76 @@ def resolver_alias(alias_id):
         db.session.commit()
         recalcular_todos()
         flash(f'"{alias.razao_social_planilha}" associado ao cliente selecionado.', 'success')
+    return redirect(url_for('importacao.importacao'))
+
+
+def _periodo_formulario():
+    try:
+        inicio = date.fromisoformat(request.form.get('cobertura_inicio', ''))
+        fim = date.fromisoformat(request.form.get('cobertura_fim', ''))
+    except ValueError as erro:
+        raise ValueError('Informe as datas inicial e final do relatório') from erro
+    if inicio > fim:
+        raise ValueError('A data inicial deve ser anterior ou igual à final')
+    return inicio, fim
+
+
+def _autorizar_vendas():
+    if g.usuario.papel != 'admin':
+        abort(403)
+    token = session.get('csrf_vendas')
+    enviado = request.form.get('csrf_vendas', '')
+    if not token or not secrets.compare_digest(token.encode(), enviado.encode()):
+        abort(400)
+
+
+@bp.post('/importacao/vendas/sugerir-cobertura')
+def suggest_vendas():
+    _autorizar_vendas()
+    arquivo = request.files.get('arquivo')
+    if not arquivo:
+        return jsonify(erro='Selecione um CSV'), 400
+    try:
+        inicio, fim = sugerir_cobertura(arquivo)
+    except ValueError as erro:
+        return jsonify(erro=str(erro)), 400
+    return jsonify(inicio=inicio.isoformat(), fim=fim.isoformat())
+
+
+@bp.post('/importacao/vendas')
+def importar_pedidos_venda():
+    _autorizar_vendas()
+    arquivo = request.files.get('arquivo')
+    try:
+        if request.form.get('confirmar_cobertura') != 'sim':
+            raise ValueError('Confirme a cobertura do relatório antes de importar')
+        if not arquivo or not arquivo.filename:
+            raise ValueError('Selecione um arquivo CSV')
+        inicio, fim = _periodo_formulario()
+        lote, duplicado = importar_vendas(arquivo, inicio, fim, g.usuario.nome)
+    except ValueError as erro:
+        flash(str(erro), 'danger')
+        return redirect(url_for('importacao.importacao'))
+
+    if duplicado:
+        flash('Este arquivo já foi publicado. Exibindo o lote original.', 'info')
+    return redirect(url_for('importacao.lote_vendas', lote_id=lote.id))
+
+
+@bp.get('/importacao/vendas/lotes/<int:lote_id>')
+def lote_vendas(lote_id):
+    if g.usuario.papel != 'admin':
+        abort(403)
+    lote = db.get_or_404(LoteImportacao, lote_id)
+    return render_template('lote_vendas.html', lote=lote)
+
+
+@bp.post('/importacao/vendas/validar-cliente/<int:cliente_id>')
+def validar_cliente_venda(cliente_id):
+    _autorizar_vendas()
+    cliente = db.get_or_404(Cliente, cliente_id)
+    if cliente.cadastro_pendente:
+        cliente.cadastro_validado_em = datetime.utcnow()
+        db.session.commit()
+        recalcular_todos()
     return redirect(url_for('importacao.importacao'))
