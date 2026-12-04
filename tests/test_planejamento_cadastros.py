@@ -9,7 +9,7 @@ from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.retencao import RetencaoImportador
 from app.services.priorizacao import calcular_score
-from app.services.radar import clientes_sem_comprar, qtd_criticos_sem_comprar
+from app.services.radar import clientes_sem_comprar, montar_radar, qtd_criticos_sem_comprar
 from app.services.reconquista import contexto_atraso
 from tests.conftest import cria_classe_abc, cria_cliente, cria_proposta
 
@@ -122,3 +122,12 @@ def test_canal_e_validacao_de_segmento_em_lote(db, client):
     assert resposta.status_code == 302
     assert all(c.segmento_status == 'validado' and c.segmento.nome == 'Agro' for c in clientes)
     assert all(c.segmento_validado_por == 'comercial-teste' and c.segmento_validado_em for c in clientes)
+
+
+def test_alerta_de_retencao_sem_atraso_estimado(db):
+    cliente = cria_cliente(db, '11111111000111')
+    indicador = IndicadorRetencao(cliente=cliente, gauge_percentual=100)
+    db.session.add(indicador)
+    db.session.commit()
+    assert montar_radar([cliente], '')['em_risco'] == [cliente]
+    assert contexto_atraso(cliente)['apenas_retencao']
