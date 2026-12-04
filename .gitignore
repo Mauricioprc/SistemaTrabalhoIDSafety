@@ -2,6 +2,14 @@ __pycache__/
 *.pyc
 *.db.antes_*
 .env
-.db
-/instance/pedidos_pdfs/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+/backup/
+/backups/
+backup_sistema_*
+/instance/
 /static/pedidos_pdfs/

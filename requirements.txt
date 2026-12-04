@@ -1,7 +1,8 @@
-flask
-flask-sqlalchemy
-flask-migrate
-pandas
-openpyxl
-pytest
-python-dotenv
+Flask==3.1.3
+Flask-SQLAlchemy==3.1.1
+Flask-Migrate==4.1.0
+SQLAlchemy==2.1.9
+Werkzeug==3.1.9
+pandas==3.1.2
+openpyxl==3.1.5
+python-dotenv==1.2.4
