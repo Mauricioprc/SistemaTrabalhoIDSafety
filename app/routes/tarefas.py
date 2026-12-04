@@ -1,4 +1,4 @@
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from app.extensions import db
 from app.models import Tarefa
@@ -25,8 +25,10 @@ def nova_tarefa():
     return redirect(url_for('tarefas.tarefas'))
 
 
-@bp.route('/mover_tarefa/<int:id>/<status>')
+@bp.post('/mover_tarefa/<int:id>/<status>')
 def mover_tarefa(id, status):
+    if status not in {'todo', 'doing', 'done'}:
+        abort(400)
     t = Tarefa.query.get(id)
     if t:
         t.status = status
@@ -34,7 +36,7 @@ def mover_tarefa(id, status):
     return redirect(url_for('tarefas.tarefas'))
 
 
-@bp.route('/excluir_tarefa/<int:id>')
+@bp.post('/excluir_tarefa/<int:id>')
 def excluir_tarefa(id):
     t = Tarefa.query.get(id)
     if t:

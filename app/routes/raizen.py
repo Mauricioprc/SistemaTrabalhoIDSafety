@@ -79,7 +79,7 @@ def raizen():
                            q=q, filtro=filtro, contagens_filtro=contagens_filtro)
 
 
-@bp.route('/marcar_cobrado/<int:id>')
+@bp.post('/marcar_cobrado/<int:id>')
 def marcar_cobrado(id):
     data_cobranca = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
     atualizados = Pedido.query.filter_by(id=id, status='Pendente').update(
@@ -183,7 +183,7 @@ def lancar_pedido():
     return redirect(retorno)
 
 
-@bp.route('/concluir_pedido/<int:id>')
+@bp.post('/concluir_pedido/<int:id>')
 def concluir_pedido(id):
     p = Pedido.query.get(id)
     if p:

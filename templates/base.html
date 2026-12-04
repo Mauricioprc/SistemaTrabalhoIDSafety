@@ -39,7 +39,8 @@
             </nav>
             <nav class="workspace-nav workspace-utilities" aria-label="Sistema">
                 <a class="workspace-link" href="{{ url_for('dashboard.backup') }}"><i class="bi bi-download" aria-hidden="true"></i>Backup</a>
-                <a class="workspace-link" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sair</a>
+                <form class="d-inline" method="post" action="{{ url_for('auth.logout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link" ><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sair</button></form>
             </nav>
         </aside>
         <main class="workspace-content" id="conteudo" tabindex="-1">

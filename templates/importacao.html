@@ -14,6 +14,7 @@
             <div class="card-header bg-light fw-bold text-muted small border-bottom">{{ nome | upper }}</div>
             <div class="card-body">
                 <form action="{{ url_for('importacao.importar', fonte=chave) }}" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     {% if chave == 'curva_abc' %}
                     <label class="d-block mb-2">Data inicial do relatório
                         <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required>
@@ -37,6 +38,7 @@
 <section class="card p-3 mb-4">
     <h2 class="h5">Pedidos de venda</h2>
     <form id="importar-vendas" data-sugestao="{{ url_for('importacao.suggest_vendas') }}" action="{{ url_for('importacao.importar_pedidos_venda') }}" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="csrf_vendas" value="{{ session.get('csrf_vendas') }}">
         <label class="d-block mb-2">Data inicial do relatório
                         <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required>
@@ -61,6 +63,7 @@
     <h2 class="h5">Cadastros criados por pedidos a validar</h2>
     {% for cliente in pendentes_vendas %}
     <form class="mb-2" method="post" action="{{ url_for('importacao.validar_cliente_venda', cliente_id=cliente.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="csrf_vendas" value="{{ session.get('csrf_vendas') }}">
         <a href="{{ url_for('clientes.detalhe_cliente', id=cliente.id) }}">{{ cliente.razao_social }}</a>
         <button type="submit" class="btn btn-sm btn-outline-primary">Validar cadastro</button>
@@ -87,6 +90,7 @@
         const dados = new FormData();
         dados.append('arquivo', arquivoVendas.files[0]);
         dados.append('csrf_vendas', vendas.elements.csrf_vendas.value);
+        dados.append('csrf_token', vendas.elements.csrf_token.value);
         avisoCobertura.textContent = 'Lendo datas do CSV…';
         try {
             const resposta = await fetch(vendas.dataset.sugestao, {
@@ -126,6 +130,7 @@
             </td>
             <td>
                 <form action="{{ url_for('importacao.resolver_alias', alias_id=alias.id) }}" method="POST" class="d-flex gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <select name="cliente_id" class="form-select form-select-sm" required>
                         <option value="">Selecione...</option>
                         {% for cliente in clientes %}

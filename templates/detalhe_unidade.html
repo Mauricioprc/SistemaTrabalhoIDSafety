@@ -63,9 +63,11 @@
             </div>
             <div class="d-flex flex-wrap gap-2">
                 {% if chave == 'pendentes' %}
-                <a href="{{ url_for('raizen.marcar_cobrado', id=pedido.id) }}" class="btn btn-sm btn-outline-secondary">Já cobrei</a>
+                <form class="d-inline" method="post" action="{{ url_for('raizen.marcar_cobrado', id=pedido.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-outline-secondary">Já cobrei</button></form>
                 {% endif %}
-                <a href="{{ url_for('raizen.concluir_pedido', id=pedido.id) }}" class="btn btn-sm btn-outline-success">Concluir</a>
+                <form class="d-inline" method="post" action="{{ url_for('raizen.concluir_pedido', id=pedido.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-outline-success">Concluir</button></form>
                 <div class="dropdown">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"
                             aria-label="Mais ações do pedido {{ pedido.numero }}">
@@ -76,6 +78,7 @@
                         {% if chave == 'cobrados' %}
                         <li>
                             <form action="{{ url_for('raizen.excluir_pedido', id=pedido.id) }}" method="post" onsubmit="return confirm('Excluir este pedido?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="dropdown-item text-danger">Excluir pedido</button>
                             </form>
                         </li>
@@ -157,6 +160,7 @@
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
                                         <form action="/excluir_contato/{{ contato.id }}" method="POST" onsubmit="return confirm('Excluir?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <button class="dropdown-item small text-danger">Excluir</button>
                                         </form>
                                     </li>
@@ -199,6 +203,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form action="/adicionar_contato/{{ unidade.id }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3"><label class="fw-bold small">Nome</label><input type="text" name="nome" class="form-control" required></div>
                     <div class="mb-3"><label class="fw-bold small">Cargo</label><input type="text" name="cargo" class="form-control"></div>
@@ -221,6 +226,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form action="/lancar_pedido" method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <input type="hidden" name="unidade_id" value="{{ unidade.id }}">
                     <input type="hidden" name="origem" value="detalhe">
@@ -239,6 +245,7 @@
         <div class="modal-content shadow border-0">
             <div class="modal-header bg-light"><h6 class="modal-title fw-bold">Editar Contato</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <form action="/editar_contato/{{ contato.id }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body">
                     <div class="mb-2"><input type="text" name="nome" class="form-control fw-bold" value="{{ contato.nome }}"></div>
                     <div class="mb-2"><input type="text" name="cargo" class="form-control" value="{{ contato.cargo }}"></div>
@@ -258,6 +265,7 @@
         <div class="modal-content shadow border-0">
             <div class="modal-header bg-light"><h6 class="modal-title fw-bold">Editar Observação</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <form action="/editar_pedido_obs/{{ pedido.id }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body">
                     <textarea name="observacao" class="form-control" rows="3">{{ pedido.observacao }}</textarea>
                 </div>

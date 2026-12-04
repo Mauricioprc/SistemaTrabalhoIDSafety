@@ -38,6 +38,7 @@
                 <h2 id="titulo-propostas" class="h6 fw-bold mb-0">Propostas pendentes ({{ pendentes | length }})</h2>
                 {% if pendentes | length > 1 %}
                 <form action="{{ url_for('cobranca.marcar_status_propostas_lote', id=cliente.id, status='Ok') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm btn-outline-secondary">Marcar todas como OK</button>
                 </form>
                 {% endif %}
@@ -58,6 +59,7 @@
                     <div class="d-flex align-items-center gap-3">
                         <span class="fw-semibold">{{ proposta.valor | moeda }}</span>
                         <form action="{{ url_for('cobranca.marcar_status_proposta', id=proposta.id, status='Ok') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-sm btn-outline-success"
                                     aria-label="Marcar proposta {{ proposta.numero_proposta }} como OK">
                                 <i class="bi bi-check-lg" aria-hidden="true"></i> OK

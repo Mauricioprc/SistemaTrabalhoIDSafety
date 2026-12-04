@@ -30,6 +30,7 @@
         <div class="card shadow-sm border-0" style="border-radius: 14px;">
             <div class="card-body p-4">
                 <form method="POST" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="mb-3">
                         <label for="usuario" class="form-label small fw-bold text-muted">Usuário</label>
                         <input type="text" id="usuario" name="usuario" autocomplete="username" class="form-control" autofocus required>
