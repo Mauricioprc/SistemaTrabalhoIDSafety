@@ -1,13 +1,15 @@
 from datetime import date
+import secrets
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
 from app.extensions import db
-from app.models import Cliente, ClasseABC, RazaoSocialAlias
+from app.models import Cliente, ClasseABC, LoteImportacao, RazaoSocialAlias
 from app.services.importacao.curva_abc import CurvaABCImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
 from app.services.importacao.retencao import RetencaoImportador
+from app.services.importacao.vendas import importar_vendas
 from app.services.priorizacao import recalcular_todos
 
 bp = Blueprint('importacao', __name__)
@@ -25,6 +27,8 @@ def importacao():
     aliases_sem_match = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='sem_match').all()
     aliases_ambiguos = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='ambiguo').all()
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
+    if session.get('administrador') and 'csrf_vendas' not in session:
+        session['csrf_vendas'] = secrets.token_urlsafe(32)
     return render_template('importacao.html', fontes=IMPORTADORES,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
                            clientes=clientes)
@@ -112,3 +116,34 @@ def _periodo_formulario():
         raise ValueError('A data inicial deve ser anterior ou igual à final')
     return inicio, fim
 
+
+@bp.post('/importacao/vendas')
+def importar_pedidos_venda():
+    if not session.get('administrador') or not session.get('usuario'):
+        abort(403)
+    token = session.get('csrf_vendas')
+    enviado = request.form.get('csrf_vendas', '')
+    if not token or not secrets.compare_digest(token.encode(), enviado.encode()):
+        abort(400)
+
+    arquivo = request.files.get('arquivo')
+    try:
+        if not arquivo or not arquivo.filename:
+            raise ValueError('Selecione um arquivo CSV')
+        inicio, fim = _periodo_formulario()
+        lote, duplicado = importar_vendas(arquivo, inicio, fim, session['usuario'])
+    except ValueError as erro:
+        flash(str(erro), 'danger')
+        return redirect(url_for('importacao.importacao'))
+
+    if duplicado:
+        flash('Este arquivo já foi publicado. Exibindo o lote original.', 'info')
+    return redirect(url_for('importacao.lote_vendas', lote_id=lote.id))
+
+
+@bp.get('/importacao/vendas/lotes/<int:lote_id>')
+def lote_vendas(lote_id):
+    if not session.get('administrador') or not session.get('usuario'):
+        abort(403)
+    lote = db.get_or_404(LoteImportacao, lote_id)
+    return render_template('lote_vendas.html', lote=lote)

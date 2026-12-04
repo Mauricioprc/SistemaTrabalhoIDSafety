@@ -33,6 +33,25 @@
     {% endfor %}
 </div>
 
+{% if session.get('administrador') %}
+<section class="card p-3 mb-4">
+    <h2 class="h5">Pedidos de venda</h2>
+    <form action="{{ url_for('importacao.importar_pedidos_venda') }}" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_vendas" value="{{ session.get('csrf_vendas') }}">
+        <label class="d-block mb-2">Data inicial do relatório
+                        <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required>
+                    </label>
+                    <label class="d-block mb-2">Data final do relatório
+                        <input type="date" name="cobertura_fim" class="form-control form-control-sm" required>
+                    </label>
+        <label class="d-block mb-2">CSV completo do intervalo
+            <input type="file" name="arquivo" class="form-control form-control-sm" accept=".csv" required>
+        </label>
+        <button type="submit" class="btn btn-primary-custom">Importar pedidos de venda</button>
+    </form>
+</section>
+{% endif %}
+
 {% macro tabela_pendentes(aliases) %}
 <table class="table table-sm align-middle">
     <thead>

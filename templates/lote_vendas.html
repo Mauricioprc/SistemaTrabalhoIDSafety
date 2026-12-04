@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<a href="{{ url_for('importacao.importacao') }}">Voltar à importação</a>
+<h1 class="h3 mt-3">Lote {{ lote.id }} de pedidos de venda</h1>
+<p>{{ lote.nome_arquivo }} · {{ lote.cobertura_inicio.strftime('%d/%m/%Y') }} a {{ lote.cobertura_fim.strftime('%d/%m/%Y') }} · {{ lote.status }}</p>
+<p>{{ lote.qtd_pedidos }} pedido(s) publicado(s). Importado por {{ lote.importado_por }}.</p>
+
+{% if lote.erros %}
+<h2 class="h5">Erros do CSV</h2>
+<ul>
+{% for erro in lote.erros %}
+    <li>Linha {{ erro.linha }} — {{ erro.mensagem }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+
+{% if lote.divergencias %}
+<h2 class="h5">Divergências no cálculo do IPI</h2>
+<table class="table">
+    <thead><tr><th>Pedido</th><th>Cabeçalho</th><th>Itens com IPI</th><th>Diferença</th></tr></thead>
+    <tbody>
+    {% for linha in lote.divergencias %}
+        <tr><td>{{ linha.pedido }}</td><td>{{ (linha.oficial / 100) | moeda }}</td><td>{{ (linha.calculado / 100) | moeda }}</td><td>{{ (linha.diferenca / 100) | moeda }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
+{% if lote.pedidos_ausentes %}
+<h2 class="h5">Pedidos ausentes no intervalo</h2>
+<ul>
+{% for numero in lote.pedidos_ausentes %}
+    <li>{{ numero }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
