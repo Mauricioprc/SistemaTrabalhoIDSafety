@@ -18,11 +18,11 @@ def test_limpar_cnpj_vazio_retorna_vazio():
     assert limpar_cnpj(None) == ''
 
 
-def test_limpar_cnpj_com_menos_de_14_digitos_nao_descarta_so_avisa(caplog):
+def test_limpar_cpf_nao_gera_aviso(caplog):
     with caplog.at_level(logging.WARNING):
         resultado = limpar_cnpj('111.437.278-19')  # CPF, 11 dígitos
     assert resultado == '11143727819'  # dado preservado, não descartado
-    assert any('11 dígitos' in r.message or '11' in r.message for r in caplog.records)
+    assert not caplog.records
 
 
 def test_formatar_cnpj_so_pontua_com_14_digitos():

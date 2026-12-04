@@ -14,7 +14,15 @@
             <div class="card-header bg-light fw-bold text-muted small border-bottom">{{ nome | upper }}</div>
             <div class="card-body">
                 <form action="{{ url_for('importacao.importar', fonte=chave) }}" method="POST" enctype="multipart/form-data">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% if chave == 'curva_abc' %}
+                    <label class="d-block mb-2">Data inicial do relatório
+                        <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required>
+                    </label>
+                    <label class="d-block mb-2">Data final do relatório
+                        <input type="date" name="cobertura_fim" class="form-control form-control-sm" required>
+                    </label>
+                    {% endif %}
                     <input type="file" name="arquivo" class="form-control form-control-sm mb-2" accept=".csv" required>
                     <button type="submit" class="btn btn-sm btn-primary-custom w-100">
                         <i class="bi bi-cloud-upload me-1"></i> Importar
@@ -25,6 +33,81 @@
     </div>
     {% endfor %}
 </div>
+
+{% if g.usuario.papel == 'admin' %}
+<section class="card p-3 mb-4">
+    <h2 class="h5">Pedidos de venda</h2>
+    <form id="importar-vendas" data-sugestao="{{ url_for('importacao.suggest_vendas') }}" action="{{ url_for('importacao.importar_pedidos_venda') }}" method="POST" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="csrf_vendas" value="{{ session.get('csrf_vendas') }}">
+        <label class="d-block mb-2">Data inicial do relatório
+                        <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required>
+                    </label>
+                    <label class="d-block mb-2">Data final do relatório
+                        <input type="date" name="cobertura_fim" class="form-control form-control-sm" required>
+                    </label>
+        <label class="d-block mb-2">CSV completo do intervalo
+            <input type="file" name="arquivo" class="form-control form-control-sm" accept=".csv" required>
+        </label>
+        <p id="cobertura-vendas-aviso" role="status"></p>
+        <label class="d-block mb-2">
+            <input type="checkbox" name="confirmar_cobertura" value="sim" required>
+            Confirmo que as datas correspondem ao intervalo completo exportado.
+        </label>
+        <button type="submit" class="btn btn-primary-custom">Importar pedidos de venda</button>
+    </form>
+</section>
+{% set pendentes_vendas = clientes | selectattr('cadastro_pendente') | list %}
+{% if pendentes_vendas %}
+<section class="mb-4">
+    <h2 class="h5">Cadastros criados por pedidos a validar</h2>
+    {% for cliente in pendentes_vendas %}
+    <form class="mb-2" method="post" action="{{ url_for('importacao.validar_cliente_venda', cliente_id=cliente.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="csrf_vendas" value="{{ session.get('csrf_vendas') }}">
+        <a href="{{ url_for('clientes.detalhe_cliente', id=cliente.id) }}">{{ cliente.razao_social }}</a>
+        <button type="submit" class="btn btn-sm btn-outline-primary">Validar cadastro</button>
+    </form>
+    {% endfor %}
+</section>
+{% endif %}
+<script>
+    const vendas = document.getElementById('importar-vendas');
+    const arquivoVendas = vendas.elements.arquivo;
+    const avisoCobertura = document.getElementById('cobertura-vendas-aviso');
+    let sugestaoAtual;
+    vendas.addEventListener('input', (evento) => {
+        if (evento.target !== vendas.elements.confirmar_cobertura) {
+            vendas.elements.confirmar_cobertura.checked = false;
+        }
+    });
+    arquivoVendas.addEventListener('change', async () => {
+        sugestaoAtual?.abort();
+        vendas.elements.cobertura_inicio.value = '';
+        vendas.elements.cobertura_fim.value = '';
+        if (!arquivoVendas.files.length) return;
+        sugestaoAtual = new AbortController();
+        const dados = new FormData();
+        dados.append('arquivo', arquivoVendas.files[0]);
+        dados.append('csrf_vendas', vendas.elements.csrf_vendas.value);
+        dados.append('csrf_token', vendas.elements.csrf_token.value);
+        avisoCobertura.textContent = 'Lendo datas do CSV…';
+        try {
+            const resposta = await fetch(vendas.dataset.sugestao, {
+                method: 'POST', body: dados, signal: sugestaoAtual.signal,
+            });
+            const sugestao = await resposta.json();
+            if (!resposta.ok) throw new Error(sugestao.erro);
+            vendas.elements.cobertura_inicio.value = sugestao.inicio;
+            vendas.elements.cobertura_fim.value = sugestao.fim;
+            vendas.elements.confirmar_cobertura.checked = false;
+            avisoCobertura.textContent = 'Datas sugeridas pelos pedidos encontrados. Confira o intervalo completo do exportador.';
+        } catch (erro) {
+            if (erro.name !== 'AbortError') avisoCobertura.textContent = 'Confira e preencha as datas de cobertura.';
+        }
+    });
+</script>
+{% endif %}
 
 {% macro tabela_pendentes(aliases) %}
 <table class="table table-sm align-middle">
@@ -47,7 +130,7 @@
             </td>
             <td>
                 <form action="{{ url_for('importacao.resolver_alias', alias_id=alias.id) }}" method="POST" class="d-flex gap-2">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <select name="cliente_id" class="form-select form-select-sm" required>
                         <option value="">Selecione...</option>
                         {% for cliente in clientes %}

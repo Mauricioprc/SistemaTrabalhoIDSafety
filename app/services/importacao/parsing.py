@@ -1,5 +1,7 @@
 """Helpers de parsing compartilhados pelos importadores de CSV."""
+import re
 from datetime import datetime
+from decimal import Decimal
 
 from app.utils.formatters import limpar_cnpj
 
@@ -38,11 +40,16 @@ def parse_percentual(valor: str) -> float:
         return 0.0
 
 
+def parse_centavos_brl(valor) -> int:
+    texto = str(valor).strip().removeprefix('R$').strip()
+    if not re.fullmatch(r'-?(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]{1,2})?', texto):
+        raise ValueError('Valor monetário inválido')
+    centavos = int(Decimal(texto.replace('.', '').replace(',', '.')) * 100)
+    if abs(centavos) > 9_223_372_036_854_775_807:
+        raise ValueError('Valor monetário fora do limite')
+    return centavos
+
+
 def parse_valor_brl(valor) -> float:
-    if valor is None:
-        return 0.0
-    limpo = str(valor).replace('R$', '').strip().replace('.', '').replace(',', '.')
-    try:
-        return float(limpo)
-    except (ValueError, TypeError):
-        return 0.0
+    """Adaptador para colunas legadas em reais."""
+    return parse_centavos_brl(valor) / 100
