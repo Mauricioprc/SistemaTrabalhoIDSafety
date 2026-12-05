@@ -2,12 +2,13 @@
 import calendar
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.models import Cliente, IndicadorRetencao, LoteImportacao, PedidoVenda, Segmento
+from app.models import (Cliente, IndicadorRetencao, LoteImportacao, PedidoVenda, Proposta, RetratoPropostas,
+                        Segmento)
 from app.services.grupos import mapa_grupo_final
 from app.services.segmentos import normalizar
 
@@ -41,9 +42,34 @@ class Pedido:
 
 
 @dataclass(frozen=True)
+class PropostaPendente:
+    numero: str
+    cliente_id: int
+    grupo_id: int | None
+    centavos: int
+    criada_em: datetime | None
+    status_cobranca: str | None = None
+
+
+@dataclass(frozen=True)
+class Unidade:
+    cliente_id: int
+    nome: str
+    cnpj: str | None
+    grupo_id: int
+
+
+@dataclass(frozen=True)
 class Retencao:
     gauge: float | None           # termômetro numérico (0 a 100+)
     termometro: str | None        # verde / amarelo / vermelho / preto
+
+
+def status_segmento(pedido):
+    """'fato' (segmento validado), 'proposta' (inferido, ainda sem validação) ou 'sem_segmento'."""
+    if pedido.segmento is None:
+        return 'sem_segmento'
+    return 'fato' if pedido.segmento_validado else 'proposta'
 
 
 def chave_modelo(linha_produto, texto_item):
@@ -156,3 +182,43 @@ def aviso_janela_incompleta(inicio_janela, cobertura_inicio):
                 f'cobrem a partir de {cobertura_inicio:%d/%m/%Y}: novos, perdidos, altas e quedas '
                 'ficam distorcidos até haver histórico completo.')
     return None
+
+
+def _propostas_de(linhas, final):
+    """linhas: (numero, cliente_id, grupo_id, centavos, criada_em, status)."""
+    return [PropostaPendente(numero, cliente_id, final.get(grupo_id, grupo_id) if grupo_id is not None else None,
+                             centavos, criada_em, status)
+            for numero, cliente_id, grupo_id, centavos, criada_em, status in linhas]
+
+
+def carregar_propostas():
+    """Propostas pendentes de hoje (o relatório do ERP só traz pendentes; a importação apaga o resto)."""
+    from app.services.retrato_propostas import centavos
+    final = mapa_grupo_final()
+    consulta = (db.session.query(Proposta, Cliente.grupo_id)
+                .join(Cliente, Proposta.cliente_id == Cliente.id).order_by(Proposta.numero_proposta))
+    return _propostas_de([(p.numero_proposta, p.cliente_id, grupo_id, centavos(p.valor), p.data_criacao_proposta,
+                           p.status_cobranca) for p, grupo_id in consulta], final)
+
+
+def listar_retratos():
+    """[(id, semana, tirado_em, qtd, valor_centavos)] do mais antigo para o mais novo."""
+    return [(r.id, r.semana, r.tirado_em, r.qtd, r.valor_centavos)
+            for r in RetratoPropostas.query.order_by(RetratoPropostas.semana).all()]
+
+
+def carregar_retrato(retrato_id):
+    """Propostas de um retrato semanal, já com o grupo ATUAL do cliente."""
+    final = mapa_grupo_final()
+    retrato = db.session.get(RetratoPropostas, retrato_id)
+    grupos = dict(db.session.query(Cliente.id, Cliente.grupo_id)
+                  .filter(Cliente.id.in_({i.cliente_id for i in retrato.itens})).all()) if retrato.itens else {}
+    return _propostas_de([(i.numero_proposta, i.cliente_id, grupos.get(i.cliente_id), i.valor_centavos,
+                           i.data_criacao_proposta, i.status_cobranca) for i in retrato.itens], final)
+
+
+def carregar_unidades():
+    """Todos os cadastros (CNPJs) que pertencem a um grupo ativo, com ou sem compra."""
+    final = mapa_grupo_final()
+    return [Unidade(c.id, c.razao_social, c.cnpj, final.get(c.grupo_id, c.grupo_id))
+            for c in Cliente.query.filter(Cliente.grupo_id.isnot(None)).order_by(Cliente.razao_social)]

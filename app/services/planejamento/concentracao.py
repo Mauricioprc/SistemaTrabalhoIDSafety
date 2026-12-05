@@ -3,7 +3,8 @@ dependência por segmento (só segmento validado conta como fato; o resto é pro
 from collections import defaultdict
 
 from app.services.planejamento.base import (agregar_entidades, chave_entidade, no_intervalo,
-                                            ordenar_por_valor, total_sem_cliente)
+                                            ordenar_por_valor, status_segmento as _status_segmento,
+                                            total_sem_cliente)
 
 
 def _fatia(parte, total):
@@ -18,12 +19,6 @@ def _quantas_para(ordenado, total, percentual):
         if acumulado * 100 >= percentual * total:
             return posicao
     return len(ordenado)
-
-
-def _status_segmento(pedido):
-    if pedido.segmento is None:
-        return 'sem_segmento'
-    return 'fato' if pedido.segmento_validado else 'proposta'
 
 
 def concentracao(pedidos, inicio, fim, nivel='grupo', tops=(3, 5, 10), pontos=(50, 80)):

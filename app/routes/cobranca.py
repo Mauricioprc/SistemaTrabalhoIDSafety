@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 from sqlalchemy.orm import selectinload
 
 from app.auditoria import registrar
@@ -24,7 +24,7 @@ def cobranca():
         arquivo = request.files.get('planilha')
         if arquivo:
             try:
-                resultado = importar_propostas(arquivo)
+                resultado = importar_propostas(arquivo, g.usuario.nome)
                 recalcular_todos()
                 registrar('importacao_propostas', entidade='proposta', resumo=(
                     f"{resultado['clientes_novos']} clientes novos, {resultado['propostas_novas']} novas, "
