@@ -38,8 +38,9 @@ def mesclar():
     registrar('mesclou_grupos', entidade='grupo_economico', entidade_id=id_destino,
               resumo=f'{len(antes["origens"])} grupo(s) mesclado(s) em "{destino.nome}" (tela de grupos)',
               antes=antes, depois={'grupo_destino': id_destino, 'origens': [o['id'] for o in antes['origens']],
-                                   'total_vendas_centavos': destino.total_vendas_centavos})
+                                   'total_vendas_centavos': destino.total_vendas_centavos,
+                                   'classe': destino.classe})
     db.session.commit()
-    flash(f'{len(antes["origens"])} grupo(s) mesclado(s) em "{destino.nome}". '
-          'A classe e os percentuais mostrados ainda são os do CSV até a próxima recalculagem.', 'success')
+    flash(f'{len(antes["origens"])} grupo(s) mesclado(s) em "{destino.nome}"; classe e percentuais recalculados.',
+          'success')
     return redirect(url_for('grupos.grupos'))

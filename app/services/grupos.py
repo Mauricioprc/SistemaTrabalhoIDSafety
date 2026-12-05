@@ -50,6 +50,42 @@ def recalcular_totais_grupos():
         g.total_vendas_centavos = soma.get(g.id) if g.mesclado_em_id is None else g.total_proprio_centavos
 
 
+CORTE_CLASSE_A = 80  # % acumulado até o qual o grupo é classe A
+CORTE_CLASSE_B = 95  # % acumulado até o qual o grupo é classe B; acima disso, C
+
+
+def recalcular_curva_grupos():
+    """Recalcula classe ABC e % individual/acumulado dos grupos ATIVOS a partir dos
+    totais (total_vendas_centavos), do maior para o menor: A até 80% acumulado,
+    B até 95%, C o resto (acumulado inclui o próprio grupo). Aritmética inteira,
+    sem arredondamento de ponto flutuante nas fronteiras. Grupos mesclados ficam
+    fora; grupo sem total não é tocado; total <= 0 vira C sem percentual."""
+    candidatos = [g for g in grupos_ativos().all() if g.total_vendas_centavos is not None]
+    ranking = sorted((g for g in candidatos if g.total_vendas_centavos > 0),
+                     key=lambda g: (-g.total_vendas_centavos, normalizar(g.nome), g.id))
+    soma = sum(g.total_vendas_centavos for g in ranking)
+    acumulado = 0
+    for grupo in ranking:
+        acumulado += grupo.total_vendas_centavos
+        grupo.percentual_individual = grupo.total_vendas_centavos * 100 / soma
+        grupo.percentual_acumulado = acumulado * 100 / soma
+        if acumulado * 100 <= CORTE_CLASSE_A * soma:
+            grupo.classe = 'A'
+        elif acumulado * 100 <= CORTE_CLASSE_B * soma:
+            grupo.classe = 'B'
+        else:
+            grupo.classe = 'C'
+    for grupo in candidatos:
+        if grupo.total_vendas_centavos <= 0:
+            grupo.classe, grupo.percentual_individual, grupo.percentual_acumulado = 'C', None, None
+
+
+def recalcular_grupos():
+    """Totais (próprio + mesclados) e, em seguida, a curva ABC dos grupos ativos."""
+    recalcular_totais_grupos()
+    recalcular_curva_grupos()
+
+
 def reajustar_vinculos_grupo():
     final = mapa_grupo_final()
     por_raiz = defaultdict(list)
@@ -156,7 +192,7 @@ def mesclar_grupos(ids_origem, id_destino):
 
     db.session.flush()
     reajustar_vinculos_grupo()  # clientes vão para o grupo final pelo grupo_abc_id
-    recalcular_totais_grupos()
+    recalcular_grupos()
     return antes
 
 
@@ -178,5 +214,5 @@ def desmesclar_grupo(id_grupo):
     grupo.mesclado_em_id = None
     db.session.flush()
     reajustar_vinculos_grupo()
-    recalcular_totais_grupos()
+    recalcular_grupos()
     return antes
