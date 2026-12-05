@@ -1,6 +1,6 @@
 from app.extensions import db
 from app.models import Cliente, GrupoEconomico
-from app.services.grupos import reajustar_vinculos_grupo
+from app.services.grupos import recalcular_totais_grupos, reajustar_vinculos_grupo
 from app.services.importacao.base import ImportadorBase, ResultadoImportacao
 from app.services.importacao.parsing import campo, cnpj_limpo, parse_centavos_brl, parse_percentual
 
@@ -40,7 +40,8 @@ class CurvaABCGrupoImportador(ImportadorBase):
                             db.session.add(grupo)
                         grupo.nome = nome
                         grupo.classe = campo(linha, 'Classe') or None
-                        grupo.total_vendas_centavos = centavos
+                        # Total do CSV: o total do grupo (com origens mescladas) é recalculado ao final.
+                        grupo.total_proprio_centavos = centavos
                         grupo.percentual_individual = parse_percentual(campo(linha, '% Individual'))
                         grupo.percentual_acumulado = parse_percentual(campo(linha, '% Acumulado'))
                         grupo.janela_inicio = self.janela_inicio
@@ -71,10 +72,15 @@ class CurvaABCGrupoImportador(ImportadorBase):
             resultado.sucesso = 0
             return resultado
 
+        db.session.flush()  # grupos novos precisam de id para grupo_abc_id
         for documento, grupo in atribuicoes.items():
             cliente = clientes[documento]
+            # grupo_abc_id guarda o grupo do bloco do CSV; se ele foi mesclado, o
+            # reajuste abaixo leva o cliente ao grupo final (abc_explicito).
+            cliente.grupo_abc_id = grupo.id if grupo else None
             cliente.grupo = grupo
             cliente.origem_vinculo = 'abc_explicito' if grupo else 'individual_sem_grupo'
         db.session.flush()
         reajustar_vinculos_grupo()
+        recalcular_totais_grupos()
         return resultado

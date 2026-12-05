@@ -9,7 +9,7 @@ from app.permissoes import exigir
 from app.models import (Cliente, ClasseABC, GrupoEconomico, LoteImportacao, PedidoVenda, RazaoSocialAlias,
                         RevisaoRaizCnpj, Segmento, SegmentoRegra)
 from app.services.importacao.curva_abc import CurvaABCImportador
-from app.services.grupos import mesclar_grupos, reajustar_vinculos_grupo, sugestoes_mescla
+from app.services.grupos import desmesclar_grupo, mapa_grupo_final, mesclar_grupos, reajustar_vinculos_grupo, sugestoes_mescla
 from app.services.segmentos import inferir_todos, normalizar
 from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
@@ -53,7 +53,12 @@ def importacao():
         for rev in revisoes_grupo
     }
 
-    return render_template('importacao.html', fontes=IMPORTADORES,
+    mesclados = GrupoEconomico.query.filter(GrupoEconomico.mesclado_em_id.isnot(None)).order_by(GrupoEconomico.nome).all()
+    nomes_finais = {g.id: g.nome for g in GrupoEconomico.query.filter(
+        GrupoEconomico.id.in_(set(mapa_grupo_final().values()))).all()} if mesclados else {}
+    grupos_mesclados = [(g, nomes_finais.get(mapa_grupo_final()[g.id])) for g in mesclados]
+
+    return render_template('importacao.html', fontes=IMPORTADORES, grupos_mesclados=grupos_mesclados,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
                            clientes=clientes,
                            revisoes_grupo=revisoes_grupo,
@@ -256,9 +261,31 @@ def mesclar_grupo(raiz):
         return redirect(url_for('importacao.importacao'))
     registrar('mesclou_grupos', entidade='grupo_economico', entidade_id=id_destino,
               resumo=f'Raiz {raiz}: {len(ids_origem)} grupo(s) mesclado(s) no grupo {id_destino}',
-              antes=antes, depois={'grupo_destino': id_destino})
+              antes=antes, depois={'grupo_destino': id_destino, 'origens': ids_origem,
+                                   'total_vendas_centavos': db.session.get(GrupoEconomico, id_destino).total_vendas_centavos})
     db.session.commit()
     flash('Grupos mesclados.', 'success')
+    return redirect(url_for('importacao.importacao'))
+
+
+@bp.post('/importacao/grupos/desmesclar/<int:grupo_id>')
+def desmesclar(grupo_id):
+    _autorizar_revisao()
+    try:
+        antes = desmesclar_grupo(grupo_id)
+    except ValueError as erro:
+        db.session.rollback()
+        flash(str(erro), 'danger')
+        return redirect(url_for('importacao.importacao'))
+    destino_final = db.session.get(GrupoEconomico, antes['destino_final']['id'])
+    grupo = db.session.get(GrupoEconomico, grupo_id)
+    registrar('desmesclou_grupo', entidade='grupo_economico', entidade_id=grupo_id,
+              resumo=f'Mesclagem do grupo {grupo_id} desfeita',
+              antes=antes, depois={'grupo': {'id': grupo.id, 'total_vendas_centavos': grupo.total_vendas_centavos},
+                                   'destino_final': {'id': destino_final.id,
+                                                     'total_vendas_centavos': destino_final.total_vendas_centavos}})
+    db.session.commit()
+    flash(f'Mesclagem do grupo "{grupo.nome}" desfeita.', 'success')
     return redirect(url_for('importacao.importacao'))
 
 
