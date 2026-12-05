@@ -25,9 +25,12 @@ if copia.name == 'raizen_gestao.db':
 def resumo(rotulo):
     con = sqlite3.connect(copia)
     tabelas = [t for (t,) in con.execute("select name from sqlite_master where type='table'")]
-    colunas = [c[1] for c in con.execute('pragma table_info(usuario)')]
-    usuarios = con.execute('select count(*) from usuario').fetchone()[0]
-    print(f'{rotulo}: {usuarios} usuario(s); colunas {colunas}; registro_acao={"registro_acao" in tabelas}')
+    if 'usuario' in tabelas:
+        colunas = [c[1] for c in con.execute('pragma table_info(usuario)')]
+        usuarios = con.execute('select count(*) from usuario').fetchone()[0]
+        print(f'{rotulo}: {usuarios} usuario(s); colunas {colunas}; registro_acao={"registro_acao" in tabelas}')
+    else:
+        print(f'{rotulo}: sem tabela usuario ainda; registro_acao={"registro_acao" in tabelas}')
     con.close()
 
 
