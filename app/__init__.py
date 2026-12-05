@@ -88,7 +88,9 @@ def create_app(config_overrides=None):
 
     basedir = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
     app.config['BASEDIR'] = basedir
-    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(basedir, 'raizen_gestao.db')
+    app.config['SQLALCHEMY_DATABASE_URI'] = (
+        os.environ.get('SQLALCHEMY_DATABASE_URI')
+        or 'sqlite:///' + os.path.join(basedir, 'raizen_gestao.db'))
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
     app.config['PASTA_PDFS'] = os.path.join(basedir, 'instance', 'pedidos_pdfs')
