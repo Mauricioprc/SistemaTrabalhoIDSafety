@@ -3,6 +3,7 @@ from collections import defaultdict
 from sqlalchemy import func
 
 from app.extensions import db
+from app.services.curva import classificar
 from app.models import Cliente, GrupoEconomico, RevisaoRaizCnpj
 from app.services.segmentos import normalizar
 
@@ -50,10 +51,6 @@ def recalcular_totais_grupos():
         g.total_vendas_centavos = soma.get(g.id) if g.mesclado_em_id is None else g.total_proprio_centavos
 
 
-CORTE_CLASSE_A = 80  # % acumulado até o qual o grupo é classe A
-CORTE_CLASSE_B = 95  # % acumulado até o qual o grupo é classe B; acima disso, C
-
-
 def recalcular_curva_grupos():
     """Recalcula classe ABC e % individual/acumulado dos grupos ATIVOS a partir dos
     totais (total_vendas_centavos), do maior para o menor: A até 80% acumulado,
@@ -63,18 +60,9 @@ def recalcular_curva_grupos():
     candidatos = [g for g in grupos_ativos().all() if g.total_vendas_centavos is not None]
     ranking = sorted((g for g in candidatos if g.total_vendas_centavos > 0),
                      key=lambda g: (-g.total_vendas_centavos, normalizar(g.nome), g.id))
-    soma = sum(g.total_vendas_centavos for g in ranking)
-    acumulado = 0
-    for grupo in ranking:
-        acumulado += grupo.total_vendas_centavos
-        grupo.percentual_individual = grupo.total_vendas_centavos * 100 / soma
-        grupo.percentual_acumulado = acumulado * 100 / soma
-        if acumulado * 100 <= CORTE_CLASSE_A * soma:
-            grupo.classe = 'A'
-        elif acumulado * 100 <= CORTE_CLASSE_B * soma:
-            grupo.classe = 'B'
-        else:
-            grupo.classe = 'C'
+    curva = classificar([(g, g.total_vendas_centavos) for g in ranking])
+    for grupo, (classe, individual, acumulado) in curva.items():
+        grupo.classe, grupo.percentual_individual, grupo.percentual_acumulado = classe, individual, acumulado
     for grupo in candidatos:
         if grupo.total_vendas_centavos <= 0:
             grupo.classe, grupo.percentual_individual, grupo.percentual_acumulado = 'C', None, None

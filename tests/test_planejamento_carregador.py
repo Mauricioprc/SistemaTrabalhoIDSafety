@@ -2,9 +2,9 @@
 from datetime import date
 
 from app.extensions import db as _db
-from app.models import Cliente, GrupoEconomico, LoteImportacao, PedidoVenda
+from app.models import Cliente, GrupoEconomico, IndicadorRetencao, LoteImportacao, PedidoVenda, Segmento
 from app.services.grupos import mesclar_grupos
-from app.services.planejamento.base import carregar_pedidos
+from app.services.planejamento.base import carregar_pedidos, carregar_retencao
 from app.services.planejamento.faturamento import faturamento_por_periodo
 from app.services.planejamento.ponte import ponte
 from tests.test_vendas import cabecalho, importar, item
@@ -76,3 +76,32 @@ def test_ponte_fecha_com_pedidos_vindos_do_importador_real(db):
     assert resultado['arredondamento'] == 1
     assert (resultado['novas'] + resultado['perdidas'] + resultado['volume'] + resultado['preco_mix']
             + resultado['arredondamento']) == resultado['variacao'] == 10326
+
+
+def test_carregador_traz_segmento_canal_conversao_retencao_e_cobertura(db):
+    segmento = Segmento(nome='Usinas')
+    db.session.add(segmento)
+    db.session.flush()
+    validado = Cliente(razao_social='A', cnpj='11111111000111', canal='B2B', segmento_id=segmento.id,
+                       segmento_status='validado')
+    proposta = Cliente(razao_social='B', cnpj='22222222000122', canal='B2O', segmento_id=segmento.id,
+                       segmento_status='proposta')
+    db.session.add_all([validado, proposta])
+    db.session.flush()
+    db.session.add_all([
+        IndicadorRetencao(cliente_id=validado.id, data_conversao=date(2026, 2, 1), gauge_percentual=75),
+        IndicadorRetencao(cliente_id=proposta.id, gauge_percentual=10)])
+    registro = lote(db)
+    novo_pedido('1', validado, date(2026, 1, 5), 100, registro)
+    novo_pedido('2', proposta, date(2026, 1, 6), 200, registro)
+    db.session.commit()
+
+    pedidos, info = carregar_pedidos()
+    por_valor = {p.total_centavos: p for p in pedidos}
+    assert (por_valor[100].segmento, por_valor[100].segmento_validado, por_valor[100].canal) == ('Usinas', True, 'B2B')
+    assert (por_valor[200].segmento, por_valor[200].segmento_validado, por_valor[200].canal) == ('Usinas', False, 'B2O')
+    assert por_valor[100].data_conversao == date(2026, 2, 1) and por_valor[200].data_conversao is None
+    assert (info['cobertura_inicio'], info['cobertura_fim']) == (date(2025, 1, 1), date(2026, 12, 31))
+    retencao = carregar_retencao()
+    assert retencao[validado.id].termometro == 'vermelho' and retencao[validado.id].gauge == 75.0
+    assert retencao[proposta.id].termometro == 'verde'

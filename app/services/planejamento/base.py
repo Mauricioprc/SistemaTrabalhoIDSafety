@@ -1,12 +1,13 @@
 """Tipos puros, carregador de pedidos e a definição de "entidade" (grupo ou CNPJ)."""
 import calendar
+from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.models import Cliente, PedidoVenda
+from app.models import Cliente, IndicadorRetencao, LoteImportacao, PedidoVenda, Segmento
 from app.services.grupos import mapa_grupo_final
 from app.services.segmentos import normalizar
 
@@ -29,10 +30,20 @@ class Pedido:
     total_centavos: int          # total OFICIAL (cabeçalho), com IPI
     diferenca_centavos: int = 0  # cabeçalho - soma dos itens (arredondamento do importador)
     itens: tuple = field(default_factory=tuple)
+    segmento: str | None = None          # segmento do cliente (nome), se houver
+    segmento_validado: bool = False      # False = só proposta do sistema, ainda não é fato
+    canal: str | None = None             # B2B, B2O, B2D, B2C (categoria do cadastro de empresas)
+    data_conversao: date | None = None   # Dt. Conversão do cliente (retenção)
 
     @property
     def pares(self):
         return sum(item.quantidade for item in self.itens)
+
+
+@dataclass(frozen=True)
+class Retencao:
+    gauge: float | None           # termômetro numérico (0 a 100+)
+    termometro: str | None        # verde / amarelo / vermelho / preto
 
 
 def chave_modelo(linha_produto, texto_item):
@@ -64,16 +75,51 @@ def no_intervalo(pedidos, inicio, fim):
     return [p for p in pedidos if inicio <= p.data <= fim]
 
 
+def janela_12_meses(corte, anterior=False):
+    """(início, fim) dos 12 meses que terminam no corte; `anterior=True` dá os 12 meses antes."""
+    fim = corte_no_ano(corte, corte.year - (1 if anterior else 0))
+    return corte_no_ano(corte, fim.year - 1) + timedelta(days=1), fim
+
+
+def agregar_entidades(pedidos, inicio, fim, nivel='grupo', incluir_sem_cliente=False):
+    """{entidade: {'centavos','pares','pedidos'}} dos pedidos do intervalo. Pedido sem cliente
+    só entra com incluir_sem_cliente (como a entidade ('S', None))."""
+    por_entidade = defaultdict(lambda: {'centavos': 0, 'pares': 0, 'pedidos': 0})
+    for pedido in no_intervalo(pedidos, inicio, fim):
+        chave = chave_entidade(pedido, nivel)
+        if chave == ('S', None) and not incluir_sem_cliente:
+            continue
+        acumulado = por_entidade[chave]
+        acumulado['centavos'] += pedido.total_centavos
+        acumulado['pares'] += pedido.pares
+        acumulado['pedidos'] += 1
+    return dict(por_entidade)
+
+
+def total_sem_cliente(pedidos, inicio, fim):
+    return sum(p.total_centavos for p in no_intervalo(pedidos, inicio, fim) if p.cliente_id is None)
+
+
+def ordenar_por_valor(valores, chave_valor='centavos'):
+    """[(entidade, dados)] do maior para o menor valor; desempate estável por repr da entidade."""
+    return sorted(valores.items(), key=lambda kv: (-kv[1][chave_valor], repr(kv[0])))
+
+
 def carregar_pedidos(incluir_ausentes=False):
     """Lê os pedidos do banco como `Pedido` puros. Por padrão, pedidos marcados como ausentes
     (sumiram de uma exportação posterior que cobria a data deles) ficam FORA e voltam em
-    `excluidos`, para a tela mostrar o efeito. Devolve (pedidos, excluidos)."""
+    `info['ausentes']`, para a tela mostrar o efeito. `info` traz também a cobertura declarada
+    pelos lotes publicados (menor início e maior fim), usada para avisar de janela incompleta.
+    Devolve (pedidos, info)."""
     final = mapa_grupo_final()
-    consulta = (db.session.query(PedidoVenda, Cliente.grupo_id)
+    consulta = (db.session.query(PedidoVenda, Cliente.grupo_id, Cliente.canal, Cliente.segmento_status,
+                                 Segmento.nome, IndicadorRetencao.data_conversao)
                 .outerjoin(Cliente, PedidoVenda.cliente_id == Cliente.id)
+                .outerjoin(Segmento, Cliente.segmento_id == Segmento.id)
+                .outerjoin(IndicadorRetencao, IndicadorRetencao.cliente_id == Cliente.id)
                 .options(selectinload(PedidoVenda.itens)))
     pedidos, ausentes = [], {'pedidos': 0, 'centavos': 0}
-    for pedido, grupo_id in consulta:
+    for pedido, grupo_id, canal, status_segmento, segmento, conversao in consulta:
         if pedido.lote_ausencia_id is not None and not incluir_ausentes:
             ausentes['pedidos'] += 1
             ausentes['centavos'] += pedido.total_com_ipi_centavos
@@ -84,5 +130,29 @@ def carregar_pedidos(incluir_ausentes=False):
             total_centavos=pedido.total_com_ipi_centavos,
             diferenca_centavos=pedido.diferenca_cabecalho_itens_centavos,
             itens=tuple(ItemVenda(chave_modelo(i.linha_produto, i.item), i.quantidade, i.total_com_ipi_centavos)
-                        for i in pedido.itens)))
-    return pedidos, {'ausentes': ausentes}
+                        for i in pedido.itens),
+            segmento=segmento, segmento_validado=(segmento is not None and status_segmento == 'validado'),
+            canal=canal, data_conversao=conversao))
+    lotes = LoteImportacao.query.filter_by(status='publicado').all()
+    return pedidos, {
+        'ausentes': ausentes,
+        'cobertura_inicio': min((lote.cobertura_inicio for lote in lotes), default=None),
+        'cobertura_fim': max((lote.cobertura_fim for lote in lotes), default=None),
+    }
+
+
+def carregar_retencao():
+    """{cliente_id: Retencao} do último import de retenção (foto de hoje, não histórico)."""
+    return {i.cliente_id: Retencao(float(i.gauge_percentual) if i.gauge_percentual is not None else None,
+                                   i.termometro)
+            for i in IndicadorRetencao.query.all()}
+
+
+def aviso_janela_incompleta(inicio_janela, cobertura_inicio):
+    """Texto de aviso se a janela começa antes de qualquer pedido/cobertura importados; senão None.
+    Sem isso, todo cliente pareceria "novo" e a carteira, em alta."""
+    if cobertura_inicio is not None and inicio_janela < cobertura_inicio:
+        return (f'A janela anterior começa em {inicio_janela:%d/%m/%Y}, mas os pedidos importados só '
+                f'cobrem a partir de {cobertura_inicio:%d/%m/%Y}: novos, perdidos, altas e quedas '
+                'ficam distorcidos até haver histórico completo.')
+    return None
