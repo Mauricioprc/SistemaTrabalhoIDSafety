@@ -1,0 +1,16 @@
+{
+  "_aviso": "Ponto de partida a partir dos maiores grupos da Curva ABC anual. Tudo vira PROPOSTA de segmento; só a validação por uma pessoa torna definitivo. Edite em Importação > Segmentos.",
+  "Papel e Celulose": ["suzano", "klabin", "eldorado brasil celulose", "bracell", "sylvamo", "softys"],
+  "Usinas e Bioenergia": ["raizen", "sao martinho", "viterra", "biosev", "colombo agroindustria", "bioenergia"],
+  "Madeira e Florestal": ["dexco", "duratex", "komatsu forest"],
+  "Químico e Farmacêutico": ["brainfarma", "boehringer", "ppg industrial", "icl aditivos"],
+  "Energia e Utilities": ["eletropaulo"],
+  "Automotivo e Autopeças": ["gestamp", "valeo", "pirelli", "autoneum"],
+  "Mineração": ["fazenda brasileiro", "luna gold", "mineracao maraca"],
+  "Agro": ["syngenta", "santa luiza", "slc agricola", "yara brasil", "fertilizantes heringer", "fertilizantes tocantins"],
+  "Embalagens e Plásticos": ["crown embalagens", "ball embalagens"],
+  "Metalurgia e Siderurgia": ["gerdau", "unimetal", "cedisa", "primetals"],
+  "Alimentos e Bebidas": ["ypioca", "gr servicos e alimentacao"],
+  "Serviços Industriais e Engenharia": ["leadec", "mills estruturas", "iso clean", "lwart"],
+  "Máquinas e Equipamentos": ["jcb do brasil", "skf industrial", "konecranes", "valmont", "eaton"]
+}

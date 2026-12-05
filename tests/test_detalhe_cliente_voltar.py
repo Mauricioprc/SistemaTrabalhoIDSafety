@@ -8,7 +8,7 @@ def test_voltar_para_radar_quando_referer_e_radar(client, db):
     cliente = cria_cliente(db, cnpj='60000000000191')
     db.session.commit()
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get(f'/cliente/{cliente.id}', headers={'Referer': 'http://localhost/radar?q=abc'})
     corpo = resposta.get_data(as_text=True)
@@ -20,7 +20,7 @@ def test_voltar_para_clientes_quando_referer_e_clientes(client, db):
     cliente = cria_cliente(db, cnpj='60000000000272')
     db.session.commit()
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get(f'/cliente/{cliente.id}', headers={'Referer': 'http://localhost/clientes?q=abc'})
     corpo = resposta.get_data(as_text=True)
@@ -32,7 +32,7 @@ def test_voltar_para_raizen_quando_referer_e_raizen(client, db):
     cliente = cria_cliente(db, cnpj='60000000000353')
     db.session.commit()
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get(f'/cliente/{cliente.id}', headers={'Referer': 'http://localhost/raizen/42'})
     corpo = resposta.get_data(as_text=True)
@@ -43,7 +43,7 @@ def test_voltar_para_painel_de_acao_quando_referer_e_cobranca(client, db):
     cliente = cria_cliente(db, cnpj='60000000000434')
     db.session.commit()
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get(f'/cliente/{cliente.id}', headers={'Referer': 'http://localhost/cobranca?filtro=critico'})
     corpo = resposta.get_data(as_text=True)
@@ -55,7 +55,7 @@ def test_voltar_cai_no_painel_de_acao_sem_referer(client, db):
     cliente = cria_cliente(db, cnpj='60000000000515')
     db.session.commit()
     with client.session_transaction() as sess:
-        sess['autenticado'] = True
+        sess['usuario_id'] = 1
 
     resposta = client.get(f'/cliente/{cliente.id}')
     corpo = resposta.get_data(as_text=True)

@@ -46,16 +46,16 @@ def test_grupos_conflito_heranca_e_individuais(db, client):
         assert cadastro.origem_vinculo == 'individual_sem_grupo'
         assert cadastro.grupo_id is None
     with client.session_transaction() as sessao:
-        sessao.update(autenticado=True, usuario='comercial-teste', csrf_revisao='token-teste')
+        sessao['usuario_id'] = 1
     escolhido = GrupoEconomico.query.filter_by(codigo='1').one()
     assert client.post('/importacao/grupos/revisar/11111111', data={
-        'grupo_id': escolhido.id, 'csrf_revisao': 'token-teste',
+        'grupo_id': escolhido.id,
     }).status_code == 302
     assert filial.grupo_id == escolhido.id
     explicito = Cliente.query.filter_by(cnpj='11111111000211').one()
     assert explicito.origem_vinculo == 'abc_explicito'
     assert explicito.grupo.codigo == '2'
-    assert revisao.revisado_por == 'comercial-teste'
+    assert revisao.revisado_por == 'teste'
 
 
 @pytest.mark.parametrize(('gauge', 'cor', 'risco'), [
@@ -113,15 +113,15 @@ def test_canal_e_validacao_de_segmento_em_lote(db, client):
     assert all(c.segmento_status == 'proposta' for c in clientes)
 
     with client.session_transaction() as sessao:
-        sessao.update(autenticado=True, usuario='comercial-teste', csrf_revisao='token-teste')
+        sessao['usuario_id'] = 1
     agro = Segmento.query.filter_by(nome='Agro').one()
     resposta = client.post('/importacao/segmentos/validar', data={
-        'cliente_id': [c.id for c in clientes], 'csrf_revisao': 'token-teste',
+        'cliente_id': [c.id for c in clientes],
         **{f'segmento_{c.id}': agro.id for c in clientes},
     })
     assert resposta.status_code == 302
     assert all(c.segmento_status == 'validado' and c.segmento.nome == 'Agro' for c in clientes)
-    assert all(c.segmento_validado_por == 'comercial-teste' and c.segmento_validado_em for c in clientes)
+    assert all(c.segmento_validado_por == 'teste' and c.segmento_validado_em for c in clientes)
 
 
 def test_alerta_de_retencao_sem_atraso_estimado(db):

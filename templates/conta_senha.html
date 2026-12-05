@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1 class="h3">Trocar senha</h1>
+<form method="post" class="col-md-5" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3"><label class="form-label" for="atual">Senha atual</label>
+        <input id="atual" type="password" name="senha_atual" class="form-control" required autocomplete="current-password"></div>
+    <div class="mb-3"><label class="form-label" for="nova">Nova senha</label>
+        <input id="nova" type="password" name="nova_senha" class="form-control" required minlength="12" autocomplete="new-password">
+        <div class="form-text">Mínimo 12 caracteres, com letras e números; sem seu nome de usuário e sem senhas comuns.</div></div>
+    <div class="mb-3"><label class="form-label" for="conf">Repita a nova senha</label>
+        <input id="conf" type="password" name="confirma_senha" class="form-control" required autocomplete="new-password"></div>
+    <button class="btn btn-primary-custom">Salvar</button>
+</form>
+{% endblock %}

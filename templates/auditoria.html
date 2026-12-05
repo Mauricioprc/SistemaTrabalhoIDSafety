@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1 class="h3">Auditoria</h1>
+<p class="text-muted">Registro somente de acréscimo: ninguém altera ou apaga estas linhas pelo sistema. Senhas, e-mails e telefones nunca são gravados.</p>
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-2"><label class="form-label small" for="f-usuario">Usuário</label>
+        <select id="f-usuario" name="usuario" class="form-select form-select-sm"><option value="">Todos</option>
+        {% for u in opcoes.usuarios %}<option {% if u == filtros.usuario %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small" for="f-acao">Ação</label>
+        <select id="f-acao" name="acao" class="form-select form-select-sm"><option value="">Todas</option>
+        {% for a in opcoes.acoes %}<option {% if a == filtros.acao %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small" for="f-entidade">Entidade</label>
+        <select id="f-entidade" name="entidade" class="form-select form-select-sm"><option value="">Todas</option>
+        {% for e in opcoes.entidades %}<option {% if e == filtros.entidade %}selected{% endif %}>{{ e }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small" for="f-de">De</label>
+        <input id="f-de" type="date" name="de" value="{{ filtros.de }}" class="form-control form-control-sm"></div>
+    <div class="col-md-2"><label class="form-label small" for="f-ate">Até</label>
+        <input id="f-ate" type="date" name="ate" value="{{ filtros.ate }}" class="form-control form-control-sm"></div>
+    <div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary-custom">Filtrar</button></div>
+</form>
+
+<div class="table-responsive">
+<table class="table table-sm align-middle">
+    <thead><tr><th>Quando (UTC)</th><th>Usuário</th><th>Ação</th><th>Entidade</th><th>Resumo</th><th>Resultado</th><th></th></tr></thead>
+    <tbody>
+    {% for r in pagina.items %}
+    <tr>
+        <td class="text-nowrap">{{ r.momento.strftime('%d/%m/%Y %H:%M:%S') }}</td>
+        <td>{{ r.usuario }}</td>
+        <td>{{ r.acao }}</td>
+        <td>{{ r.entidade or '' }}{% if r.entidade_id %} #{{ r.entidade_id }}{% endif %}</td>
+        <td>{{ r.resumo or '' }}
+            {% if r.antes or r.depois %}<details><summary class="small">detalhes</summary>
+            {% if r.antes %}<pre class="small mb-1">antes: {{ r.antes | tojson }}</pre>{% endif %}
+            {% if r.depois %}<pre class="small mb-0">depois: {{ r.depois | tojson }}</pre>{% endif %}</details>{% endif %}</td>
+        <td>{{ r.resultado }}</td>
+        <td>{% if r.acao == 'excluiu' and r.entidade in ('tarefa', 'proposta') %}
+            <form method="post" action="{{ url_for('auditoria.restaurar_registro', registro_id=r.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-primary">Restaurar</button></form>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="7" class="text-muted">Nenhum registro.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+<nav aria-label="Paginação" class="d-flex gap-2">
+    {% if pagina.has_prev %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('auditoria.auditoria', pagina=pagina.prev_num, **filtros) }}">Anterior</a>{% endif %}
+    <span class="small align-self-center">Página {{ pagina.page }} de {{ pagina.pages or 1 }}</span>
+    {% if pagina.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('auditoria.auditoria', pagina=pagina.next_num, **filtros) }}">Próxima</a>{% endif %}
+</nav>
+{% endblock %}

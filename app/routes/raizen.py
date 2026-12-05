@@ -8,7 +8,9 @@ from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 
+from app.auditoria import registrar
 from app.extensions import db
+from app.permissoes import exigir
 from app.models import Contato, Pedido, Unidade
 from app.utils.formatters import limpar_input
 
@@ -79,14 +81,18 @@ def raizen():
                            q=q, filtro=filtro, contagens_filtro=contagens_filtro)
 
 
-@bp.route('/marcar_cobrado/<int:id>')
+@bp.post('/marcar_cobrado/<int:id>')
 def marcar_cobrado(id):
+    exigir('operar')
     data_cobranca = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
     atualizados = Pedido.query.filter_by(id=id, status='Pendente').update(
         {Pedido.status: 'Cobrado', Pedido.data_cobranca: data_cobranca}
     )
     db.session.commit()
     if atualizados:
+        registrar('alterou', entidade='pedido', entidade_id=id, resumo='Cobrança registrada',
+                  antes={'status': 'Pendente'}, depois={'status': 'Cobrado', 'data_cobranca': data_cobranca})
+        db.session.commit()
         flash('Cobrança registrada.', 'info')
     return redirect(request.referrer or url_for('raizen.raizen'))
 
@@ -104,6 +110,7 @@ def detalhe_unidade(id):
 
 @bp.route('/criar_unidade', methods=['POST'])
 def criar_unidade():
+    exigir('operar')
     nome = request.form.get('nome')
     if nome:
         nova = Unidade(nome=nome, cnpj=limpar_input(request.form.get('cnpj')), cidade=request.form.get('cidade'))
@@ -115,6 +122,7 @@ def criar_unidade():
 
 @bp.route('/editar_unidade/<int:id>', methods=['POST'])
 def editar_unidade(id):
+    exigir('operar')
     u = Unidade.query.get_or_404(id)
     u.nome = request.form.get('nome')
     u.cidade = request.form.get('cidade')
@@ -129,6 +137,7 @@ def editar_unidade(id):
 
 @bp.route('/excluir_unidade/<int:id>', methods=['POST'])
 def excluir_unidade(id):
+    exigir('excluir')
     u = Unidade.query.get_or_404(id)
     db.session.delete(u)
     db.session.commit()
@@ -150,6 +159,7 @@ def pdf_pedido(id):
 
 @bp.route('/lancar_pedido', methods=['POST'])
 def lancar_pedido():
+    exigir('operar')
     unidade = Unidade.query.filter_by(id=request.form.get('unidade_id', type=int)).first()
     arquivo = request.files.get('arquivo')
     retorno = url_for('raizen.raizen')
@@ -183,8 +193,9 @@ def lancar_pedido():
     return redirect(retorno)
 
 
-@bp.route('/concluir_pedido/<int:id>')
+@bp.post('/concluir_pedido/<int:id>')
 def concluir_pedido(id):
+    exigir('operar')
     p = Pedido.query.get(id)
     if p:
         p.status = 'Concluído'
@@ -195,6 +206,7 @@ def concluir_pedido(id):
 
 @bp.route('/excluir_pedido/<int:id>', methods=['POST'])
 def excluir_pedido(id):
+    exigir('excluir')
     p = Pedido.query.get_or_404(id)
     uid = p.unidade_id
     db.session.delete(p)
@@ -205,6 +217,7 @@ def excluir_pedido(id):
 
 @bp.route('/editar_pedido_obs/<int:id>', methods=['POST'])
 def editar_pedido_obs(id):
+    exigir('operar')
     p = Pedido.query.get_or_404(id)
     p.observacao = request.form.get('observacao')
     db.session.commit()
@@ -214,6 +227,7 @@ def editar_pedido_obs(id):
 
 @bp.route('/adicionar_contato/<int:unidade_id>', methods=['POST'])
 def adicionar_contato(unidade_id):
+    exigir('operar')
     nome = request.form.get('nome')
     if nome:
         db.session.add(Contato(nome=nome, cargo=request.form.get('cargo'), telefone=request.form.get('telefone'),
@@ -225,6 +239,7 @@ def adicionar_contato(unidade_id):
 
 @bp.route('/editar_contato/<int:id>', methods=['POST'])
 def editar_contato(id):
+    exigir('operar')
     c = Contato.query.get_or_404(id)
     c.nome = request.form.get('nome')
     c.cargo = request.form.get('cargo')
@@ -237,6 +252,7 @@ def editar_contato(id):
 
 @bp.route('/excluir_contato/<int:id>', methods=['POST'])
 def excluir_contato(id):
+    exigir('excluir')
     c = Contato.query.get_or_404(id)
     uid = c.unidade_id
     db.session.delete(c)

@@ -13,7 +13,7 @@ os.environ.setdefault('AUTH_PASSWORD', 'teste')
 
 from app import create_app
 from app.extensions import db as _db
-from app.models import Cliente, ClasseABC, IndicadorRetencao, NotaNPS, Proposta
+from app.models import Cliente, ClasseABC, IndicadorRetencao, NotaNPS, Proposta, Usuario
 
 
 @pytest.fixture()
@@ -34,6 +34,10 @@ def app():
 
     with application.app_context():
         _db.create_all()
+        usuario = Usuario(id=1, nome='teste')
+        usuario.definir_senha('senha-sintetica')
+        _db.session.add(usuario)
+        _db.session.commit()
         yield application
         _db.session.remove()
         _db.drop_all()

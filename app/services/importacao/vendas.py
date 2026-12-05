@@ -23,7 +23,7 @@ def sugerir_cobertura(arquivo):
     try:
         leitor = csv.DictReader(io.StringIO(arquivo.read().decode('utf-8-sig')),
                                 delimiter=';', strict=True)
-        leitor.fieldnames = [campo.strip() for campo in leitor.fieldnames or []]
+        leitor.fieldnames = [nome.strip() for nome in leitor.fieldnames or []]
         datas = [data for linha in leitor if campo(linha, 'Tipo').upper() == 'PEDIDO'
                  if (data := parse_data_br(campo(linha, 'Data Aprovação')))]
     except (UnicodeDecodeError, csv.Error) as erro:

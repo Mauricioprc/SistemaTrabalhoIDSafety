@@ -3,7 +3,9 @@ from datetime import datetime
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from sqlalchemy.orm import selectinload
 
+from app.auditoria import registrar
 from app.extensions import db
+from app.permissoes import exigir
 from app.models import Cliente, Proposta
 from app.models.proposta import STATUS_COBRANCA_VALIDOS
 from app.services.importacao.propostas import importar_propostas
@@ -18,17 +20,27 @@ def cobranca():
     """Propostas Paradas — página inicial do sistema. Um único propósito:
     lembrar cliente que fez cotação e não deu andamento."""
     if request.method == 'POST':
+        exigir('importar')
         arquivo = request.files.get('planilha')
         if arquivo:
             try:
                 resultado = importar_propostas(arquivo)
                 recalcular_todos()
+                registrar('importacao_propostas', entidade='proposta', resumo=(
+                    f"{resultado['clientes_novos']} clientes novos, {resultado['propostas_novas']} novas, "
+                    f"{resultado['propostas_atualizadas']} atualizadas, {resultado['propostas_removidas']} removidas"),
+                    depois={k: resultado[k] for k in ('clientes_novos', 'propostas_novas',
+                                                      'propostas_atualizadas', 'propostas_removidas')})
+                db.session.commit()
                 flash(f"Processado! {resultado['clientes_novos']} clientes novos, "
                       f"{resultado['propostas_novas']} propostas novas, "
                       f"{resultado['propostas_atualizadas']} atualizadas, "
                       f"{resultado['propostas_removidas']} removidas.", 'success')
             except Exception as e:
                 db.session.rollback()
+                registrar('importacao_propostas', entidade='proposta', resultado='erro',
+                          resumo=f'Falha ao importar propostas: {type(e).__name__}')
+                db.session.commit()
                 flash(f'Erro: {str(e)}', 'danger')
         return redirect(url_for('cobranca.cobranca'))
 
@@ -48,6 +60,7 @@ def cobranca():
 
 @bp.route('/proposta/<int:id>/status/<status>', methods=['POST'])
 def marcar_status_proposta(id, status):
+    exigir('operar')
     if status not in STATUS_COBRANCA_VALIDOS:
         flash(f'Status inválido: {status}.', 'danger')
         return redirect(request.referrer or url_for('cobranca.cobranca'))
@@ -64,6 +77,7 @@ def marcar_status_proposta(id, status):
 
 @bp.route('/cliente/<int:id>/propostas/status/<status>', methods=['POST'])
 def marcar_status_propostas_lote(id, status):
+    exigir('operar')
     if status not in STATUS_COBRANCA_VALIDOS:
         flash(f'Status inválido: {status}.', 'danger')
         return redirect(request.referrer or url_for('clientes.detalhe_cliente', id=id))

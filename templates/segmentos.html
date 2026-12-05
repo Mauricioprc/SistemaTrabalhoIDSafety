@@ -1,19 +1,43 @@
 {% extends 'base.html' %}
 {% block content %}
 <h1 class="h3">Revisão de segmentos</h1>
+<p class="text-muted">Fila ordenada por faturamento (maiores primeiro; já validados ao final). Tudo que o sistema infere é <strong>proposta</strong> até alguém validar.</p>
+
 <form method="post" action="{{ url_for('importacao.inferir_segmentos') }}" class="mb-3">
-    <input type="hidden" name="csrf_revisao" value="{{ session.get('csrf_revisao') }}">
-    <button type="submit" class="btn btn-outline-primary">Gerar propostas a partir dos nomes</button>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-outline-primary">Gerar propostas (dicionário + nomes)</button>
 </form>
+
+<details class="mb-4">
+    <summary class="fw-bold">Dicionário marca/grupo → segmento ({{ regras|length }} termos)</summary>
+    <form method="post" action="{{ url_for('importacao.adicionar_regra_segmento') }}" class="row g-2 my-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-auto"><input name="termo" class="form-control form-control-sm" placeholder="Termo (ex.: suzano)" required minlength="3" aria-label="Termo"></div>
+        <div class="col-auto"><select name="segmento_id" class="form-select form-select-sm" required aria-label="Segmento do termo">
+            <option value="">Segmento</option>
+            {% for opcao in opcoes %}<option value="{{ opcao.id }}">{{ opcao.nome }}</option>{% endfor %}
+        </select></div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary-custom">Adicionar / alterar</button></div>
+    </form>
+    <table class="table table-sm">
+        {% for regra in regras %}
+        <tr><td>{{ regra.termo }}</td><td>{{ regra.segmento.nome }}</td>
+        <td><form method="post" action="{{ url_for('importacao.excluir_regra_segmento', regra_id=regra.id) }}" onsubmit="return confirm('Remover o termo {{ regra.termo }}?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Remover</button></form></td></tr>
+        {% endfor %}
+    </table>
+</details>
+
 <form method="post" action="{{ url_for('importacao.validar_segmentos') }}">
-    <input type="hidden" name="csrf_revisao" value="{{ session.get('csrf_revisao') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <table class="table">
-        <thead><tr><th>Selecionar</th><th>Cliente</th><th>Segmento</th><th>Status</th></tr></thead>
+        <thead><tr><th>Selecionar</th><th>Cliente</th><th>Faturamento (c/ IPI)</th><th>Segmento</th><th>Status</th></tr></thead>
         <tbody>
         {% for cliente in clientes %}
         <tr>
             <td><input type="checkbox" name="cliente_id" value="{{ cliente.id }}" aria-label="Selecionar {{ cliente.razao_social }}"></td>
-            <td>{{ cliente.razao_social }}</td>
+            <td>{{ cliente.razao_social }}{% if cliente.grupo %}<br><small class="text-muted">{{ cliente.grupo.nome }}</small>{% endif %}</td>
+            <td>{% if faturamento.get(cliente.id) %}{{ (faturamento[cliente.id] / 100) | moeda }}{% else %}—{% endif %}</td>
             <td><select name="segmento_{{ cliente.id }}" aria-label="Segmento de {{ cliente.razao_social }}">
                 <option value="">Selecione</option>
                 {% for opcao in opcoes %}

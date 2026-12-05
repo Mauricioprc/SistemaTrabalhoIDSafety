@@ -112,32 +112,26 @@ def test_intervalo_sobreposto_sinaliza_ausente_e_atualiza_itens(db):
     assert PedidoVenda.query.count() == 3
 
 
-def test_botao_e_upload_restritos_ao_administrador(client, monkeypatch):
-    monkeypatch.setenv('AUTH_USER', 'admin-teste')
-    monkeypatch.setenv('AUTH_PASSWORD', 'senha-admin-teste')
-    monkeypatch.setenv('AUTH_COMERCIAL_USER', 'comercial-teste')
-    monkeypatch.setenv('AUTH_COMERCIAL_PASSWORD', 'senha-comercial-teste')
-    assert client.post('/login', data={
-        'usuario': 'comercial-teste', 'senha': 'senha-comercial-teste',
-    }).status_code == 302
-    assert b'Importar pedidos de venda' not in client.get('/importacao').data
-    assert client.post('/importacao/vendas').status_code == 403
-    assert client.post('/login', data={
-        'usuario': 'admin-teste', 'senha': 'senha-admin-teste',
-    }).status_code == 302
-    assert b'Importar pedidos de venda' in client.get('/importacao').data
-    assert client.post('/importacao/vendas').status_code == 400
-    with client.session_transaction() as sessao:
-        token = sessao['csrf_vendas']
-    resposta = client.post('/importacao/vendas', data={
-        'arquivo': (arquivo(cabecalho(), item()).stream, 'vendas.csv'),
-        'cobertura_inicio': INICIO.isoformat(),
-        'cobertura_fim': FIM.isoformat(),
-        'csrf_vendas': token,
-        'confirmar_cobertura': 'sim',
-    }, follow_redirects=True)
-    assert resposta.status_code == 200
-    assert b'1 pedido(s) publicado(s)' in resposta.data
+def test_todos_os_usuarios_tem_os_mesmos_poderes(client, db):
+    from app.models import Usuario
+
+    for nome, senha in (('mauricio-teste', 'senha-mauricio-teste'), ('gutierre-teste', 'senha-gutierre-teste')):
+        usuario = Usuario(nome=nome)
+        usuario.definir_senha(senha)
+        db.session.add(usuario)
+    db.session.commit()
+    for nome, senha in (('mauricio-teste', 'senha-mauricio-teste'), ('gutierre-teste', 'senha-gutierre-teste')):
+        assert client.post('/login', data={'usuario': nome, 'senha': senha}).status_code == 302
+        assert b'Importar pedidos de venda' in client.get('/importacao').data
+        resposta = client.post('/importacao/vendas', data={
+            'arquivo': (arquivo(cabecalho(), item()).stream, 'vendas.csv'),
+            'cobertura_inicio': INICIO.isoformat(),
+            'cobertura_fim': FIM.isoformat(),
+            'confirmar_cobertura': 'sim',
+        }, follow_redirects=True)
+        assert resposta.status_code == 200
+        assert b'pedido(s) publicado(s)' in resposta.data
+        client.post('/logout')
 
 
 def test_upgrade_em_banco_vazio(tmp_path):

@@ -114,6 +114,7 @@
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <form action="/excluir_unidade/{{ unidade.id }}" method="POST" onsubmit="return confirm('Confirmar exclusão?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="dropdown-item text-danger">
                                         <i class="bi bi-trash me-2"></i> Excluir
                                     </button>
@@ -201,6 +202,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <form action="/editar_unidade/{{ unidade.id }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="modal-body p-4">
                         <div class="mb-3">
                             <label class="fw-bold small text-muted">NOME DA UNIDADE</label>
@@ -258,6 +260,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form action="/criar_unidade" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3">
                         <label class="fw-bold mb-1 text-dark">Nome da Unidade *</label>
@@ -291,6 +294,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form action="/lancar_pedido" method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3">
                         <label class="fw-bold mb-1 text-dark">Unidade Responsável *</label>

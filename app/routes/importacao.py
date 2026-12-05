@@ -1,13 +1,16 @@
 from datetime import date, datetime
-import secrets
 
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
+from sqlalchemy import func
 
+from app.auditoria import registrar, sem_detalhe
 from app.extensions import db
-from app.models import Cliente, ClasseABC, GrupoEconomico, LoteImportacao, RazaoSocialAlias, RevisaoRaizCnpj, Segmento
+from app.permissoes import exigir
+from app.models import (Cliente, ClasseABC, GrupoEconomico, LoteImportacao, PedidoVenda, RazaoSocialAlias,
+                        RevisaoRaizCnpj, Segmento, SegmentoRegra)
 from app.services.importacao.curva_abc import CurvaABCImportador
 from app.services.grupos import reajustar_vinculos_grupo
-from app.services.segmentos import catalogo_segmentos, sugerir_segmento
+from app.services.segmentos import inferir_todos, normalizar
 from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
@@ -31,10 +34,6 @@ def importacao():
     aliases_sem_match = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='sem_match').all()
     aliases_ambiguos = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='ambiguo').all()
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
-    if session.get('administrador') and 'csrf_vendas' not in session:
-        session['csrf_vendas'] = secrets.token_urlsafe(32)
-    if 'csrf_revisao' not in session:
-        session['csrf_revisao'] = secrets.token_urlsafe(32)
     return render_template('importacao.html', fontes=IMPORTADORES,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
                            clientes=clientes,
@@ -48,6 +47,7 @@ def importar(fonte):
         flash('Fonte de importação desconhecida.', 'danger')
         return redirect(url_for('importacao.importacao'))
 
+    exigir('importar')
     nome_fonte, ImportadorClasse = IMPORTADORES[fonte]
     arquivo = request.files.get('arquivo')
     if not arquivo:
@@ -59,9 +59,15 @@ def importar(fonte):
         if fonte in ('curva_abc', 'curva_abc_grupo'):
             inicio, fim = _periodo_formulario()
             importador = ImportadorClasse(janela_inicio=inicio, janela_fim=fim)
-        resultado = importador.processar(arquivo)
-        db.session.commit()
-        recalcular_todos()
+        with sem_detalhe():
+            resultado = importador.processar(arquivo)
+            registrar('importacao', entidade=fonte, resumo=(
+                f'{nome_fonte}: {resultado.total_linhas} linha(s), {resultado.sucesso} ok, '
+                f'{resultado.qtd_erros} erro(s)'),
+                depois={'arquivo': arquivo.filename, 'linhas': resultado.total_linhas,
+                        'sucesso': resultado.sucesso, 'erros': resultado.qtd_erros})
+            db.session.commit()
+            recalcular_todos()
 
         msg = (f'{nome_fonte}: {resultado.total_linhas} linha(s) lidas, '
                f'{resultado.sucesso} processada(s), {resultado.qtd_erros} erro(s).')
@@ -77,6 +83,8 @@ def importar(fonte):
             flash(f'Linha {linha_num}: {", ".join(erros)}', 'danger')
     except Exception as e:
         db.session.rollback()
+        registrar('importacao', entidade=fonte, resumo=f'Falha ao importar {nome_fonte}', resultado='erro')
+        db.session.commit()
         flash(f'Erro ao importar {nome_fonte}: {str(e)}', 'danger')
 
     return redirect(url_for('importacao.importacao'))
@@ -84,6 +92,7 @@ def importar(fonte):
 
 @bp.route('/importacao/curva_abc/resolver/<int:alias_id>', methods=['POST'])
 def resolver_alias(alias_id):
+    exigir('operar')
     alias = RazaoSocialAlias.query.get_or_404(alias_id)
     cliente_id = request.form.get('cliente_id')
     if cliente_id:
@@ -108,6 +117,9 @@ def resolver_alias(alias_id):
             classe_abc.percentual_individual = alias.percentual_individual_pendente
             classe_abc.percentual_acumulado = alias.percentual_acumulado_pendente
 
+        registrar('resolveu_alias', entidade='razao_social_alias', entidade_id=alias.id,
+                  resumo='Razão social associada manualmente a um cliente',
+                  depois={'cliente_id': alias.cliente_id})
         db.session.commit()
         recalcular_todos()
         flash(f'"{alias.razao_social_planilha}" associado ao cliente selecionado.', 'success')
@@ -126,12 +138,7 @@ def _periodo_formulario():
 
 
 def _autorizar_vendas():
-    if not session.get('administrador') or not session.get('usuario'):
-        abort(403)
-    token = session.get('csrf_vendas')
-    enviado = request.form.get('csrf_vendas', '')
-    if not token or not secrets.compare_digest(token.encode(), enviado.encode()):
-        abort(400)
+    exigir('importar')
 
 
 @bp.post('/importacao/vendas/sugerir-cobertura')
@@ -157,10 +164,17 @@ def importar_pedidos_venda():
         if not arquivo or not arquivo.filename:
             raise ValueError('Selecione um arquivo CSV')
         inicio, fim = _periodo_formulario()
-        lote, duplicado = importar_vendas(arquivo, inicio, fim, session['usuario'])
+        lote, duplicado = importar_vendas(arquivo, inicio, fim, g.usuario.nome)
     except ValueError as erro:
+        registrar('importacao_vendas', entidade='lote_importacao', resumo=str(erro), resultado='erro')
+        db.session.commit()
         flash(str(erro), 'danger')
         return redirect(url_for('importacao.importacao'))
+    registrar('importacao_vendas', entidade='lote_importacao', entidade_id=lote.id,
+              resumo=f'Lote {lote.id} {lote.status}' + (' (arquivo já publicado)' if duplicado else ''),
+              depois={'arquivo': arquivo.filename, 'pedidos': lote.qtd_pedidos, 'status': lote.status,
+                      'duplicado': duplicado, 'erros': len(lote.erros or [])})
+    db.session.commit()
 
     if duplicado:
         flash('Este arquivo já foi publicado. Exibindo o lote original.', 'info')
@@ -169,8 +183,6 @@ def importar_pedidos_venda():
 
 @bp.get('/importacao/vendas/lotes/<int:lote_id>')
 def lote_vendas(lote_id):
-    if not session.get('administrador') or not session.get('usuario'):
-        abort(403)
     lote = db.get_or_404(LoteImportacao, lote_id)
     return render_template('lote_vendas.html', lote=lote)
 
@@ -181,18 +193,15 @@ def validar_cliente_venda(cliente_id):
     cliente = db.get_or_404(Cliente, cliente_id)
     if cliente.cadastro_pendente:
         cliente.cadastro_validado_em = datetime.utcnow()
+        registrar('validou_cadastro', entidade='cliente', entidade_id=cliente.id,
+                  resumo='Cadastro criado por pedido validado')
         db.session.commit()
         recalcular_todos()
     return redirect(url_for('importacao.importacao'))
 
 
 def _autorizar_revisao():
-    usuario = session.get('usuario')
-    token = session.get('csrf_revisao')
-    recebido = request.form.get('csrf_revisao', '')
-    if not usuario or not token or not secrets.compare_digest(token.encode(), recebido.encode()):
-        abort(403)
-    return usuario
+    return exigir('operar').nome
 
 
 @bp.post('/importacao/grupos/revisar/<raiz>')
@@ -205,25 +214,30 @@ def revisar_grupo(raiz):
     revisao.grupo_escolhido_id = grupo
     revisao.revisado_por = usuario
     reajustar_vinculos_grupo()
+    registrar('resolveu_raiz_grupo', entidade='revisao_raiz_cnpj', entidade_id=raiz,
+              resumo=f'Raiz {raiz} atribuída ao grupo {grupo}', depois={'grupo_id': grupo})
     db.session.commit()
     return redirect(url_for('importacao.importacao'))
 
 
 @bp.get('/importacao/segmentos')
 def segmentos():
-    if 'csrf_revisao' not in session:
-        session['csrf_revisao'] = secrets.token_urlsafe(32)
-    clientes = Cliente.query.order_by(Cliente.razao_social).all()
-    opcoes = Segmento.query.order_by(Segmento.nome).all()
-    return render_template('segmentos.html', clientes=clientes, opcoes=opcoes)
+    # Fila de validação: maiores faturamentos primeiro, pendentes antes dos validados.
+    faturamento = dict(db.session.query(PedidoVenda.cliente_id, func.sum(PedidoVenda.total_com_ipi_centavos))
+                       .group_by(PedidoVenda.cliente_id).all())
+    clientes = Cliente.query.all()
+    clientes.sort(key=lambda c: (c.segmento_status == 'validado', -(faturamento.get(c.id) or 0), c.razao_social))
+    return render_template('segmentos.html', clientes=clientes, faturamento=faturamento,
+                           opcoes=Segmento.query.order_by(Segmento.nome).all(),
+                           regras=SegmentoRegra.query.order_by(SegmentoRegra.termo).all())
 
 
 @bp.post('/importacao/segmentos/inferir')
 def inferir_segmentos():
     _autorizar_revisao()
-    catalogo = catalogo_segmentos()
-    for cliente in Cliente.query.all():
-        sugerir_segmento(cliente, catalogo)
+    alterados = inferir_todos()
+    registrar('inferiu_segmentos', entidade='cliente', resumo=f'{alterados} proposta(s) de segmento geradas/atualizadas',
+              depois={'alterados': alterados})
     db.session.commit()
     return redirect(url_for('importacao.segmentos'))
 
@@ -239,9 +253,47 @@ def validar_segmentos():
         if segmento is None:
             db.session.rollback()
             abort(400)
+        anterior = cliente.segmento.nome if cliente.segmento else None
         cliente.segmento = segmento
         cliente.segmento_status = 'validado'
         cliente.segmento_validado_por = usuario
         cliente.segmento_validado_em = datetime.utcnow()
+        registrar('validou_segmento', entidade='cliente', entidade_id=cliente.id,
+                  resumo=f'Segmento validado: {segmento.nome}',
+                  antes={'segmento': anterior}, depois={'segmento': segmento.nome})
+    db.session.commit()
+    return redirect(url_for('importacao.segmentos'))
+
+
+@bp.post('/importacao/segmentos/regras')
+def adicionar_regra_segmento():
+    usuario = _autorizar_revisao()
+    termo = normalizar(request.form.get('termo', ''))
+    segmento = db.session.get(Segmento, request.form.get('segmento_id', type=int) or 0)
+    if len(termo) < 3 or segmento is None:
+        flash('Informe um termo com pelo menos 3 letras e escolha o segmento.', 'danger')
+        return redirect(url_for('importacao.segmentos'))
+    existente = SegmentoRegra.query.filter_by(termo=termo).first()
+    if existente:
+        antes = existente.segmento.nome
+        existente.segmento = segmento
+        registrar('alterou_regra_segmento', entidade='segmento_regra', entidade_id=existente.id,
+                  resumo=f'Termo "{termo}" agora aponta para {segmento.nome}',
+                  antes={'segmento': antes}, depois={'segmento': segmento.nome})
+    else:
+        db.session.add(SegmentoRegra(termo=termo, segmento=segmento, criado_por=usuario))
+        registrar('criou_regra_segmento', entidade='segmento_regra', resumo=f'Termo "{termo}" -> {segmento.nome}',
+                  depois={'termo': termo, 'segmento': segmento.nome})
+    db.session.commit()
+    return redirect(url_for('importacao.segmentos'))
+
+
+@bp.post('/importacao/segmentos/regras/<int:regra_id>/excluir')
+def excluir_regra_segmento(regra_id):
+    exigir('excluir')
+    regra = db.get_or_404(SegmentoRegra, regra_id)
+    registrar('excluiu_regra_segmento', entidade='segmento_regra', entidade_id=regra.id,
+              antes={'termo': regra.termo, 'segmento': regra.segmento.nome}, resumo=f'Termo "{regra.termo}" removido')
+    db.session.delete(regra)
     db.session.commit()
     return redirect(url_for('importacao.segmentos'))

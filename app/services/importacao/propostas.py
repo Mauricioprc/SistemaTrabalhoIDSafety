@@ -113,8 +113,10 @@ def importar_propostas(arquivo):
 
         cliente.data_atualizacao = datetime.utcnow()
 
-    propostas_removidas = Proposta.query.filter(
-        ~Proposta.numero_proposta.in_(numeros_no_import)).delete(synchronize_session=False)
+    removidas = Proposta.query.filter(~Proposta.numero_proposta.in_(numeros_no_import)).all()
+    for proposta in removidas:
+        db.session.delete(proposta)
+    propostas_removidas = len(removidas)
 
     if clientes_novos:
         reajustar_vinculos_grupo()

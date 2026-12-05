@@ -324,6 +324,7 @@
                         <span>ordenadas por tempo parado</span>
                         {% if propostas_pendentes | length > 1 %}
                         <form action="/cliente/{{ cliente.id }}/propostas/status/Ok" method="POST" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-sm btn-outline-success">
                                 <i class="bi bi-check-all me-1"></i> Marcar todas como Ok
                             </button>
@@ -351,6 +352,7 @@
                                         <span class="badge {{ classe_status }} mt-2">{{ p.status_cobranca }}</span>
                                         <div class="mt-2 w-100">
                                             <form action="/proposta/{{ p.id }}/status/Ok" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                 <button type="submit" class="btn btn-outline-success w-100">Marcar como Ok</button>
                                             </form>
                                         </div>

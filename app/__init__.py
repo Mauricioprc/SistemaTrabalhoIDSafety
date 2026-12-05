@@ -6,9 +6,10 @@ from pathlib import Path
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, abort, flash, redirect, request, session, url_for
+from flask import Flask, abort, flash, g, redirect, request, session, url_for
 
 from app.extensions import db, migrate
+from app.seguranca import csrf_token, validar_csrf
 from app.utils.formatters import formatar_cnpj, formatar_moeda, link_whatsapp
 
 # Carrega variáveis de app/../.env se o arquivo existir (dev local). Em
@@ -17,20 +18,6 @@ from app.utils.formatters import formatar_cnpj, formatar_moeda, link_whatsapp
 # estiver setado no processo, então isso é seguro nos dois casos. Se o
 # arquivo não existir, não faz nada (sem erro).
 load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), '.env'))
-
-
-def _resolver_credenciais_auth():
-    """AUTH_USER/AUTH_PASSWORD são obrigatórias sempre — não tem fallback de
-    dev aqui como em SECRET_KEY, porque autenticação sem credencial não é
-    autenticação nenhuma. Sem elas, o app nem sobe."""
-    usuario = os.environ.get('AUTH_USER')
-    senha = os.environ.get('AUTH_PASSWORD')
-    if not usuario or not senha:
-        raise RuntimeError(
-            'AUTH_USER e AUTH_PASSWORD precisam estar definidas nas variáveis de '
-            'ambiente — o sistema lida com dados de clientes e não pode ficar '
-            'aberto sem autenticação.')
-    return usuario, senha
 
 
 def _resolver_secret_key():
@@ -70,7 +57,17 @@ def create_app(config_overrides=None):
                 template_folder=os.path.join(os.path.dirname(os.path.dirname(__file__)), 'templates'),
                 static_folder=os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static'))
     app.secret_key = _resolver_secret_key()
-    _resolver_credenciais_auth()  # só valida na subida que AUTH_USER/AUTH_PASSWORD existem
+    app.config.update(
+        SESSION_COOKIE_SECURE=True,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE='Lax',
+        PERMANENT_SESSION_LIFETIME=8 * 60 * 60,
+        WTF_CSRF_ENABLED=True,
+        LOGIN_MAX_TENTATIVAS=5,
+        LOGIN_JANELA_SEGUNDOS=15 * 60,
+    )
+    if os.environ.get('FLASK_DEBUG', '').lower() in ('1', 'true', 'yes'):
+        app.config['SESSION_COOKIE_SECURE'] = False
 
     ENDPOINTS_PUBLICOS = {'auth.login', 'static'}
 
@@ -82,7 +79,11 @@ def create_app(config_overrides=None):
                 abort(404)
         if request.endpoint in ENDPOINTS_PUBLICOS:
             return None
-        if not session.get('autenticado'):
+        usuario_id = session.get('usuario_id')
+        g.usuario = db.session.get(models.Usuario, usuario_id) if usuario_id is not None else None
+        if g.usuario is None or not g.usuario.ativo:
+            if usuario_id is not None:
+                session.clear()
             return redirect(url_for('auth.login', next=request.path))
 
     basedir = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
@@ -96,6 +97,9 @@ def create_app(config_overrides=None):
 
     if config_overrides:
         app.config.update(config_overrides)
+
+    app.before_request(validar_csrf)
+    app.jinja_env.globals['csrf_token'] = csrf_token
 
     @app.cli.command('mover-pdfs-pedidos')
     def mover_pdfs_pedidos():
@@ -121,13 +125,15 @@ def create_app(config_overrides=None):
         click.echo(f'{len(arquivos)} arquivo(s) movido(s) para a pasta privada.')
 
     db.init_app(app)
+    from app.services.segmentos import segmentos_cli
+    app.cli.add_command(segmentos_cli)
     migrate.init_app(app, db)
 
     app.jinja_env.filters['cnpj'] = formatar_cnpj
     app.jinja_env.filters['moeda'] = formatar_moeda
     app.jinja_env.filters['whatsapp'] = link_whatsapp
 
-    from app import models  # noqa: F401 garante que os modelos são registrados no db antes das migrations
+    from app import auditoria, models  # noqa: F401 garante que os modelos são registrados no db antes das migrations
 
     from app.routes import register_blueprints
     register_blueprints(app)
