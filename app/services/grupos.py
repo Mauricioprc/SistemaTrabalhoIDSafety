@@ -1,5 +1,7 @@
 from collections import defaultdict
 
+from sqlalchemy import func
+
 from app.extensions import db
 from app.models import Cliente, GrupoEconomico, RevisaoRaizCnpj
 from app.services.segmentos import normalizar
@@ -94,6 +96,21 @@ def reajustar_vinculos_grupo():
 
     for revisao in revisoes.values():
         db.session.delete(revisao)
+
+
+def resumo_grupos_ativos(busca=None):
+    """Grupos ativos (não mesclados) com quantidade de CNPJs, do maior total para o menor.
+    `busca` compara o nome normalizado (sem acento/pontuação) ou o código do grupo."""
+    qtd = dict(db.session.query(Cliente.grupo_id, func.count(Cliente.id))
+               .filter(Cliente.grupo_id.isnot(None)).group_by(Cliente.grupo_id).all())
+    termo = normalizar(busca or '')
+    itens = []
+    for grupo in grupos_ativos().all():
+        if termo and termo not in normalizar(grupo.nome) and termo != normalizar(grupo.codigo):
+            continue
+        itens.append({'grupo': grupo, 'qtd_cnpjs': qtd.get(grupo.id, 0)})
+    itens.sort(key=lambda i: (-(i['grupo'].total_vendas_centavos or 0), normalizar(i['grupo'].nome)))
+    return itens
 
 
 def sugestoes_mescla(grupos):

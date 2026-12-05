@@ -28,6 +28,7 @@
                     ('cobranca', 'cobranca.cobranca', 'stopwatch', 'Propostas paradas'),
                     ('raizen', 'raizen.raizen', 'building', 'Raízen'),
                     ('tarefas', 'tarefas.tarefas', 'kanban', 'Tarefas'),
+                    ('grupos', 'grupos.grupos', 'diagram-3', 'Grupos econômicos'),
                     ('importacao', 'importacao.importacao', 'cloud-upload', 'Importação')
                 ] %}
                 {% set ativo = request.blueprint == modulo or (modulo == 'cobranca' and request.endpoint == 'clientes.propostas_cliente') %}
