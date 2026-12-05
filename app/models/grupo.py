@@ -11,6 +11,11 @@ class GrupoEconomico(db.Model):
     total_vendas_centavos = db.Column(db.Integer)
     percentual_individual = db.Column(db.Float)
     percentual_acumulado = db.Column(db.Float)
+    # Quando preenchido, este grupo foi mesclado em outro (mesma empresa com grafia
+    # diferente no CSV, ou mesmo grupo econômico sob outra razão social). A linha
+    # é mantida para auditoria/histórico; o faturamento já foi somado no destino.
+    mesclado_em_id = db.Column(db.Integer, db.ForeignKey('grupo_economico.id'))
+    mesclado_em = db.relationship('GrupoEconomico', remote_side=[id])
 
 
 class RevisaoRaizCnpj(db.Model):

@@ -58,6 +58,62 @@ def test_grupos_conflito_heranca_e_individuais(db, client):
     assert revisao.revisado_por == 'teste'
 
 
+def test_mesclar_grupos_soma_faturamento_e_funde_clientes(db, client):
+    exportacao = csv(
+        '#;Nº Grupo;Grupo Econômico;Razão Social;CNPJ/CPF;Classe;Total Vendas;% Individual;% Acumulado',
+        '1;1;EMPRESA S.A.;;;A;R$ 100,00;50%;50%',
+        ';;;Filial A;11111111000111;;;;',
+        '2;2;EMPRESA S.A;;;B;R$ 80,00;40%;90%',
+        ';;;Filial B;11111111000211;;;;',
+    )
+    resultado = CurvaABCGrupoImportador(date(2025, 7, 1), date(2026, 6, 30)).processar(exportacao)
+    assert resultado.qtd_erros == 0
+    db.session.commit()
+    revisao = RevisaoRaizCnpj.query.one()
+    grupo_um = GrupoEconomico.query.filter_by(codigo='1').one()
+    grupo_dois = GrupoEconomico.query.filter_by(codigo='2').one()
+    assert sorted(revisao.grupos_candidatos) == sorted([grupo_um.id, grupo_dois.id])
+
+    with client.session_transaction() as sessao:
+        sessao['usuario_id'] = 1
+    resposta = client.post('/importacao/grupos/mesclar/11111111', data={
+        'grupos_origem': [grupo_dois.id], 'grupo_destino': grupo_um.id,
+    })
+    assert resposta.status_code == 302
+
+    db.session.refresh(grupo_um)
+    db.session.refresh(grupo_dois)
+    assert grupo_um.total_vendas_centavos == 18000
+    assert grupo_dois.mesclado_em_id == grupo_um.id
+    assert Cliente.query.filter_by(cnpj='11111111000211').one().grupo_id == grupo_um.id
+    assert Cliente.query.filter_by(cnpj='11111111000111').one().grupo_id == grupo_um.id
+    # Com um único candidato restante, a revisão pendente desaparece.
+    assert RevisaoRaizCnpj.query.filter_by(raiz='11111111').first() is None
+
+
+def test_mesclar_grupos_rejeita_grupo_fora_da_raiz(db, client):
+    exportacao = csv(
+        '#;Nº Grupo;Grupo Econômico;Razão Social;CNPJ/CPF;Classe;Total Vendas;% Individual;% Acumulado',
+        '1;1;Grupo Um;;;A;R$ 100,00;50%;50%',
+        ';;;Filial A;11111111000111;;;;',
+        '2;2;Grupo Dois;;;B;R$ 80,00;40%;90%',
+        ';;;Filial B;11111111000211;;;;',
+        '3;3;Grupo Fora;;;C;R$ 10,00;5%;95%',
+        ';;;Outra;99999999000199;;;;',
+    )
+    CurvaABCGrupoImportador(date(2025, 7, 1), date(2026, 6, 30)).processar(exportacao)
+    db.session.commit()
+    grupo_um = GrupoEconomico.query.filter_by(codigo='1').one()
+    grupo_fora = GrupoEconomico.query.filter_by(codigo='3').one()
+
+    with client.session_transaction() as sessao:
+        sessao['usuario_id'] = 1
+    resposta = client.post('/importacao/grupos/mesclar/11111111', data={
+        'grupos_origem': [grupo_fora.id], 'grupo_destino': grupo_um.id,
+    })
+    assert resposta.status_code == 400
+
+
 @pytest.mark.parametrize(('gauge', 'cor', 'risco'), [
     ('30%', 'verde', False), ('30,01%', 'amarelo', False),
     ('60,01%', 'vermelho', True), ('100%', 'preto', True),
