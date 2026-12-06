@@ -101,6 +101,13 @@ def no_intervalo(pedidos, inicio, fim):
     return [p for p in pedidos if inicio <= p.data <= fim]
 
 
+def corte_padrao(pedidos):
+    """Último dia COMPLETO: o último dia com pedido menos um (o dia mais recente de um export vem
+    parcial). None se não há pedidos."""
+    ultimo = max((p.data for p in pedidos), default=None)
+    return None if ultimo is None else ultimo - timedelta(days=1)
+
+
 def janela_12_meses(corte, anterior=False):
     """(início, fim) dos 12 meses que terminam no corte; `anterior=True` dá os 12 meses antes."""
     fim = corte_no_ano(corte, corte.year - (1 if anterior else 0))
