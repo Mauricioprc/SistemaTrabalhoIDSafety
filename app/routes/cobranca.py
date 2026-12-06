@@ -9,6 +9,7 @@ from app.permissoes import exigir
 from app.models import Cliente, Proposta
 from app.models.proposta import STATUS_COBRANCA_VALIDOS
 from app.services.importacao.propostas import importar_propostas
+from app.services.planejamento.cache import atualizar_apos_importacao
 from app.services.painel_acao import montar_painel, resumo_propostas_paradas
 from app.services.priorizacao import CRITICO_DIAS, recalcular_todos
 
@@ -32,6 +33,9 @@ def cobranca():
                     depois={k: resultado[k] for k in ('clientes_novos', 'propostas_novas',
                                                       'propostas_atualizadas', 'propostas_removidas')})
                 db.session.commit()
+                aviso = atualizar_apos_importacao(g.usuario.nome)
+                if aviso:
+                    flash(aviso, 'warning')
                 flash(f"Processado! {resultado['clientes_novos']} clientes novos, "
                       f"{resultado['propostas_novas']} propostas novas, "
                       f"{resultado['propostas_atualizadas']} atualizadas, "

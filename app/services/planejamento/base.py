@@ -174,6 +174,21 @@ def carregar_pedidos(incluir_ausentes=False):
     }
 
 
+def carregar_pedidos_leves():
+    """Pedidos sem itens, canal e segmento (só o que as metas usam): leitura rápida, sempre atual.
+    Pedidos marcados como ausentes ficam fora, como em `carregar_pedidos`."""
+    final = mapa_grupo_final()
+    consulta = (db.session.query(PedidoVenda.id, PedidoVenda.data_aprovacao, PedidoVenda.cliente_id,
+                                 PedidoVenda.total_com_ipi_centavos, Cliente.grupo_id, IndicadorRetencao.data_conversao)
+                .outerjoin(Cliente, PedidoVenda.cliente_id == Cliente.id)
+                .outerjoin(IndicadorRetencao, IndicadorRetencao.cliente_id == Cliente.id)
+                .filter(PedidoVenda.lote_ausencia_id.is_(None)))
+    return [Pedido(id=pid, data=data, cliente_id=cliente_id,
+                   grupo_id=final.get(grupo_id, grupo_id) if grupo_id is not None else None,
+                   total_centavos=total, data_conversao=conversao)
+            for pid, data, cliente_id, total, grupo_id, conversao in consulta]
+
+
 def carregar_retencao():
     """{cliente_id: Retencao} do último import de retenção (foto de hoje, não histórico)."""
     return {i.cliente_id: Retencao(float(i.gauge_percentual) if i.gauge_percentual is not None else None,

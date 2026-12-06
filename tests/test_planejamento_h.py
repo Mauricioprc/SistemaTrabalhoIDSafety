@@ -1,0 +1,354 @@
+"""Etapa H — cache de métricas, telas /planejamento, plano por cliente, cronograma e metas. Só dados sintéticos."""
+from datetime import date
+
+import pytest
+
+from app.models import (Cliente, CronogramaItem, GrupoEconomico, LoteImportacao, MetaAprovada, PedidoVenda,
+                        PedidoVendaItem, PlanejamentoCache, PlanoCliente, PremissaMeta, RegistroAcao)
+from app.routes.planejamento import _numero
+from app.services.planejamento import cache, painel
+from tests.conftest import cria_cliente, cria_proposta
+
+_n = iter(range(1, 10**6))
+
+
+def pedido(db, lote, cliente, data, centavos, pares=1):
+    numero = str(next(_n))
+    p = PedidoVenda(numero_externo=numero, cliente=cliente, empresa='Empresa', data_aprovacao=data,
+                    total_com_ipi_centavos=centavos, diferenca_cabecalho_itens_centavos=0, lote_id=lote.id)
+    p.itens.append(PedidoVendaItem(numero_externo=f'{numero}/1', item='Luva X', linha_produto='IDSAFETY', quantidade=pares,
+                                   total_sem_ipi_centavos=centavos, total_com_ipi_centavos=centavos))
+    db.session.add(p)
+
+
+@pytest.fixture()
+def dados(db):
+    """A estável (A), B em queda, C parou em jun/2025; D só tem proposta. Corte padrão = 02/12/2026."""
+    lote = LoteImportacao(hash_arquivo='h' * 64, nome_arquivo='x.csv', cobertura_inicio=date(2025, 1, 1),
+                          cobertura_fim=date(2026, 12, 31), importado_por='teste', status='publicado')
+    db.session.add(lote)
+    db.session.flush()
+    grupos = {}
+    for codigo in 'ABC':
+        grupo = GrupoEconomico(codigo=codigo, nome=f'Grupo {codigo}', total_proprio_centavos=1, total_vendas_centavos=1)
+        db.session.add(grupo)
+        db.session.flush()
+        grupos[codigo] = (grupo, cria_cliente(db, {'A': '11111111000111', 'B': '22222222000122', 'C': '33333333000133'}[codigo],
+                                              f'Cliente {codigo}', grupo_id=grupo.id, grupo_abc_id=grupo.id,
+                                              origem_vinculo='abc_explicito'))
+    for mes in range(1, 13):
+        pedido(db, lote, grupos['A'][1], date(2025, mes, 10), 100000, 10)
+        pedido(db, lote, grupos['B'][1], date(2025, mes, 11), 50000, 5)
+        if mes <= 6:
+            pedido(db, lote, grupos['C'][1], date(2025, mes, 12), 10000, 1)
+    for mes in range(1, 12):
+        pedido(db, lote, grupos['A'][1], date(2026, mes, 10), 100000, 10)
+        pedido(db, lote, grupos['B'][1], date(2026, mes, 11), 30000, 3)
+    pedido(db, lote, grupos['A'][1], date(2026, 12, 3), 5000, 1)   # o último dia vem parcial: o corte é 02/12
+    cria_proposta(db, grupos['A'][1], 'P-A', valor=500.0)
+    novo = cria_cliente(db, '44444444000144', 'Cliente D')
+    cria_proposta(db, novo, 'P-D', valor=800.0)
+    db.session.commit()
+    return {c: g for c, (g, _) in grupos.items()} | {'cliente_D': novo}
+
+
+@pytest.fixture()
+def logado(client):
+    with client.session_transaction() as sessao:
+        sessao['usuario_id'] = 1
+    return client
+
+
+def auditoria(acao):
+    return RegistroAcao.query.filter_by(acao=acao).order_by(RegistroAcao.id).all()
+
+
+# ---------------------------------------------------------------- cache pré-calculado
+
+def test_recalcular_grava_as_tres_secoes_com_a_ponte_fechada(app, dados):
+    linha = cache.recalcular('Maurício')
+    assert linha.corte == date(2026, 12, 2) and linha.calculado_por == 'Maurício'
+    d = linha.dados
+    assert not any('erro' in d[s] for s in ('diagnostico', 'oportunidades', 'prospeccao'))
+    ponte = d['diagnostico']['ponte']
+    assert ponte['total_comp'] - ponte['total_base'] == ponte['variacao']
+    assert sum(ponte['baldes'].values()) == ponte['variacao']
+    assert d['diagnostico']['conclusao'].startswith('Até 02/12/2026, 2026 faturou')
+    assert d['nomes']['G:%d' % dados['A'].id] == 'Grupo A'
+
+
+def test_recalcular_duas_vezes_mantem_uma_linha_so(app, dados):
+    cache.recalcular()
+    cache.recalcular()
+    assert PlanejamentoCache.query.count() == 1
+
+
+def test_recalcular_sem_pedidos_nao_grava(app, db):
+    assert cache.recalcular() is None and PlanejamentoCache.query.count() == 0
+
+
+def test_cache_fica_desatualizado_quando_os_dados_mudam(app, db, dados):
+    cache.recalcular()
+    assert cache.ler()[1] is False
+    pedido(db, db.session.query(LoteImportacao).first(), db.session.get(Cliente, 1), date(2026, 12, 4), 1000)
+    db.session.commit()
+    assert cache.ler()[1] is True
+    cache.recalcular()
+    assert cache.ler()[1] is False
+
+
+def test_assinatura_muda_com_mesclagem_de_grupo(app, db, dados):
+    antes = cache.assinatura()
+    dados['B'].mesclado_em_id = dados['A'].id
+    db.session.commit()
+    assert cache.assinatura() != antes
+
+
+def test_uma_secao_quebrada_nao_derruba_as_outras(app, dados, monkeypatch):
+    def quebra(*args, **kwargs):
+        raise RuntimeError('falha sintética')
+    monkeypatch.setattr(painel, 'prospeccao', quebra)
+    d = cache.recalcular().dados
+    assert 'erro' in d['prospeccao'] and 'RuntimeError' in d['prospeccao']['erro']
+    assert 'erro' not in d['diagnostico'] and 'erro' not in d['oportunidades']
+
+
+def test_atualizar_apos_importacao_nunca_levanta(app, dados, monkeypatch):
+    def quebra(*args, **kwargs):
+        raise RuntimeError('falha sintética')
+    monkeypatch.setattr(cache, 'recalcular', quebra)
+    assert 'Recalcular agora' in cache.atualizar_apos_importacao('Maurício')
+    monkeypatch.undo()
+    assert cache.atualizar_apos_importacao('Maurício') is None and PlanejamentoCache.query.count() == 1
+
+
+def test_oportunidades_perdido_queda_proposta_e_valores(app, dados):
+    d = cache.recalcular().dados['oportunidades']
+    por = {l['entidade']: l for l in d['linhas']}
+    c, b, a = (f'G:{dados[k].id}' for k in 'CBA')
+    assert [s['tipo'] for s in por[c]['sinais']] == ['perdido'] and por[c]['recuperavel'] == 60000
+    assert 'em_queda' in {s['tipo'] for s in por[b]['sinais']}
+    assert por[b]['recuperavel'] == 550000 - 380000   # 12m anterior (jan-nov/25) contra 12m atual
+    assert 'proposta' in {s['tipo'] for s in por[a]['sinais']}
+    assert d['avisos']   # a janela anterior começa antes da cobertura importada: avisa
+    assert [l['recuperavel'] for l in d['linhas']] == sorted((l['recuperavel'] for l in d['linhas']), reverse=True)
+
+
+def test_prospeccao_sem_data_de_conversao_avisa_e_nao_inventa(app, dados):
+    d = cache.recalcular().dados['prospeccao']
+    assert d['novos']['2026']['qtd'] == 0 and d['sem_data_conversao'] == 2
+    assert 'Sem clientes novos' in d['conclusao']
+    assert any('lista de prospects' in t for t in d['nao_sustenta'])
+
+
+# ---------------------------------------------------------------- telas
+
+TELAS = ['/planejamento/', '/planejamento/oportunidades', '/planejamento/prospeccao', '/planejamento/plano-clientes',
+         '/planejamento/metas', '/planejamento/cronograma']
+
+
+@pytest.mark.parametrize('url', TELAS)
+def test_telas_exigem_login(client, url):
+    resposta = client.get(url)
+    assert resposta.status_code == 302 and '/login' in resposta.headers['Location']
+
+
+@pytest.mark.parametrize('url', TELAS)
+def test_telas_abrem_sem_dados_e_sem_calculo(logado, app, url):
+    assert logado.get(url).status_code == 200
+
+
+def test_telas_precalculadas_pedem_calculo_quando_nao_ha_cache(logado, app, dados):
+    for url in ('/planejamento/', '/planejamento/oportunidades', '/planejamento/prospeccao'):
+        assert 'Ainda não há métricas' in logado.get(url).get_data(as_text=True)
+
+
+def test_telas_com_dados_abrem_com_conclusao_e_nomes(logado, app, dados):
+    cache.recalcular()
+    texto = logado.get('/planejamento/').get_data(as_text=True)
+    assert 'Até 02/12/2026, 2026 faturou' in texto and 'Ponte 2025' in texto and 'Grupo A' in texto
+    assert 'DESATUALIZADO' not in texto
+    texto = logado.get('/planejamento/oportunidades').get_data(as_text=True)
+    assert 'Grupo C' in texto and 'Parou de comprar' in texto and 'não é previsão' in texto
+    assert 'Grupo C' in logado.get('/planejamento/oportunidades?sinal=perdido').get_data(as_text=True)
+    assert 'Grupo C' not in logado.get('/planejamento/oportunidades?sinal=unidades').get_data(as_text=True)
+    assert 'Grupo B' in logado.get('/planejamento/oportunidades?busca=grupo b&ordem=exposto').get_data(as_text=True)
+    assert 'Sem clientes novos' in logado.get('/planejamento/prospeccao').get_data(as_text=True)
+
+
+def test_tela_avisa_quando_os_dados_mudaram_depois_do_calculo(logado, app, db, dados):
+    cache.recalcular()
+    pedido(db, db.session.query(LoteImportacao).first(), db.session.get(Cliente, 1), date(2026, 12, 4), 1000)
+    db.session.commit()
+    assert 'DESATUALIZADO' in logado.get('/planejamento/').get_data(as_text=True)
+
+
+def test_recalcular_pela_tela_e_post_com_csrf_e_audita(logado, app, dados):
+    assert logado.get('/planejamento/recalcular').status_code == 405
+    resposta = logado.post('/planejamento/recalcular', follow_redirects=True)
+    assert 'Métricas recalculadas' in resposta.get_data(as_text=True)
+    assert len(auditoria('recalculou_planejamento')) == 1
+    app.config['WTF_CSRF_ENABLED'] = True
+    assert logado.post('/planejamento/recalcular').status_code == 400
+
+
+# ---------------------------------------------------------------- plano por cliente
+
+def test_prioritarios_e_acoes_criar_editar_excluir_com_auditoria(logado, app, db, dados):
+    chave = f'G:{dados["A"].id}'
+    texto = logado.get('/planejamento/plano-clientes').get_data(as_text=True)
+    assert 'Grupo A' in texto and 'ainda não têm ação planejada' in texto
+
+    resposta = logado.post('/planejamento/plano-clientes/nova', follow_redirects=True, data={
+        'entidade': chave, 'tipo': 'reajustar', 'descricao': 'Propor reajuste de 8% em março', 'responsavel': 'Gutierre',
+        'prazo': '2027-03-15', 'status': 'planejado'})
+    assert 'Ação criada' in resposta.get_data(as_text=True)
+    acao = PlanoCliente.query.one()
+    assert (acao.ano, acao.entidade, acao.criado_por, acao.prazo) == (2027, chave, 'teste', date(2027, 3, 15))
+    assert 'Propor reajuste' in logado.get('/planejamento/plano-clientes').get_data(as_text=True)
+
+    logado.post(f'/planejamento/plano-clientes/{acao.id}/editar', data={
+        'entidade': 'G:999', 'tipo': 'reajustar', 'descricao': 'Reajuste de 8% fechado', 'responsavel': 'Gutierre',
+        'prazo': '2027-03-15', 'status': 'concluido'})
+    db.session.refresh(acao)
+    assert acao.status == 'concluido' and acao.entidade == chave and acao.atualizado_por == 'teste'  # a entidade não muda
+    alterou = auditoria('alterou_acao_plano')[0]
+    assert alterou.antes['status'] == 'planejado' and alterou.depois['status'] == 'concluido'
+    assert [r.acao for r in auditoria('criou_acao_plano')] == ['criou_acao_plano']
+
+    logado.post(f'/planejamento/plano-clientes/{acao.id}/excluir')
+    assert PlanoCliente.query.count() == 0
+    assert auditoria('excluiu_acao_plano')[0].antes['descricao'].startswith('Reajuste de 8%')
+
+
+@pytest.mark.parametrize('campos', [{'entidade': 'G:99999'}, {'entidade': 'lixo'}, {'descricao': ''}, {'tipo': 'x'},
+                                    {'status': 'x'}, {'prazo': '31/12/2027'}, {'descricao': 'x' * 501}])
+def test_acao_invalida_nao_grava(logado, app, dados, campos):
+    base = {'entidade': f'G:{dados["A"].id}', 'tipo': 'outro', 'descricao': 'ok', 'status': 'planejado'}
+    logado.post('/planejamento/plano-clientes/nova', data=base | campos)
+    assert PlanoCliente.query.count() == 0 and not auditoria('criou_acao_plano')
+
+
+def test_acao_inexistente_da_404(logado, app):
+    assert logado.post('/planejamento/plano-clientes/99/editar', data={'descricao': 'x'}).status_code == 404
+    assert logado.post('/planejamento/plano-clientes/99/excluir').status_code == 404
+
+
+def test_edicoes_exigem_post_csrf_e_login(client, app, dados):
+    assert client.post('/planejamento/plano-clientes/nova').status_code == 302
+    assert client.post('/planejamento/cronograma/novo').status_code == 302
+    with client.session_transaction() as sessao:
+        sessao['usuario_id'] = 1
+    app.config['WTF_CSRF_ENABLED'] = True
+    for url in ('/planejamento/plano-clientes/nova', '/planejamento/cronograma/novo', '/planejamento/metas/premissa',
+                '/planejamento/metas/aprovar', '/planejamento/plano-clientes/1/excluir'):
+        assert client.post(url).status_code == 400
+        assert client.get(url).status_code == 405
+
+
+# ---------------------------------------------------------------- cronograma
+
+def test_cronograma_criar_editar_excluir_com_auditoria(logado, app, db):
+    texto = logado.post('/planejamento/cronograma/novo', follow_redirects=True, data={
+        'titulo': 'Reajuste da tabela', 'mes': '3', 'status': 'planejado', 'responsavel': 'Maurício',
+        'descricao': 'Nova tabela vale a partir de 1º de março'}).get_data(as_text=True)
+    assert 'Marco criado' in texto and 'Reajuste da tabela' in texto and 'Nenhum marco' not in texto
+    marco = CronogramaItem.query.one()
+    assert (marco.ano, marco.mes, marco.criado_por) == (2027, 3, 'teste')
+    logado.post(f'/planejamento/cronograma/{marco.id}/editar', data={'titulo': 'Reajuste da tabela', 'mes': '4', 'status': 'em_andamento'})
+    db.session.refresh(marco)
+    assert (marco.mes, marco.status) == (4, 'em_andamento')
+    registro = auditoria('alterou_marco_cronograma')[0]
+    assert registro.antes['mes'] == 3 and registro.depois['mes'] == 4
+    logado.post(f'/planejamento/cronograma/{marco.id}/excluir')
+    assert CronogramaItem.query.count() == 0 and auditoria('excluiu_marco_cronograma')
+
+
+@pytest.mark.parametrize('campos', [{'mes': '13'}, {'mes': '0'}, {'mes': 'x'}, {'titulo': ''}, {'status': 'x'}])
+def test_marco_invalido_nao_grava(logado, app, campos):
+    logado.post('/planejamento/cronograma/novo', data={'titulo': 'ok', 'mes': '1', 'status': 'planejado'} | campos)
+    assert CronogramaItem.query.count() == 0
+
+
+def test_ano_do_plano_vem_da_configuracao(logado, app):
+    app.config['ANO_PLANEJAMENTO'] = 2028
+    logado.post('/planejamento/cronograma/novo', data={'titulo': 'ok', 'mes': '1', 'status': 'planejado'})
+    assert CronogramaItem.query.one().ano == 2028
+
+
+# ---------------------------------------------------------------- metas
+
+def test_numero_aceita_formato_brasileiro():
+    assert _numero('10,5', 'fracao') == pytest.approx(0.105) and _numero(' 12% ', 'fracao') == pytest.approx(0.12)
+    assert _numero('R$ 1.500,50', 'centavos') == 150050 and _numero('3', 'qtd') == 3.0 and _numero('  ', 'qtd') is None
+    with pytest.raises(ValueError):
+        _numero('abc', 'qtd')
+
+
+def test_metas_mostra_tres_cenarios_calculo_e_premissas_pendentes(logado, app, dados):
+    texto = logado.get('/planejamento/metas').get_data(as_text=True)
+    for trecho in ('Meta de 2027', 'Conservador', 'Realista', 'Agressivo', 'PENDENTE', 'Como a meta Realista foi calculada',
+                   'Ainda não aprovada', 'estimados'):
+        assert trecho in texto
+    assert logado.get('/planejamento/metas?cenario=outro').status_code == 404
+
+
+def test_premissa_salva_audita_e_muda_a_meta(logado, app, db, dados):
+    antes = logado.get('/planejamento/metas').get_data(as_text=True)
+    resposta = logado.post('/planejamento/metas/premissa', follow_redirects=True, data={
+        'chave': 'reajuste', 'valor_conservador': '3', 'valor_realista': '6,5', 'valor_agressivo': '',
+        'atual_conservador': '', 'atual_realista': '', 'atual_agressivo': ''})
+    assert 'salva' in resposta.get_data(as_text=True)
+    por = {p.cenario: p for p in PremissaMeta.query.filter_by(chave='reajuste')}
+    assert por['conservador'].valor == pytest.approx(0.03) and por['realista'].valor == pytest.approx(0.065)
+    assert por['agressivo'].valor is None and por['realista'].atualizado_por == 'teste'
+    registros = auditoria('alterou_premissa_meta')
+    assert sorted(r.depois['valor'] for r in registros) == pytest.approx([0.03, 0.065])
+    assert logado.get('/planejamento/metas').get_data(as_text=True) != antes
+
+
+def test_salvar_sem_editar_nao_muda_a_fonte_historica_e_editar_vira_estimativa(logado, app, db, dados):
+    cache.recalcular()   # preenche as referências históricas (pares 2025 -> 2026 dos dados sintéticos)
+    perda = {p.cenario: p for p in PremissaMeta.query.filter_by(chave='perda_base')}
+    assert perda['realista'].fonte == 'historico' and perda['realista'].valor is not None
+    texto = logado.get('/planejamento/metas').get_data(as_text=True)
+    assert 'HISTÓRICO' in texto
+    mostrado = f'{perda["realista"].valor * 100:.2f}'.replace('.', ',')
+    logado.post('/planejamento/metas/premissa', data={'chave': 'perda_base', 'valor_realista': mostrado, 'atual_realista': mostrado})
+    assert perda['realista'].fonte == 'historico' and not auditoria('alterou_premissa_meta')
+    logado.post('/planejamento/metas/premissa', data={'chave': 'perda_base', 'valor_realista': '12', 'atual_realista': mostrado})
+    assert perda['realista'].fonte == 'premissa' and perda['realista'].valor == pytest.approx(0.12)
+    logado.post('/planejamento/metas/premissa/historico', data={'chave': 'perda_base', 'cenario': 'realista'})
+    assert perda['realista'].fonte == 'historico' and len(auditoria('alterou_premissa_meta')) == 2
+
+
+def test_premissa_invalida_ou_fora_do_intervalo_e_recusada(logado, app, db, dados):
+    for texto in ('150', '-5', 'abc'):
+        logado.post('/planejamento/metas/premissa', data={'chave': 'reajuste', 'valor_realista': texto, 'atual_realista': ''})
+    assert not auditoria('alterou_premissa_meta')
+    assert logado.post('/planejamento/metas/premissa', data={'chave': 'nao_existe'}).status_code == 400
+
+
+def test_aprovar_exige_premissas_ou_aceite_de_piso_e_versiona(logado, app, db, dados):
+    resposta = logado.post('/planejamento/metas/aprovar', data={'cenario': 'realista'}, follow_redirects=True)
+    assert 'premissas pendentes' in resposta.get_data(as_text=True) and MetaAprovada.query.count() == 0
+    logado.post('/planejamento/metas/aprovar', data={'cenario': 'realista', 'permitir_pendentes': 'sim'})
+    logado.post('/planejamento/metas/aprovar', data={'cenario': 'realista', 'permitir_pendentes': 'sim'})
+    versoes = [(m.versao, m.aprovada_por) for m in MetaAprovada.query.order_by(MetaAprovada.versao)]
+    assert versoes == [(1, 'teste'), (2, 'teste')]
+    assert len(auditoria('aprovou_meta')) == 2
+    texto = logado.get('/planejamento/metas').get_data(as_text=True)
+    assert 'Aprovada: versão 2' in texto and 'Acompanhamento' in texto
+    assert logado.post('/planejamento/metas/aprovar', data={'cenario': 'x'}).status_code == 400
+
+
+def test_acompanhamento_aparece_com_meta_aprovada_e_pedidos_do_ano(logado, app, db, dados):
+    logado.post('/planejamento/metas/aprovar', data={'cenario': 'realista', 'permitir_pendentes': 'sim'})
+    pedido(db, db.session.query(LoteImportacao).first(), db.session.query(Cliente).filter_by(razao_social='Cliente A').one(),
+           date(2027, 1, 15), 90000, 9)
+    pedido(db, db.session.query(LoteImportacao).first(), db.session.query(Cliente).filter_by(razao_social='Cliente A').one(),
+           date(2027, 2, 20), 1000, 1)
+    db.session.commit()
+    texto = logado.get('/planejamento/metas').get_data(as_text=True)
+    assert 'Acompanhamento: meta aprovada Realista (versão 1)' in texto and 'Grupo A' in texto
+    assert 'é parcial' not in texto or 'Até 19/02/2027' in texto

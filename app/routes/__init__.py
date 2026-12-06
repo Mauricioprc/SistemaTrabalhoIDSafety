@@ -9,6 +9,7 @@ def register_blueprints(app):
     from app.routes.radar import bp as radar_bp
     from app.routes.auditoria import bp as auditoria_bp
     from app.routes.grupos import bp as grupos_bp
+    from app.routes.planejamento import bp as planejamento_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
@@ -20,3 +21,4 @@ def register_blueprints(app):
     app.register_blueprint(radar_bp)
     app.register_blueprint(auditoria_bp)
     app.register_blueprint(grupos_bp)
+    app.register_blueprint(planejamento_bp)

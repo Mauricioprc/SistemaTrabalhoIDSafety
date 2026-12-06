@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% from 'planejamento/_macros.html' import topo, limites, sem_calculo %}
+{% block title %}Prospecção · Planejamento{% endblock %}
+{% block content %}
+{{ topo('Prospecção', 'prospeccao', d.conclusao if d else None, linha, desatualizado) }}
+{% if not d %}{{ sem_calculo() }}
+{% elif d.erro %}<div class="alert alert-danger">{{ d.erro }}</div>
+{% else %}
+{% if d.aviso %}<div class="alert alert-warning small">{{ d.aviso }}</div>{% endif %}
+<div class="card p-3 mb-3"><h2 class="h6">Clientes novos por ano (mesmo corte de datas)</h2>
+    <canvas id="graficoNovos" style="max-height: 240px;" aria-label="Clientes novos e receita por ano"></canvas>
+    <table class="table table-sm align-middle mt-3"><thead><tr><th>Ano</th><th class="text-end">Novos com compra</th><th class="text-end">Receita até o corte</th><th class="text-end">Média por cliente</th><th class="text-end">% do faturamento</th></tr></thead><tbody>
+    {% for ano, n in d.novos.items() %}
+    <tr><td>{{ ano }} <span class="text-muted small">(até {{ n.ate[8:10] }}/{{ n.ate[5:7] }})</span></td><td class="text-end">{{ n.qtd }}</td><td class="text-end">{{ n.centavos | brl }}</td>
+        <td class="text-end">{{ n.media_centavos | brl }}</td><td class="text-end">{{ n.percentual_do_faturamento | pct }}</td></tr>
+    {% endfor %}</tbody></table>
+</div>
+{% set atual = d.novos[d.corte[:4]] %}
+<div class="row g-3 mb-3">
+    <div class="col-md-6"><div class="card p-3 h-100"><h2 class="h6">Novos de {{ d.corte[:4] }} por canal</h2>
+        <table class="table table-sm mb-0"><tbody>{% for canal, v in atual.por_canal.items() %}<tr><td>{{ canal }}</td><td class="text-end">{{ v.qtd }}</td><td class="text-end">{{ v.centavos | brl }}</td></tr>
+        {% else %}<tr><td class="text-muted">Nenhum.</td></tr>{% endfor %}</tbody></table></div></div>
+    <div class="col-md-6"><div class="card p-3 h-100"><h2 class="h6">Novos de {{ d.corte[:4] }} por segmento</h2>
+        <table class="table table-sm mb-0"><tbody>{% for s in atual.por_segmento %}<tr><td>{{ s.segmento or 'sem segmento' }}
+            {% if s.status == 'proposta' %}<span class="badge badge-soft-warning" title="Inferido pelo sistema, ainda não validado">PROPOSTA</span>{% endif %}</td>
+            <td class="text-end">{{ s.qtd }}</td><td class="text-end">{{ s.centavos | brl }}</td></tr>
+        {% else %}<tr><td class="text-muted">Nenhum.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-md-5"><div class="card p-3 h-100"><h2 class="h6">Onde está o faturamento: canal (12 meses)</h2>
+        <table class="table table-sm mb-0"><thead><tr><th>Canal</th><th class="text-end">%</th><th class="text-end">Var.</th></tr></thead><tbody>
+        {% for c in d.por_canal %}<tr><td>{{ c.chave }}</td><td class="text-end">{{ c.percentual | pct }}</td><td class="text-end">{{ c.variacao | pct_sinal }}</td></tr>{% endfor %}</tbody></table></div></div>
+    <div class="col-md-7"><div class="card p-3 h-100"><h2 class="h6">Segmento (12 meses)</h2>
+        <table class="table table-sm mb-0"><thead><tr><th>Segmento</th><th class="text-end">Clientes</th><th class="text-end">%</th><th class="text-end">Var.</th></tr></thead><tbody>
+        {% for s in d.por_segmento %}<tr><td>{{ s.segmento or 'sem segmento' }}
+            {% if s.status == 'proposta' %}<span class="badge badge-soft-warning" title="Inferido pelo sistema, ainda não validado">PROPOSTA</span>{% endif %}</td>
+            <td class="text-end">{{ s.entidades }}</td><td class="text-end">{{ s.percentual | pct }}</td><td class="text-end">{{ s.variacao | pct_sinal }}</td></tr>{% endfor %}</tbody></table>
+        <p class="small text-muted mb-0 mt-2">Segmento validado cobre {{ d.cobertura_segmento_validado | pct }} do faturamento.</p></div></div>
+</div>
+{{ limites(d.nao_sustenta) }}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if d and not d.erro %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const novos = {{ d.novos | tojson }};
+    const anos = Object.keys(novos);
+    new Chart(document.getElementById('graficoNovos'), {
+        data: {labels: anos, datasets: [
+            {type: 'bar', label: 'Receita dos novos (R$)', backgroundColor: '#108b20', yAxisID: 'y', data: anos.map(a => novos[a].centavos / 100)},
+            {type: 'line', label: 'Clientes novos', borderColor: '#000000', backgroundColor: '#000000', yAxisID: 'y1', data: anos.map(a => novos[a].qtd)}]},
+        options: {scales: {y: {position: 'left'}, y1: {position: 'right', grid: {drawOnChartArea: false}, beginAtZero: true}}}
+    });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% from 'planejamento/_macros.html' import topo, limites %}
+{% block title %}Plano por cliente · Planejamento{% endblock %}
+{% block content %}
+{{ topo('Plano por cliente', 'plano', conclusao if prioritarios is not none else None, none, false, false) }}
+{% if prioritarios is none %}<div class="alert alert-warning">Não há pedidos importados.</div>
+{% else %}
+{% if desatualizado %}<div class="alert alert-warning small">Os sinais mostrados vêm de métricas desatualizadas; recalcule em Oportunidades.</div>{% endif %}
+<p class="small text-muted">Prioritários = classe A da base de {{ ano - 1 }}. Meta = cenário realista (calculado agora, ainda não aprovada, se for o caso). Toda ação criada, alterada ou excluída fica registrada na Auditoria com o seu nome.</p>
+{% for item in prioritarios %}
+<div class="card p-3 mb-3" id="{{ item.chave | replace(':', '-') }}">
+    <div class="d-flex flex-wrap justify-content-between gap-2">
+        <h2 class="h6 mb-0">{{ item.nome }}</h2>
+        <div class="small text-muted">Base {{ ano - 1 }}: {{ item.base | brl }} · Meta realista {{ ano }}: <strong>{{ item.meta | brl }}</strong></div></div>
+    <div class="my-2">{% for s in item.sinais %}<span class="badge badge-soft-warning" title="{{ s.detalhe or '' }}">{{ s.rotulo }}</span> {% else %}<span class="small text-muted">Sem sinal de risco ou oportunidade no corte.</span>{% endfor %}</div>
+    {% if item.acoes %}
+    <table class="table table-sm align-middle"><thead><tr><th>Ação</th><th>Tipo</th><th>Responsável</th><th>Prazo</th><th>Situação</th><th></th></tr></thead><tbody>
+    {% for a in item.acoes %}
+    <tr><td>{{ a.descricao }}</td><td>{{ TIPOS[a.tipo] }}</td><td>{{ a.responsavel or '—' }}</td><td>{{ a.prazo.strftime('%d/%m/%Y') if a.prazo else '—' }}</td><td>{{ STATUS[a.status] }}</td>
+        <td class="text-nowrap"><details class="d-inline"><summary class="btn btn-sm btn-outline-secondary">Editar</summary>
+            {% include 'planejamento/_form_acao.html' %}</details>
+            <form method="post" action="{{ url_for('planejamento.acao_excluir', acao_id=a.id) }}" class="d-inline" onsubmit="return confirm('Excluir esta ação? Fica registrado na Auditoria.')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Excluir</button></form></td></tr>
+    <tr class="small text-muted"><td colspan="6" class="border-0 pt-0">Criada por {{ a.criado_por }} em {{ a.criado_em.strftime('%d/%m/%Y') }}{% if a.atualizado_por %}; alterada por {{ a.atualizado_por }} em {{ a.atualizado_em.strftime('%d/%m/%Y') }}{% endif %}</td></tr>
+    {% endfor %}</tbody></table>
+    {% endif %}
+    <details><summary class="btn btn-sm btn-primary-custom">Nova ação</summary>
+        {% set a = none %}{% include 'planejamento/_form_acao.html' %}</details>
+</div>
+{% else %}<div class="alert alert-info">Nenhum cliente prioritário na base.</div>{% endfor %}
+{% if fora %}<div class="card p-3 mb-3"><h2 class="h6">Ações de clientes que não são prioritários agora</h2>
+    {% for chave, nome, lista in fora %}<div class="small"><strong>{{ nome }}</strong>: {% for a in lista %}{{ a.descricao }} ({{ STATUS[a.status] }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endfor %}</div>{% endif %}
+{% endif %}
+{% endblock %}

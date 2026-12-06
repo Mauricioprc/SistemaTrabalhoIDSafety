@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% from 'planejamento/_macros.html' import topo %}
+{% block title %}Cronograma · Planejamento{% endblock %}
+{% block content %}
+{{ topo('Cronograma ' ~ ano, 'cronograma', conclusao, none, false, false) }}
+<details class="card p-3 mb-3"><summary class="fw-semibold">Novo marco</summary>
+    {% set m = none %}{% include 'planejamento/_form_marco.html' %}</details>
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+{% for mes, lista in por_mes.items() %}
+<div class="col"><div class="card p-3 h-100"><h2 class="h6">{{ MESES[mes - 1] | capitalize }}/{{ ano }}</h2>
+    {% for m in lista %}
+    <div class="border-top pt-2 mt-2">
+        <div class="d-flex justify-content-between gap-2"><strong>{{ m.titulo }}</strong>
+            <span class="badge {{ {'concluido': 'badge-soft-success', 'em_andamento': 'badge-soft-info', 'cancelado': 'badge-soft-danger'}.get(m.status, 'badge-light') }}">{{ STATUS[m.status] }}</span></div>
+        {% if m.descricao %}<div class="small">{{ m.descricao }}</div>{% endif %}
+        <div class="small text-muted">{{ m.responsavel or 'sem responsável' }}</div>
+        <details class="mt-1"><summary class="small">Editar</summary>{% include 'planejamento/_form_marco.html' %}
+            <form method="post" action="{{ url_for('planejamento.marco_excluir', marco_id=m.id) }}" onsubmit="return confirm('Excluir este marco? Fica registrado na Auditoria.')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Excluir</button></form></details>
+    </div>
+    {% else %}<div class="small text-muted">Sem marcos.</div>{% endfor %}
+</div></div>
+{% endfor %}
+</div>
+{% endblock %}

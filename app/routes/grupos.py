@@ -1,9 +1,10 @@
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from app.auditoria import registrar
 from app.extensions import db
 from app.models import GrupoEconomico
 from app.permissoes import exigir
+from app.services.planejamento.cache import atualizar_apos_importacao
 from app.services.grupos import mesclar_grupos, resumo_grupos_ativos, sugestoes_mescla
 
 bp = Blueprint('grupos', __name__)
@@ -41,6 +42,9 @@ def mesclar():
                                    'total_vendas_centavos': destino.total_vendas_centavos,
                                    'classe': destino.classe})
     db.session.commit()
+    aviso = atualizar_apos_importacao(g.usuario.nome)
+    if aviso:
+        flash(aviso, 'warning')
     flash(f'{len(antes["origens"])} grupo(s) mesclado(s) em "{destino.nome}"; classe e percentuais recalculados.',
           'success')
     return redirect(url_for('grupos.grupos'))

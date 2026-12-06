@@ -1,0 +1,10 @@
+<form method="post" class="row g-2 mt-2 mb-2" action="{{ url_for('planejamento.acao_editar', acao_id=a.id) if a else url_for('planejamento.acao_nova') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if not a %}<input type="hidden" name="entidade" value="{{ item.chave }}">{% endif %}
+    <div class="col-12"><input class="form-control form-control-sm" name="descricao" maxlength="500" required value="{{ a.descricao if a else '' }}" placeholder="O que será feito" aria-label="Ação"></div>
+    <div class="col-md-3"><select name="tipo" class="form-select form-select-sm" aria-label="Tipo">{% for k, r in TIPOS.items() %}<option value="{{ k }}" {% if a and a.tipo == k %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><input class="form-control form-control-sm" name="responsavel" maxlength="100" value="{{ a.responsavel if a and a.responsavel else '' }}" placeholder="Responsável" aria-label="Responsável"></div>
+    <div class="col-md-2"><input type="date" class="form-control form-control-sm" name="prazo" value="{{ a.prazo.isoformat() if a and a.prazo else '' }}" aria-label="Prazo"></div>
+    <div class="col-md-2"><select name="status" class="form-select form-select-sm" aria-label="Situação">{% for k, r in STATUS.items() %}<option value="{{ k }}" {% if a and a.status == k %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-primary-custom w-100">Salvar</button></div>
+</form>
