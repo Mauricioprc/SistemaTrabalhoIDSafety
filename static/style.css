@@ -554,3 +554,4 @@ a.text-decoration-none:hover,
 .imp-periodo-campos input { min-width: 0; width: 100%; padding: .4rem .5rem; font-size: .85rem; }
 .workspace-content .imp-hero h1 { font-weight: 800; letter-spacing: -.02em; }
 .imp-arquivo { padding: .8rem .75rem; }
+.imp-confirma-alerta { padding: .5rem .6rem; border-radius: 10px; background: #fff6d9; color: #6b4e00; }

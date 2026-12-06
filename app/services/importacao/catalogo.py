@@ -45,7 +45,7 @@ FONTES = (
         chave='empresas', titulo='Cadastro de empresas',
         resumo='Lista de clientes com canal (B2B, B2C...) e vendedor. Importe primeiro: '
                'os outros relatórios usam este cadastro.',
-        filtros=(Filtro('Empresas', 'Todas, sem filtro'),),
+        filtros=(Filtro('Filtro', 'Nenhum, exporte tudo'),),
         endpoint='importacao.importar', endpoint_args={'fonte': 'empresas'},
         detalhes=('Colunas usadas: Cnpj/Cpf, Razão Social, Categoria (canal), Representante, '
                   'telefone e e-mails.',
@@ -100,7 +100,8 @@ FONTES = (
     Fonte(
         chave='retencao', titulo='Retenção',
         resumo='Termômetro de cada cliente: quem está comprando no ritmo de sempre e quem parou.',
-        filtros=(Filtro('Canal', 'Todos'), Filtro('Termômetro', 'Todos'),
+        filtros=(Filtro('Período', 'Não tem: vem todo o histórico até hoje'),
+                 Filtro('Canal', 'Todos'), Filtro('Termômetro', 'Todos'),
                  Filtro('Estrelas', 'Todas'), Filtro('Situação', 'Todas')),
         endpoint='importacao.importar', endpoint_args={'fonte': 'retencao'},
         detalhes=('Colunas usadas: Cnpj/Cpf, Gauge (termômetro), Frequência, Classificação '
@@ -112,12 +113,11 @@ FONTES = (
     Fonte(
         chave='propostas', titulo='Propostas pendentes',
         resumo='Propostas ainda não aprovadas. Alimenta a tela de Propostas paradas.',
-        filtros=(Filtro('Situação', 'Só pendentes de aprovação'),
-                 Filtro('Período', 'Todas as datas', obrigatorio=True)),
+        filtros=(Filtro('Filtro', 'Nenhum: o relatório já traz todas as pendentes'),),
         endpoint='importacao.importar_propostas', campo_arquivo='planilha',
         aceita='.csv,.xlsx,.xls',
-        alerta='Mande a lista completa. Proposta que não vier no arquivo sai da lista '
-               '(o sistema entende que foi aprovada ou cancelada).',
+        alerta='Proposta que não vier no arquivo sai da lista (o sistema entende que foi '
+               'aprovada ou cancelada). Se o arquivo apagaria mais da metade, o sistema pede confirmação.',
         detalhes=('Colunas usadas: Nº Proposta, Cnpj/Cpf, Razão Social, Total, Data Criação, '
                   'Vendedor e contatos.',
                   'Aceita CSV ou Excel. A cada importação o sistema guarda uma foto das '

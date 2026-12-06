@@ -32,7 +32,20 @@ def _campo(row, nome):
     return str(valor).strip()
 
 
-def importar_propostas(arquivo, usuario=None):
+# Trava contra arquivo errado ou cortado: se a importação apagaria mais da metade
+# das propostas atuais, pede confirmação antes. Abaixo de MINIMO_PARA_TRAVA
+# propostas a trava não vale (a lista pequena oscila muito de verdade).
+MINIMO_PARA_TRAVA = 10
+
+
+class RemocaoGrandeDemais(Exception):
+    def __init__(self, removidas, total):
+        super().__init__(f'A importação apagaria {removidas} de {total} propostas')
+        self.removidas = removidas
+        self.total = total
+
+
+def importar_propostas(arquivo, usuario=None, confirmar_remocao=False):
     """Processa a planilha de propostas. Retorna dict com as contagens do
     resultado (clientes_novos, propostas_novas, propostas_atualizadas,
     propostas_removidas), igual à mensagem de flash original."""
@@ -114,7 +127,12 @@ def importar_propostas(arquivo, usuario=None):
 
         cliente.data_atualizacao = datetime.utcnow()
 
+    total_atual = Proposta.query.count() - propostas_novas  # as novas já entraram na sessão
     removidas = Proposta.query.filter(~Proposta.numero_proposta.in_(numeros_no_import)).all()
+    if (not confirmar_remocao and total_atual >= MINIMO_PARA_TRAVA
+            and len(removidas) * 2 > total_atual):
+        db.session.rollback()
+        raise RemocaoGrandeDemais(len(removidas), total_atual)
     for proposta in removidas:
         db.session.delete(proposta)
     propostas_removidas = len(removidas)

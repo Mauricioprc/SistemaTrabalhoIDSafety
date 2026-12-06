@@ -101,6 +101,12 @@
         </fieldset>
         {% endif %}
 
+        {% if fonte.chave == 'propostas' and session.confirmar_remocao_propostas %}
+        <label class="imp-confirma imp-confirma-alerta">
+            <input type="checkbox" name="confirmar_remocao" value="sim" required>
+            Confirmo: pode tirar as {{ session.confirmar_remocao_propostas.removidas }} propostas que não estão no arquivo.
+        </label>
+        {% endif %}
         {% if fonte.chave == 'vendas' %}
         <label class="imp-confirma">
             <input type="checkbox" name="confirmar_cobertura" value="sim" required>

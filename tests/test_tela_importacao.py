@@ -102,3 +102,34 @@ def test_importar_propostas_sem_arquivo_avisa(db, logado):
     logado.post('/importacao/propostas', data={}, content_type='multipart/form-data')
     html = logado.get('/importacao').get_data(as_text=True)
     assert 'Selecione a planilha de propostas.' in html
+
+
+def _propostas_csv(numeros):
+    linhas = [f'{n},22222222000100,BETA LTDA,"R$ 100,00",01/01/2026 10:00,VEND,Fulano,111,222,a@b.com,c@d.com,e@f.com'
+              for n in numeros]
+    return '\n'.join([PROPOSTAS.split('\n')[0]] + linhas).encode('utf-8')
+
+
+def _enviar(cliente, numeros, **extra):
+    return cliente.post('/importacao/propostas', data={
+        'planilha': (io.BytesIO(_propostas_csv(numeros)), 'propostas.csv'), **extra},
+        content_type='multipart/form-data')
+
+
+def test_trava_quando_apagaria_mais_da_metade(db, logado):
+    _enviar(logado, range(1, 13))
+    assert Proposta.query.count() == 12
+    _enviar(logado, range(1, 6))  # apagaria 7 de 12
+    assert Proposta.query.count() == 12
+    html = logado.get('/importacao').get_data(as_text=True)
+    assert 'apagaria 7 das 12' in html and 'name="confirmar_remocao"' in html
+    _enviar(logado, range(1, 6), confirmar_remocao='sim')
+    assert Proposta.query.count() == 5
+    assert 'name="confirmar_remocao"' not in logado.get('/importacao').get_data(as_text=True)
+
+
+def test_sem_trava_no_caso_normal(db, logado):
+    _enviar(logado, range(1, 13))
+    _enviar(logado, range(3, 15))  # sai 2, entra 2
+    assert Proposta.query.count() == 12
+    assert 'name="confirmar_remocao"' not in logado.get('/importacao').get_data(as_text=True)
