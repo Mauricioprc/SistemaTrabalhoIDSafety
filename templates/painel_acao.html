@@ -106,6 +106,12 @@
                     </div>
                     <p class="text-muted mb-4">Selecione a planilha do ERP para atualizar os valores pendentes.</p>
                     <input type="file" aria-label="Planilha do ERP" name="planilha" class="form-control" accept=".csv, .xlsx" required>
+                    {% if session.confirmar_remocao_propostas %}
+                    <label class="d-flex gap-2 text-start mt-3 small">
+                        <input type="checkbox" name="confirmar_remocao" value="sim" required>
+                        Confirmo: pode tirar as {{ session.confirmar_remocao_propostas.removidas }} propostas que não estão no arquivo.
+                    </label>
+                    {% endif %}
                 </div>
                 <div class="modal-footer bg-light border-0">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
