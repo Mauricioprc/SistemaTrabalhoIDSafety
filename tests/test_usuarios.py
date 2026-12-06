@@ -48,3 +48,12 @@ def test_migrar_credenciais_e_preservar_usuarios(app, db, monkeypatch):
     assert Usuario.query.filter_by(nome='mauricio').one().verifica_senha('Senha-Longa-Admin-2027')
     assert Usuario.query.filter_by(nome='gutierre').one().verifica_senha('Outra-Senha-Longa-2027')
     assert runner.invoke(args=['auth', 'migrar-usuarios']).exit_code != 0
+
+
+def test_senha_nao_tem_tamanho_minimo_mas_segue_as_outras_regras():
+    from app.seguranca import validar_senha
+    assert validar_senha('abc123', 'maria') is None          # curta, mas com letras e números: vale
+    assert validar_senha('', 'maria') == 'Informe uma senha.'
+    assert 'letras e números' in validar_senha('somenteletras', 'maria')
+    assert 'nome de usuário' in validar_senha('maria123', 'maria')
+    assert 'fraca' in validar_senha('aaaa1111', 'maria')

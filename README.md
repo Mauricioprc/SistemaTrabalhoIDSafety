@@ -114,7 +114,7 @@ ausentes no intervalo. O reenvio de um CSV já publicado abre o lote original.
   Exclusões de tarefas e propostas podem ser restauradas pela própria tela.
 - Só são auditadas alterações feitas dentro do sistema (requisição autenticada); comandos de terminal (`flask ...`)
   e acesso direto ao arquivo do banco não passam por essa trava.
-- Política de senha: mínimo de 12 caracteres, com letras e números, sem o nome do usuário e fora de listas de senhas comuns.
+- Política de senha: com letras e números, sem o nome do usuário e fora de listas de senhas comuns.
 
 Comandos (use `flask --app run.py`):
 
