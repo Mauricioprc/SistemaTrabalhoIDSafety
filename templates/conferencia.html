@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Conferência dos números{% endblock %}
+
+{% block content %}
+<div class="bi-topo">
+    <h1>Conferência dos números<small>O que está no sistema, ano a ano, sem os pedidos marcados como ausentes</small></h1>
+</div>
+
+{% if not c.tem_pedidos %}
+<div class="bi-card bi-vazio"><i class="bi bi-cloud-arrow-up"></i><p class="mb-2">Ainda não há pedidos importados.</p>
+    <a class="btn btn-primary" href="{{ url_for('importacao.importacao') }}">Importar relatórios</a></div>
+{% else %}
+<section class="bi-grade bi-r2-igual">
+    <div class="bi-card">
+        <h2>Pedidos no sistema por ano</h2>
+        <p class="bi-sub">Some com o relatório de pedidos aprovados do sistema da ID, ano por ano.</p>
+        <table class="bi-tabela">
+            <thead><tr><th>Ano</th><th class="n">Pedidos</th><th class="n">Itens</th><th class="n">Pares</th><th class="n">Faturamento com IPI</th><th class="n">Ausentes</th></tr></thead>
+            <tbody>
+            {% for a in c.anos %}
+            <tr><td><b>{{ a.ano }}</b></td><td class="n">{{ a.pedidos | numero }}</td><td class="n">{{ a.itens | numero }}</td>
+                <td class="n">{{ a.pares | numero }}</td><td class="n">{{ a.centavos | brl }}</td>
+                <td class="n">{% if a.ausentes %}<span class="desce" data-tip="Pedidos que estavam no sistema e não vieram no último arquivo do ano. Ficam fora dos números.">{{ a.ausentes | numero }}</span>{% else %}0{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="bi-card bi-conf">
+        <h2>Totais já validados</h2>
+        <p class="bi-sub">Números conferidos contra os CSVs reais em dezembro de 2026. Se algum não bater, falta importar um ano ou o arquivo veio diferente.</p>
+        <table class="bi-tabela">
+            <thead><tr><th></th><th>Item</th><th class="n">Validado</th><th class="n">No sistema</th><th class="n">Diferença</th></tr></thead>
+            <tbody>
+            {% for l in c.linhas %}
+            <tr><td>{% if l.bateu %}<i class="bi bi-check-circle-fill ok" aria-label="Bateu"></i>{% else %}<i class="bi bi-x-circle-fill erro" aria-label="Não bateu"></i>{% endif %}</td>
+                <td>{{ l.rotulo }}</td><td class="n">{{ l.esperado }}</td><td class="n">{{ l.calculado }}</td><td class="n">{{ l.diferenca }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from app.auditoria import registrar, sem_detalhe
 from app.extensions import db
@@ -14,7 +14,7 @@ from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
 from app.services.importacao.retencao import RetencaoImportador
-from app.services.importacao.vendas import importar_vendas, sugerir_cobertura
+from app.services.importacao.vendas import anos_carregados, cobertura_por_ano, importar_vendas
 from app.services.planejamento.cache import atualizar_apos_importacao
 from app.services.priorizacao import recalcular_todos
 
@@ -44,7 +44,7 @@ def importacao():
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
     passos, outros, em_dia, proximo = montar_passos()
     abc_inicio, abc_fim = periodo_sugerido_abc()
-    return render_template('importacao.html', passos=passos, outros=outros, em_dia=em_dia, proximo=proximo,
+    return render_template('importacao.html', anos=anos_carregados(), passos=passos, outros=outros, em_dia=em_dia, proximo=proximo,
                            abc_inicio=abc_inicio, abc_fim=abc_fim,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
                            clientes=clientes, qtd_raizes_em_varios_grupos=len(raizes_em_varios_grupos()))
@@ -158,29 +158,17 @@ def _autorizar_vendas():
     exigir('importar')
 
 
-@bp.post('/importacao/vendas/sugerir-cobertura')
-def suggest_vendas():
-    _autorizar_vendas()
-    arquivo = request.files.get('arquivo')
-    if not arquivo:
-        return jsonify(erro='Selecione um CSV'), 400
-    try:
-        inicio, fim = sugerir_cobertura(arquivo)
-    except ValueError as erro:
-        return jsonify(erro=str(erro)), 400
-    return jsonify(inicio=inicio.isoformat(), fim=fim.isoformat())
-
-
 @bp.post('/importacao/vendas')
 def importar_pedidos_venda():
     _autorizar_vendas()
     arquivo = request.files.get('arquivo')
     try:
-        if request.form.get('confirmar_cobertura') != 'sim':
-            raise ValueError('Confirme a cobertura do relatório antes de importar')
         if not arquivo or not arquivo.filename:
             raise ValueError('Selecione um arquivo CSV')
-        inicio, fim = _periodo_formulario()
+        if request.form.get('cobertura_inicio') or request.form.get('cobertura_fim'):
+            inicio, fim = _periodo_formulario()
+        else:
+            inicio, fim = cobertura_por_ano(arquivo)
         lote, duplicado = importar_vendas(arquivo, inicio, fim, g.usuario.nome)
     except ValueError as erro:
         registrar('importacao_vendas', entidade='lote_importacao', resumo=str(erro), resultado='erro')

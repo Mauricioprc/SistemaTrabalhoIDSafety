@@ -2,9 +2,11 @@ import csv
 import io
 import re
 from collections import defaultdict
+from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 
+from sqlalchemy import extract, func
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
@@ -31,6 +33,35 @@ def sugerir_cobertura(arquivo):
     if not datas:
         raise ValueError('O arquivo não contém datas válidas nos cabeçalhos PEDIDO')
     return min(datas), max(datas)
+
+
+def cobertura_por_ano(arquivo):
+    """O sistema da ID exporta os pedidos por ano: a cobertura é o ano (ou anos) inteiro das datas do
+    arquivo, de 1º/jan a 31/dez. Assim importar 2024, 2025 e 2026 em arquivos separados não mexe nos
+    outros anos, e reimportar um ano atualiza só aquele ano."""
+    inicio, fim = sugerir_cobertura(arquivo)
+    arquivo.seek(0)
+    return date(inicio.year, 1, 1), date(fim.year, 12, 31)
+
+
+def anos_carregados():
+    """[{ano, pedidos, centavos, primeiro, ultimo, importado_em, arquivo}] do mais recente ao mais antigo,
+    só com pedidos válidos (sem os marcados como ausentes)."""
+    linhas = (db.session.query(extract('year', PedidoVenda.data_aprovacao), func.count(PedidoVenda.id),
+                               func.coalesce(func.sum(PedidoVenda.total_com_ipi_centavos), 0),
+                               func.min(PedidoVenda.data_aprovacao), func.max(PedidoVenda.data_aprovacao))
+              .filter(PedidoVenda.lote_ausencia_id.is_(None))
+              .group_by(extract('year', PedidoVenda.data_aprovacao)).all())
+    lotes = LoteImportacao.query.filter_by(status='publicado').order_by(LoteImportacao.importado_em).all()
+    resultado = []
+    for ano, qtd, centavos, primeiro, ultimo in linhas:
+        ano = int(ano)
+        lote = next((l for l in reversed(lotes) if l.cobertura_inicio and l.cobertura_inicio.year <= ano
+                     <= l.cobertura_fim.year), None)
+        resultado.append({'ano': ano, 'pedidos': qtd, 'centavos': centavos, 'primeiro': primeiro, 'ultimo': ultimo,
+                          'importado_em': lote.importado_em if lote else None,
+                          'arquivo': lote.nome_arquivo if lote else None})
+    return sorted(resultado, key=lambda l: -l['ano'])
 
 
 def _ler_vendas(conteudo, inicio, fim):

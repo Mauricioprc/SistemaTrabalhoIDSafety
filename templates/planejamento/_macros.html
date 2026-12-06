@@ -1,20 +1,17 @@
 {% macro abas(ativa) %}
 <ul class="nav nav-pills mb-3 flex-wrap gap-1" aria-label="Telas do planejamento">
-    {% for chave, endpoint, rotulo in [('diagnostico', 'planejamento.diagnostico', 'Diagnóstico'),
-        ('oportunidades', 'planejamento.oportunidades', 'Oportunidades'),
-        ('plano', 'planejamento.plano_clientes', 'Plano por cliente'),
-        ('prospeccao', 'planejamento.prospeccao', 'Prospecção'),
-        ('metas', 'planejamento.metas', 'Metas'),
-        ('cronograma', 'planejamento.cronograma', 'Cronograma')] %}
+    {% for chave, endpoint, rotulo in [('metas', 'planejamento.metas', 'Metas e acompanhamento'),
+        ('plano', 'planejamento.plano_clientes', 'Ações por cliente'),
+        ('cronograma', 'planejamento.cronograma', 'Cronograma do ano')] %}
     <li class="nav-item"><a class="nav-link{% if ativa == chave %} active{% endif %}"
-        {% if ativa == chave %}aria-current="page" style="background: var(--primary);"{% else %}style="color: var(--primary) !important;"{% endif %}
+        {% if ativa == chave %}aria-current="page"{% endif %}
         href="{{ url_for(endpoint) }}">{{ rotulo }}</a></li>
     {% endfor %}
 </ul>
 {% endmacro %}
 
 {% macro topo(titulo, ativa, conclusao, linha=none, desatualizado=false, calculado=true) %}
-<h1 class="h3 mb-1">{{ titulo }} <span class="text-muted fs-6">Planejamento {{ ano_plano }}</span></h1>
+<div class="bi-topo"><h1>{{ titulo }}<small>Plano {{ ano_plano }}</small></h1></div>
 {{ abas(ativa) }}
 {% if conclusao %}<p class="lead fw-semibold mb-3" id="conclusao">{{ conclusao }}</p>{% endif %}
 {% if calculado %}

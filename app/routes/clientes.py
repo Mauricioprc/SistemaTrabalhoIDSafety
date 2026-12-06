@@ -42,42 +42,44 @@ def _resolver_voltar():
     return url_for('cobranca.cobranca'), 'Voltar para o Painel de ação'
 
 
+ORDENS = {'atual': 'Últimos 12 meses', 'anterior': '12 meses antes', 'variacao': 'Variação', 'dias': 'Dias sem comprar'}
+
+
 @bp.route('/clientes')
 def lista():
-    """Tabela geral com TODOS os clientes (611+) — densa, sem o filtro do
-    Painel de Ação (/cobranca). Esse é o cadastro completo; o painel é a
-    visão de "o que fazer agora" sobre um subconjunto dele."""
-    q = request.args.get('q', '')
+    """Clientes e grupos: ranking por faturamento (12 meses x 12 anteriores), por grupo econômico ou
+    por CNPJ, a partir das métricas calculadas na importação."""
+    from app.permissoes import exigir
+    from app.routes.dashboard import CANAIS, TERMOMETROS
+    from app.services.planejamento import cache
 
-    consulta = Cliente.query.options(
-        selectinload(Cliente.propostas),
-        selectinload(Cliente.classes_abc),
-        selectinload(Cliente.notas_nps),
-        joinedload(Cliente.indicador_retencao),
-    )
-    if q:
-        s = f'%{q}%'
-        consulta = consulta.filter(Cliente.razao_social.ilike(s) | Cliente.cnpj.like(s))
-
-    clientes = consulta.order_by(Cliente.score_prioridade.desc().nullslast(),
-                                 Cliente.razao_social.asc()).all()
-
-    # IDs presentes no Radar (sem comprar no esperado ou cliente novo sem
-    # contato) — usado só pra mostrar um badge de aviso aqui, sem duplicar a
-    # regra de negócio no template (ver app/services/radar.py).
-    ids_no_radar = {c.id for c in clientes if cliente_sem_comprar(c) or cliente_novo(c)}
-
-    # Resumo do topo da tela — cálculo aqui, não no Jinja, pelo mesmo
-    # princípio já seguido no resto do projeto (lógica fora do template).
-    resumo = {
-        'total': len(clientes),
-        'pendentes': sum(1 for c in clientes if c.status_cobranca == 'Pendente'),
-        'valor_pendente': sum(c.valor_pendente for c in clientes),
-        'no_radar': len(ids_no_radar),
-    }
-
-    return render_template('clientes_lista.html', clientes=clientes, q=q, critico_dias=CRITICO_DIAS,
-                           ids_no_radar=ids_no_radar, resumo=resumo)
+    exigir('ver')
+    linha, desatualizado = cache.ler()
+    dados = (linha.dados or {}) if linha else {}
+    bi, nomes = dados.get('bi'), dados.get('nomes', {})
+    nivel = 'cnpj' if request.args.get('nivel') == 'cnpj' or request.args.get('grupo') else 'grupo'
+    busca = request.args.get('q', '').strip().lower()
+    canal = request.args.get('canal', '')
+    grupo = request.args.get('grupo', '')
+    ordem = request.args.get('ordem', 'atual')
+    linhas = list(((bi or {}).get('clientes') or {}).get(nivel, []))
+    if grupo:
+        linhas = [l for l in linhas if l.get('grupo') == grupo]
+    if canal in CANAIS[1:] and nivel == 'cnpj':
+        linhas = [l for l in linhas if l.get('canal') == canal]
+    if busca:
+        linhas = [l for l in linhas if busca in nomes.get(l['entidade'], '').lower()
+                  or busca in nomes.get(l.get('grupo') or '', '').lower()]
+    if ordem == 'variacao':
+        linhas.sort(key=lambda l: (l['variacao'] is None, l['variacao'] if l['variacao'] is not None else 0))
+    elif ordem in ('anterior', 'dias'):
+        linhas.sort(key=lambda l: -l[ordem])
+    else:
+        ordem = 'atual'
+    resumo = {'qtd': len(linhas), 'atual': sum(l['atual'] for l in linhas), 'anterior': sum(l['anterior'] for l in linhas)}
+    return render_template('clientes_bi.html', bi=bi, linha=linha, desatualizado=desatualizado, linhas=linhas,
+                           nomes=nomes, nivel=nivel, busca=busca, canal=canal, grupo=grupo, ordem=ordem,
+                           resumo=resumo, CANAIS=CANAIS[1:], TERMOMETROS=TERMOMETROS, ORDENS=ORDENS)
 
 
 @bp.route('/cliente/<int:id>/propostas')

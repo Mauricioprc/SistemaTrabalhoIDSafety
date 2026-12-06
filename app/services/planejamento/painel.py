@@ -6,6 +6,7 @@ from collections import defaultdict
 
 from app.services.planejamento.base import chave_entidade, corte_no_ano, janela_12_meses, no_intervalo
 from app.services.planejamento.canal import por_canal as canal_por_canal
+from app.services.planejamento.bi import montar_bi
 from app.services.planejamento.carteira import movimento_carteira
 from app.services.planejamento.concentracao import concentracao
 from app.services.planejamento.faturamento import faturamento_por_periodo, sazonalidade
@@ -300,7 +301,8 @@ def montar(pedidos, info, retencao, propostas, unidades, corte, hoje, nivel='gru
     pacote = {}
     for nome, funcao in (('diagnostico', lambda: diagnostico(pedidos, corte, info, nivel)),
                          ('oportunidades', lambda: oportunidades(pedidos, retencao, propostas, unidades, corte, hoje, info, nivel)),
-                         ('prospeccao', lambda: prospeccao(pedidos, corte, info, nivel))):
+                         ('prospeccao', lambda: prospeccao(pedidos, corte, info, nivel)),
+                         ('bi', lambda: montar_bi(pedidos, retencao, propostas, corte, hoje, info))):
         try:
             pacote[nome] = funcao()
         except Exception as erro:  # uma seção quebrada não pode esconder as outras
@@ -315,7 +317,7 @@ def entidades_do_pacote(pacote):
     def varrer(valor):
         if isinstance(valor, dict):
             for k, v in valor.items():
-                if k in ('entidade', 'maior_entidade') and isinstance(v, str):
+                if k in ('entidade', 'maior_entidade', 'grupo') and isinstance(v, str):
                     achadas.add(v)
                 else:
                     varrer(v)

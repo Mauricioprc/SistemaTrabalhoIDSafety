@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-bs-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Sistema interno{% endblock %} · ID Safety</title>
+    <title>{% block title %}Painel{% endblock %} · ID Safety</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -13,8 +13,7 @@
     <a class="visually-hidden-focusable skip-link" href="#conteudo">Ir para o conteúdo</a>
     <header class="workspace-header">
         <a class="workspace-brand" href="{{ url_for('dashboard.dashboard') }}">
-            <span class="brand-symbol"><i class="bi bi-shield-check" aria-hidden="true"></i></span>
-            ID Safety
+            <span class="brand-symbol" aria-hidden="true">ID</span> ID Safety <span class="brand-bi">BI</span>
         </a>
         <button class="btn menu-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#workspace-nav"
                 aria-controls="workspace-nav" aria-expanded="false">
@@ -23,44 +22,58 @@
     </header>
     <div class="workspace-layout">
         <aside class="workspace-sidebar collapse" id="workspace-nav">
+            <a class="workspace-brand d-none d-lg-flex" href="{{ url_for('dashboard.dashboard') }}">
+                <span class="brand-symbol" aria-hidden="true">ID</span> ID Safety <span class="brand-bi">BI</span>
+            </a>
+            {% set menu = [
+                (None, [('dashboard.dashboard', 'grid-1x2', 'Painel', ['dashboard.dashboard'])]),
+                ('Análise', [
+                    ('clientes.lista', 'buildings', 'Clientes e grupos', ['clientes.lista', 'clientes.detalhe_cliente']),
+                    ('dashboard.em_risco', 'exclamation-triangle', 'Em risco', ['dashboard.em_risco']),
+                    ('cobranca.cobranca', 'envelope-paper', 'Propostas pendentes', ['cobranca.cobranca', 'clientes.propostas_cliente']),
+                ]),
+                ('Plano ' ~ (ano_plano if ano_plano is defined else 2027), [
+                    ('planejamento.metas', 'bullseye', 'Metas e acompanhamento', ['planejamento.metas']),
+                    ('planejamento.plano_clientes', 'list-check', 'Ações por cliente', ['planejamento.plano_clientes', 'planejamento.cronograma']),
+                ]),
+                ('Dados', [
+                    ('importacao.importacao', 'cloud-arrow-up', 'Importar relatórios', ['importacao.importacao', 'importacao.lote_vendas']),
+                    ('dashboard.conferencia', 'check2-square', 'Conferência dos números', ['dashboard.conferencia']),
+                ]),
+            ] %}
             <nav class="workspace-nav" aria-label="Menu principal">
-                {% for modulo, endpoint, icone, rotulo in [
-                    ('cobranca', 'cobranca.cobranca', 'stopwatch', 'Propostas paradas'),
-                    ('raizen', 'raizen.raizen', 'building', 'Raízen'),
-                    ('tarefas', 'tarefas.tarefas', 'kanban', 'Tarefas'),
-                    ('planejamento', 'planejamento.diagnostico', 'graph-up-arrow', 'Planejamento'),
-                    ('grupos', 'grupos.grupos', 'diagram-3', 'Grupos econômicos'),
-                    ('importacao', 'importacao.importacao', 'cloud-upload', 'Importação')
-                ] %}
-                {% set ativo = request.blueprint == modulo or (modulo == 'cobranca' and request.endpoint == 'clientes.propostas_cliente') %}
+                {% for secao, itens in menu %}
+                {% if secao %}<div class="workspace-secao">{{ secao }}</div>{% endif %}
+                {% for endpoint, icone, rotulo, ativos in itens %}
+                {% set ativo = request.endpoint in ativos %}
                 <a class="workspace-link{% if ativo %} is-current{% endif %}" href="{{ url_for(endpoint) }}"
-                   {% if ativo %}aria-current="true"{% endif %}>
+                   {% if ativo %}aria-current="page"{% endif %}>
                     <i class="bi bi-{{ icone }}" aria-hidden="true"></i>{{ rotulo }}
                 </a>
+                {% endfor %}
                 {% endfor %}
             </nav>
             <nav class="workspace-nav workspace-utilities" aria-label="Sistema">
                 <a class="workspace-link" href="{{ url_for('auditoria.auditoria') }}"><i class="bi bi-journal-text" aria-hidden="true"></i>Auditoria</a>
                 <a class="workspace-link" href="{{ url_for('auth.trocar_senha') }}"><i class="bi bi-key" aria-hidden="true"></i>Senha</a>
-                <form class="d-inline" method="post" action="{{ url_for('dashboard.backup') }}" onsubmit="return confirm('Baixar uma cópia completa do banco (dados de clientes)?')">
+                <form method="post" action="{{ url_for('dashboard.backup') }}" onsubmit="return confirm('Baixar uma cópia completa do banco (dados de clientes)?')">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link"><i class="bi bi-download" aria-hidden="true"></i>Backup</button></form>
-                <form class="d-inline" method="post" action="{{ url_for('auth.logout') }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link" ><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sair</button></form>
+                <form method="post" action="{{ url_for('auth.logout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sair</button></form>
             </nav>
         </aside>
         <main class="workspace-content" id="conteudo" tabindex="-1">
         {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                    <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm border-0" style="border-radius: 12px;">
-                        <i class="bi bi-info-circle-fill me-2"></i> {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                    </div>
-                {% endfor %}
-            {% endif %}
+            {% for category, message in messages %}
+            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fechar"></button>
+            </div>
+            {% endfor %}
         {% endwith %}
         {% block content %}{% endblock %}
         </main>
     </div>
+    <div class="bi-tip" id="bi-tip" role="tooltip"></div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         // Copia `texto` e troca o ícone do botão clicado por um check por 1s.
@@ -73,6 +86,18 @@
                 setTimeout(function() { icone.className = original; }, 1000);
             });
         }
+        // Dica flutuante dos gráficos: qualquer elemento com data-tip mostra o texto ao passar o mouse.
+        (function () {
+            var tip = document.getElementById('bi-tip');
+            document.addEventListener('mousemove', function (e) {
+                var alvo = e.target.closest ? e.target.closest('[data-tip]') : null;
+                if (!alvo) { tip.style.opacity = 0; return; }
+                tip.textContent = alvo.getAttribute('data-tip');
+                tip.style.opacity = 1;
+                tip.style.left = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8) + 'px';
+                tip.style.top = (e.clientY + 14) + 'px';
+            });
+        })();
     </script>
     {% block scripts %}{% endblock %}
 </body>

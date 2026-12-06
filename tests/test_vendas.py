@@ -122,12 +122,9 @@ def test_todos_os_usuarios_tem_os_mesmos_poderes(client, db):
     db.session.commit()
     for nome, senha in (('mauricio-teste', 'senha-mauricio-teste'), ('gutierre-teste', 'senha-gutierre-teste')):
         assert client.post('/login', data={'usuario': nome, 'senha': senha}).status_code == 302
-        assert b'Importar pedidos de venda' in client.get('/importacao').data
+        assert 'Importar pedidos de um ano' in client.get('/importacao').get_data(as_text=True)
         resposta = client.post('/importacao/vendas', data={
             'arquivo': (arquivo(cabecalho(), item()).stream, 'vendas.csv'),
-            'cobertura_inicio': INICIO.isoformat(),
-            'cobertura_fim': FIM.isoformat(),
-            'confirmar_cobertura': 'sim',
         }, follow_redirects=True)
         assert resposta.status_code == 200
         assert b'pedido(s) publicado(s)' in resposta.data
@@ -156,6 +153,26 @@ def test_arredondamento_e_metricas(db, caplog):
     assert (lote.qtd_pedidos, lote.qtd_itens, lote.qtd_pares, lote.total_com_ipi_centavos) == (3, 3, 32, 30973)
     assert PedidoVenda.query.first().cliente.tipo_documento == 'CPF'
     assert '11 dígitos' not in caplog.text
+
+
+def test_um_arquivo_por_ano_nao_apaga_os_outros_anos(client, db):
+    from app.services.importacao.vendas import anos_carregados
+
+    with client.session_transaction() as sessao:
+        sessao['usuario_id'] = 1
+    for numero, data in (('500', '20/06/2025'), ('600', '15/03/2026')):
+        client.post('/importacao/vendas', data={
+            'arquivo': (arquivo(cabecalho(numero, data=data), item(f'{numero}/1')).stream, f'{numero}.csv')})
+    lotes = LoteImportacao.query.order_by(LoteImportacao.id).all()
+    assert [(l.cobertura_inicio, l.cobertura_fim) for l in lotes] == [
+        (date(2025, 1, 1), date(2025, 12, 31)), (date(2026, 1, 1), date(2026, 12, 31))]
+    assert {p.numero_externo: p.lote_ausencia_id for p in PedidoVenda.query} == {'500': None, '600': None}
+    # Reimportar 2026 sem o pedido 600 marca só ele como ausente; 2025 fica intacto.
+    client.post('/importacao/vendas', data={
+        'arquivo': (arquivo(cabecalho('601', data='16/03/2026'), item('601/1')).stream, '2026b.csv')})
+    ausentes = {p.numero_externo for p in PedidoVenda.query if p.lote_ausencia_id is not None}
+    assert ausentes == {'600'}
+    assert [(a['ano'], a['pedidos']) for a in anos_carregados()] == [(2026, 1), (2025, 1)]
 
 
 def test_sugere_datas_apenas_pelos_cabecalhos():
