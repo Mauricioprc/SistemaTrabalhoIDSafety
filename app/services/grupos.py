@@ -9,7 +9,7 @@ from sqlalchemy import func
 
 from app.extensions import db
 from app.models import Cliente, GrupoEconomico
-from app.services.segmentos import normalizar
+from app.utils.texto import normalizar
 
 
 def reajustar_vinculos_grupo():

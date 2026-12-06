@@ -7,9 +7,8 @@ from datetime import date, datetime, timedelta
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.models import (Cliente, IndicadorRetencao, LoteImportacao, PedidoVenda, Proposta, RetratoPropostas,
-                        Segmento)
-from app.services.segmentos import normalizar
+from app.models import Cliente, IndicadorRetencao, LoteImportacao, PedidoVenda, Proposta, RetratoPropostas
+from app.utils.texto import normalizar
 
 NIVEIS = ('grupo', 'cnpj')
 
@@ -30,8 +29,6 @@ class Pedido:
     total_centavos: int          # total OFICIAL (cabeçalho), com IPI
     diferenca_centavos: int = 0  # cabeçalho - soma dos itens (arredondamento do importador)
     itens: tuple = field(default_factory=tuple)
-    segmento: str | None = None          # segmento do cliente (nome), se houver
-    segmento_validado: bool = False      # False = só proposta do sistema, ainda não é fato
     canal: str | None = None             # B2B, B2O, B2D, B2C (categoria do cadastro de empresas)
     data_conversao: date | None = None   # Dt. Conversão do cliente (retenção)
 
@@ -62,13 +59,6 @@ class Unidade:
 class Retencao:
     gauge: float | None           # termômetro numérico (0 a 100+)
     termometro: str | None        # verde / amarelo / vermelho / preto
-
-
-def status_segmento(pedido):
-    """'fato' (segmento validado), 'proposta' (inferido, ainda sem validação) ou 'sem_segmento'."""
-    if pedido.segmento is None:
-        return 'sem_segmento'
-    return 'fato' if pedido.segmento_validado else 'proposta'
 
 
 def chave_modelo(linha_produto, texto_item):
@@ -143,14 +133,12 @@ def carregar_pedidos(incluir_ausentes=False):
     `info['ausentes']`, para a tela mostrar o efeito. `info` traz também a cobertura declarada
     pelos lotes publicados (menor início e maior fim), usada para avisar de janela incompleta.
     Devolve (pedidos, info)."""
-    consulta = (db.session.query(PedidoVenda, Cliente.grupo_id, Cliente.canal, Cliente.segmento_status,
-                                 Segmento.nome, IndicadorRetencao.data_conversao)
+    consulta = (db.session.query(PedidoVenda, Cliente.grupo_id, Cliente.canal, IndicadorRetencao.data_conversao)
                 .outerjoin(Cliente, PedidoVenda.cliente_id == Cliente.id)
-                .outerjoin(Segmento, Cliente.segmento_id == Segmento.id)
                 .outerjoin(IndicadorRetencao, IndicadorRetencao.cliente_id == Cliente.id)
                 .options(selectinload(PedidoVenda.itens)))
     pedidos, ausentes = [], {'pedidos': 0, 'centavos': 0}
-    for pedido, grupo_id, canal, status_segmento, segmento, conversao in consulta:
+    for pedido, grupo_id, canal, conversao in consulta:
         if pedido.lote_ausencia_id is not None and not incluir_ausentes:
             ausentes['pedidos'] += 1
             ausentes['centavos'] += pedido.total_com_ipi_centavos
@@ -162,7 +150,6 @@ def carregar_pedidos(incluir_ausentes=False):
             diferenca_centavos=pedido.diferenca_cabecalho_itens_centavos,
             itens=tuple(ItemVenda(chave_modelo(i.linha_produto, i.item), i.quantidade, i.total_com_ipi_centavos)
                         for i in pedido.itens),
-            segmento=segmento, segmento_validado=(segmento is not None and status_segmento == 'validado'),
             canal=canal, data_conversao=conversao))
     lotes = LoteImportacao.query.filter_by(status='publicado').all()
     return pedidos, {
@@ -173,7 +160,7 @@ def carregar_pedidos(incluir_ausentes=False):
 
 
 def carregar_pedidos_leves():
-    """Pedidos sem itens, canal e segmento (só o que as metas usam): leitura rápida, sempre atual.
+    """Pedidos sem itens e canal (só o que as metas usam): leitura rápida, sempre atual.
     Pedidos marcados como ausentes ficam fora, como em `carregar_pedidos`."""
     consulta = (db.session.query(PedidoVenda.id, PedidoVenda.data_aprovacao, PedidoVenda.cliente_id,
                                  PedidoVenda.total_com_ipi_centavos, Cliente.grupo_id, IndicadorRetencao.data_conversao)

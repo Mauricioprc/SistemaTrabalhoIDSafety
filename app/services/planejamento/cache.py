@@ -32,8 +32,7 @@ def assinatura():
         q(func.count(Proposta.id), func.coalesce(func.sum(Proposta.valor), 0)).one(),
         q(func.count(GrupoEconomico.id), func.count(GrupoEconomico.classe),
           func.coalesce(func.sum(GrupoEconomico.total_vendas_centavos), 0)).one(),
-        q(func.count(Cliente.id), func.count(Cliente.grupo_id), func.count(Cliente.segmento_id),
-          func.count(Cliente.canal), func.count(Cliente.segmento_validado_em)).one(),
+        q(func.count(Cliente.id), func.count(Cliente.grupo_id), func.count(Cliente.canal)).one(),
         q(func.count(IndicadorRetencao.id), func.max(IndicadorRetencao.data_conversao)).one(),
     )
     return hashlib.sha256(repr([tuple(map(str, p)) for p in partes]).encode()).hexdigest()[:32]

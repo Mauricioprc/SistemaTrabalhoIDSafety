@@ -68,7 +68,7 @@
                     <div class="small text-muted">
                         {{ cliente.grupo.nome if cliente.grupo else 'Grupo não identificado' }}
                         {% if cliente.canal %} · {{ cliente.canal }}{% endif %}
-                        {% if cliente.segmento %} · {{ cliente.segmento.nome }} ({{ cliente.segmento_status }}){% endif %}
+
                     </div>
                     <div class="d-flex flex-wrap gap-1">
                         <span class="badge badge-light border d-inline-flex align-items-center gap-1">

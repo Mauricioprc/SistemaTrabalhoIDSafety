@@ -49,20 +49,6 @@ def test_concentracao_por_grupo_junta_cnpjs_e_exclui_sem_cliente_e_fora_da_janel
     assert concentracao(pedidos, *JANELA, nivel='cnpj')['entidades'] == 3
 
 
-def test_dependencia_por_segmento_separa_fato_proposta_e_sem_segmento():
-    pedidos = [pedido(ATUAL, 600, cliente=1, segmento='Usinas', segmento_validado=True),
-               pedido(ATUAL, 200, cliente=2, segmento='Usinas', segmento_validado=True),
-               pedido(ATUAL, 150, cliente=3, segmento='Mineração', segmento_validado=False),
-               pedido(ATUAL, 50, cliente=4)]
-    r = concentracao(pedidos, *JANELA, nivel='cnpj')
-    usinas = next(l for l in r['por_segmento'] if l['segmento'] == 'Usinas')
-    assert (usinas['status'], usinas['centavos'], usinas['entidades']) == ('fato', 800, 2)
-    assert usinas['percentual'] == 80.0 and usinas['maior_entidade'] == ('C', 1)
-    assert usinas['maior_entidade_percentual_do_segmento'] == 75.0
-    assert r['segmento_centavos'] == {'fato': 800, 'proposta': 150, 'sem_segmento': 50}
-    assert {l['status'] for l in r['por_segmento']} == {'fato', 'proposta', 'sem_segmento'}
-
-
 def test_concentracao_sem_faturamento_declara_a_lacuna():
     r = concentracao([], *JANELA)
     assert r['ranking'] == [] and any('nada a concentrar' in t for t in r['nao_sustenta'])

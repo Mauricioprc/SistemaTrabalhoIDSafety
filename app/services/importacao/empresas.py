@@ -3,7 +3,6 @@ from datetime import datetime
 from app.extensions import db
 from app.models import Cliente
 from app.services.grupos import reajustar_vinculos_grupo
-from app.services.segmentos import sugerir_segmento
 from app.services.importacao.base import ImportadorBase
 from app.services.importacao.parsing import campo, cnpj_limpo
 
@@ -42,7 +41,6 @@ class EmpresasImportador(ImportadorBase):
         cliente.razao_social = razao
         if canal in ('B2B', 'B2O', 'B2D', 'B2C'):
             cliente.canal = canal
-        sugerir_segmento(cliente)
         cliente.telefone = telefone or cliente.telefone
         cliente.vendedor = vendedor or cliente.vendedor
         cliente.emails_cobranca = emails or cliente.emails_cobranca

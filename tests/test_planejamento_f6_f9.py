@@ -1,4 +1,4 @@
-"""F6 (propostas pendentes e retratos), F7 (preço), F8 (unidades) e F9 (canal/segmento). Sintéticos."""
+"""F6 (propostas pendentes e retratos), F7 (preço), F8 (unidades) e F9 (canal). Sintéticos."""
 from datetime import date, datetime
 
 import pytest
@@ -8,7 +8,7 @@ from app.models import Cliente, Proposta, RetratoPropostas
 from app.services.importacao.propostas import importar_propostas
 from app.services.planejamento.base import (ItemVenda, Pedido, PropostaPendente, Unidade, carregar_propostas,
                                             carregar_retrato, carregar_unidades, chave_modelo, listar_retratos)
-from app.services.planejamento.canal_segmento import canal_e_segmento
+from app.services.planejamento.canal import por_canal
 from app.services.planejamento.precos import analise_precos, serie_precos
 from app.services.planejamento.propostas import (movimento_entre_retratos, por_idade, propostas_pendentes,
                                                  serie_de_retratos)
@@ -213,31 +213,25 @@ def test_carregador_de_unidades_so_traz_cadastros_com_grupo(db):
 
 # ---------------------------------------------------------------- F9
 
-def test_canal_e_segmento_fecham_no_total_e_separam_fato_de_proposta():
-    pedidos = [pedido(ATUAL, [('x', 10, 1000)], cliente=1, canal='B2B', segmento='Usinas', segmento_validado=True),
-               pedido(ATUAL, [('x', 5, 500)], cliente=2, canal='B2O', segmento='Mineração', segmento_validado=False),
+def test_canal_fecha_no_total():
+    pedidos = [pedido(ATUAL, [('x', 10, 1000)], cliente=1, canal='B2B'),
+               pedido(ATUAL, [('x', 5, 500)], cliente=2, canal='B2O'),
                pedido(ATUAL, [('x', 2, 200)], cliente=3, canal='B2B'),
                pedido(ATUAL, [('x', 1, 50)], cliente=None),
                pedido(ATUAL, [('x', 1, 70)], cliente=4, canal='XPTO'),
-               pedido(ANTERIOR, [('x', 8, 600)], cliente=1, canal='B2B', segmento='Usinas', segmento_validado=True)]
-    r = canal_e_segmento(pedidos, CORTE, 'cnpj', cobertura_inicio=date(2024, 1, 1))
+               pedido(ANTERIOR, [('x', 8, 600)], cliente=1, canal='B2B')]
+    r = por_canal(pedidos, CORTE, 'cnpj', cobertura_inicio=date(2024, 1, 1))
     atual = r['atual']
     assert atual['total_centavos'] == 1820
     assert sum(d['centavos'] for d in atual['por_canal'].values()) == 1820
-    assert sum(d['centavos'] for d in atual['por_segmento'].values()) == 1820
     assert atual['por_canal']['B2B'] == {'centavos': 1200, 'pares': 12, 'pedidos': 2, 'entidades': 2}
     assert atual['por_canal'][None]['centavos'] == 120  # sem cliente + canal fora do padrão
-    assert atual['por_segmento'][('fato', 'Usinas')]['centavos'] == 1000
-    assert atual['por_segmento'][('proposta', 'Mineração')]['centavos'] == 500
-    assert atual['cruzamento_fato'] == {('B2B', 'Usinas'): {'centavos': 1000, 'pares': 10, 'pedidos': 1, 'entidades': 1}}
     assert r['variacao_canal']['B2B']['delta_centavos'] == 1200 - 600
-    assert r['variacao_segmento'][('fato', 'Usinas')]['variacao'] == pytest.approx(1000 / 600 - 1)
-    assert r['cobertura_segmento_validado'] == pytest.approx(1000 / 1820)
-    assert r['confiavel'] and any('Só segmento validado é fato' in t for t in r['nao_sustenta'])
+    assert r['confiavel']
 
 
-def test_canal_e_segmento_em_grupo_conta_grupos_e_alerta_janela():
+def test_canal_em_grupo_conta_grupos_e_alerta_janela():
     pedidos = [pedido(ATUAL, [('x', 1, 100)], cliente=1, grupo=9, canal='B2B'),
                pedido(ATUAL, [('x', 1, 100)], cliente=2, grupo=9, canal='B2B')]
-    r = canal_e_segmento(pedidos, CORTE, 'grupo', cobertura_inicio=date(2025, 1, 1))
+    r = por_canal(pedidos, CORTE, 'grupo', cobertura_inicio=date(2025, 1, 1))
     assert r['atual']['por_canal']['B2B']['entidades'] == 1 and not r['confiavel']

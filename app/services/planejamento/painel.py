@@ -4,9 +4,8 @@ Cada seção traz `conclusao` (uma frase), o que a tela mostra e `nao_sustenta`.
 ('G:12'); os nomes são resolvidos fora (`nomes_das`), pois dependem do banco."""
 from collections import defaultdict
 
-from app.services.planejamento.base import (chave_entidade, corte_no_ano, janela_12_meses, no_intervalo,
-                                            status_segmento)
-from app.services.planejamento.canal_segmento import canal_e_segmento
+from app.services.planejamento.base import chave_entidade, corte_no_ano, janela_12_meses, no_intervalo
+from app.services.planejamento.canal import por_canal as canal_por_canal
 from app.services.planejamento.carteira import movimento_carteira
 from app.services.planejamento.concentracao import concentracao
 from app.services.planejamento.faturamento import faturamento_por_periodo, sazonalidade
@@ -119,9 +118,6 @@ def _concentracao(pedidos, corte, nivel):
             'tops': {str(n): v for n, v in dados['tops'].items()},
             'entidades_para': {str(p): v for p, v in dados['entidades_para'].items()},
             'ranking': [{**l, 'entidade': chave_texto(l['entidade'])} for l in dados['ranking'][:15]],
-            'por_segmento': [{**{k: v for k, v in l.items() if k != 'maior_entidade'},
-                              'maior_entidade': chave_texto(l['maior_entidade'])} for l in dados['por_segmento'][:8]],
-            'segmento_centavos': dados['segmento_centavos'],
             'conclusao': (f'Os 10 maiores respondem por {pct_simples(topo)} do faturamento dos últimos 12 meses; '
                           f'{dados["entidades_para"][80]} clientes somam 80%.'),
             'nao_sustenta': dados['nao_sustenta']}
@@ -224,7 +220,7 @@ def oportunidades(pedidos, retencao, propostas, unidades, corte, hoje, info, niv
 
 def novos_por_ano(pedidos, corte, nivel='grupo', anos=3):
     """Entidades cuja PRIMEIRA data de conversão cai em cada ano (e que compraram), com a receita
-    até o mesmo dia do corte, por canal e segmento do primeiro pedido."""
+    até o mesmo dia do corte, por canal do primeiro pedido."""
     conversao, primeiro = {}, {}
     for pedido in sorted(pedidos, key=lambda p: (p.data, p.id)):
         if pedido.cliente_id is None:
@@ -242,12 +238,11 @@ def novos_por_ano(pedidos, corte, nivel='grupo', anos=3):
             if pedido.cliente_id is not None:
                 receita[chave_entidade(pedido, nivel)] += pedido.total_centavos
         novos = [e for e, d in conversao.items() if d.year == ano and receita.get(e, 0) > 0]
-        por_canal, por_segmento = defaultdict(lambda: {'qtd': 0, 'centavos': 0}), defaultdict(lambda: {'qtd': 0, 'centavos': 0})
+        por_canal = defaultdict(lambda: {'qtd': 0, 'centavos': 0})
         for e in novos:
-            ref = primeiro[e]
-            for balde in (por_canal[ref.canal or 'sem canal'], por_segmento[(status_segmento(ref), ref.segmento)]):
-                balde['qtd'] += 1
-                balde['centavos'] += receita[e]
+            balde = por_canal[primeiro[e].canal or 'sem canal']
+            balde['qtd'] += 1
+            balde['centavos'] += receita[e]
         total = sum(receita.values())
         soma = sum(receita[e] for e in novos)
         resultado[str(ano)] = {
@@ -255,8 +250,6 @@ def novos_por_ano(pedidos, corte, nivel='grupo', anos=3):
             'media_centavos': round(soma / len(novos)) if novos else None,
             'percentual_do_faturamento': soma / total if total else None,
             'por_canal': dict(por_canal),
-            'por_segmento': sorted(({'segmento': s, 'status': st, **v} for (st, s), v in por_segmento.items()),
-                                   key=lambda x: (-x['centavos'], x['segmento'] or '')),
         }
     janela = janela_12_meses(corte)
     sem_conversao = len({chave_entidade(p, nivel) for p in no_intervalo(pedidos, *janela)
@@ -267,7 +260,7 @@ def novos_por_ano(pedidos, corte, nivel='grupo', anos=3):
 def prospeccao(pedidos, corte, info, nivel='grupo'):
     novos, sem_conversao = novos_por_ano(pedidos, corte, nivel)
     atual = novos[str(corte.year)]
-    canal = canal_e_segmento(pedidos, corte, nivel, cobertura_inicio=info.get('cobertura_inicio'))
+    canal = canal_por_canal(pedidos, corte, nivel, cobertura_inicio=info.get('cobertura_inicio'))
     total = canal['atual']['total_centavos']
 
     def lista(origem, variacao, validos=None):
@@ -279,28 +272,23 @@ def prospeccao(pedidos, corte, info, nivel='grupo'):
         return sorted(itens, key=lambda i: -i['centavos'])
 
     por_canal = [{**i, 'chave': i['chave'] or 'sem canal'} for i in lista(canal['atual']['por_canal'], canal['variacao_canal'])]
-    por_segmento = [{**i, 'status': i['chave'][0], 'segmento': i['chave'][1], 'chave': None}
-                    for i in lista(canal['atual']['por_segmento'], canal['variacao_segmento'])]
-    topo = atual['por_segmento'][0] if atual['por_segmento'] else None
     if atual['qtd']:
         conclusao = (f'Em {corte.year} entraram {atual["qtd"]} clientes novos com compra, média de {brl(atual["media_centavos"])} '
-                     f'e {pct_simples(atual["percentual_do_faturamento"] * 100)} do faturamento até o corte'
-                     + (f'; {topo["segmento"] or "sem segmento"} lidera com {topo["qtd"]}.' if topo else '.'))
+                     f'e {pct_simples(atual["percentual_do_faturamento"] * 100)} do faturamento até o corte.')
     else:
         conclusao = f'Sem clientes novos com compra em {corte.year} (por Dt. Conversão) até o corte.'
     return {
         'corte': _data(corte), 'novos': novos, 'sem_data_conversao': sem_conversao,
         'confiavel': canal['confiavel'], 'aviso': canal['aviso'],
         'janela_atual': _janela(canal['janela_atual']), 'total_centavos': total,
-        'por_canal': por_canal, 'por_segmento': por_segmento[:12],
-        'cobertura_segmento_validado': canal['cobertura_segmento_validado'],
+        'por_canal': por_canal,
         'conclusao': conclusao,
         'nao_sustenta': [
             'O sistema não tem dados de mercado nem lista de prospects: esta tela mostra de onde vieram os clientes que '
             'JÁ entraram e onde o faturamento está, não onde estão os próximos.',
             'Cliente novo é quem tem Dt. Conversão no ano e comprou; quem não tem data de conversão não entra '
             f'({sem_conversao} cliente(s) com compra nos últimos 12 meses sem essa data).',
-            'Canal e segmento do cliente novo são os do primeiro pedido; só segmento validado é fato.',
+            'Canal do cliente novo é o do primeiro pedido.',
         ] + canal['nao_sustenta'][:2],
     }
 

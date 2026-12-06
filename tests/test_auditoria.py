@@ -1,9 +1,9 @@
 import pytest
 from sqlalchemy.exc import DatabaseError, IntegrityError
 
-from app.models import (Cliente, GrupoEconomico, Pedido, Proposta, RegistroAcao, Segmento, SegmentoRegra,
+from app.models import (Cliente, GrupoEconomico, Pedido, Proposta, RegistroAcao,
                         Tarefa, Unidade, Usuario)
-from app.services.segmentos import inferir_todos, normalizar
+from app.utils.texto import normalizar
 from tests.conftest import cria_cliente, cria_proposta
 
 
@@ -146,53 +146,3 @@ def test_usuario_inativo_e_negado_e_registrado(app, db):
 
 def test_normalizar():
     assert normalizar('  São Martinho S/A – Usina ') == 'sao martinho s a usina'
-
-
-def test_dicionario_aplica_ao_grupo_inteiro_e_respeita_validado(db):
-    grupo = GrupoEconomico(codigo='9', nome='SUZANO')
-    db.session.add(grupo)
-    outros = Segmento(nome='Outros')
-    papel = Segmento(nome='Papel e Celulose')
-    mineracao = Segmento(nome='Mineração')
-    db.session.add_all([outros, papel, mineracao, SegmentoRegra(termo='suzano', segmento=papel)])
-    a = cria_cliente(db, '11111111000111', 'FILIAL ALFA LTDA', grupo=grupo)
-    b = cria_cliente(db, '22222222000122', 'FILIAL BETA LTDA', grupo=grupo)
-    validado = cria_cliente(db, '33333333000133', 'FILIAL GAMA', grupo=grupo,
-                            segmento=mineracao, segmento_status='validado')
-    solto = cria_cliente(db, '44444444000144', 'EMPRESA QUALQUER')
-    db.session.commit()
-    inferir_todos()
-    db.session.commit()
-    assert a.segmento.nome == b.segmento.nome == 'Papel e Celulose'
-    assert a.segmento_status == 'proposta'
-    assert validado.segmento.nome == 'Mineração' and validado.segmento_status == 'validado'
-    assert solto.segmento.nome == 'Outros'
-
-
-def test_rotas_do_dicionario(logado, db):
-    papel = Segmento(nome='Papel e Celulose')
-    db.session.add(papel)
-    db.session.commit()
-    assert logado.post('/importacao/segmentos/regras', data={'termo': 'Klabin', 'segmento_id': papel.id}).status_code == 302
-    regra = SegmentoRegra.query.one()
-    assert regra.termo == 'klabin'
-    assert logado.post('/importacao/segmentos/regras', data={'termo': 'ab', 'segmento_id': papel.id}).status_code == 302
-    assert SegmentoRegra.query.count() == 1
-    assert logado.get('/importacao/segmentos').status_code == 200
-    logado.post(f'/importacao/segmentos/regras/{regra.id}/excluir')
-    assert SegmentoRegra.query.count() == 0
-    assert {'criou_regra_segmento', 'excluiu_regra_segmento'} <= {r.acao for r in RegistroAcao.query}
-
-
-def test_dicionario_inicial_idempotente_e_nao_sobrescreve_edicao(app, db):
-    from app.services.segmentos import carregar_dicionario_inicial
-    primeiro = carregar_dicionario_inicial()
-    assert primeiro > 30
-    regra = SegmentoRegra.query.filter_by(termo='suzano').one()
-    outro = Segmento.query.filter_by(nome='Agro').one()
-    regra.segmento = outro
-    db.session.commit()
-    assert carregar_dicionario_inicial() == 0
-    assert SegmentoRegra.query.filter_by(termo='suzano').one().segmento.nome == 'Agro'
-    resultado = app.test_cli_runner().invoke(args=['segmentos', 'carregar-dicionario'])
-    assert resultado.exit_code == 0 and '0 termo(s)' in resultado.output
