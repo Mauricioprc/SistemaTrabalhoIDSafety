@@ -13,6 +13,7 @@ from app.models import Cliente, Proposta
 from app.services.grupos import reajustar_vinculos_grupo
 from app.utils.formatters import limpar_cnpj
 from app.services.importacao.parsing import parse_valor_brl
+from app.services.retrato_propostas import tirar_retrato
 
 
 def _parse_data_proposta(data_str):
@@ -31,7 +32,7 @@ def _campo(row, nome):
     return str(valor).strip()
 
 
-def importar_propostas(arquivo):
+def importar_propostas(arquivo, usuario=None):
     """Processa a planilha de propostas. Retorna dict com as contagens do
     resultado (clientes_novos, propostas_novas, propostas_atualizadas,
     propostas_removidas), igual à mensagem de flash original."""
@@ -120,6 +121,8 @@ def importar_propostas(arquivo):
 
     if clientes_novos:
         reajustar_vinculos_grupo()
+    db.session.flush()
+    tirar_retrato(usuario)  # o relatório só traz pendentes: a foto semanal é o único histórico
     db.session.commit()
 
     return {

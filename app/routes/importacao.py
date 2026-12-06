@@ -9,17 +9,19 @@ from app.permissoes import exigir
 from app.models import (Cliente, ClasseABC, GrupoEconomico, LoteImportacao, PedidoVenda, RazaoSocialAlias,
                         RevisaoRaizCnpj, Segmento, SegmentoRegra)
 from app.services.importacao.curva_abc import CurvaABCImportador
-from app.services.grupos import mesclar_grupos, reajustar_vinculos_grupo, sugestoes_mescla
+from app.services.grupos import desmesclar_grupo, mapa_grupo_final, mesclar_grupos, reajustar_vinculos_grupo, sugestoes_mescla
 from app.services.segmentos import inferir_todos, normalizar
 from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
 from app.services.importacao.retencao import RetencaoImportador
 from app.services.importacao.vendas import importar_vendas, sugerir_cobertura
+from app.services.planejamento.cache import atualizar_apos_importacao
 from app.services.priorizacao import recalcular_todos
 
 bp = Blueprint('importacao', __name__)
 
+FONTES_DO_PLANEJAMENTO = {'retencao', 'curva_abc_grupo', 'empresas'}
 IMPORTADORES = {
     'retencao': ('Retenção', RetencaoImportador),
     'nps': ('NPS', NPSImportador),
@@ -27,6 +29,13 @@ IMPORTADORES = {
     'curva_abc_grupo': ('Curva ABC por grupo', CurvaABCGrupoImportador),
     'empresas': ('Empresas', EmpresasImportador),
 }
+
+
+def _avisar_planejamento():
+    """Recalcula as métricas do planejamento depois de uma importação já gravada; só avisa se falhar."""
+    aviso = atualizar_apos_importacao(g.usuario.nome)
+    if aviso:
+        flash(aviso, 'warning')
 
 
 @bp.route('/importacao')
@@ -53,7 +62,12 @@ def importacao():
         for rev in revisoes_grupo
     }
 
-    return render_template('importacao.html', fontes=IMPORTADORES,
+    mesclados = GrupoEconomico.query.filter(GrupoEconomico.mesclado_em_id.isnot(None)).order_by(GrupoEconomico.nome).all()
+    nomes_finais = {g.id: g.nome for g in GrupoEconomico.query.filter(
+        GrupoEconomico.id.in_(set(mapa_grupo_final().values()))).all()} if mesclados else {}
+    grupos_mesclados = [(g, nomes_finais.get(mapa_grupo_final()[g.id])) for g in mesclados]
+
+    return render_template('importacao.html', fontes=IMPORTADORES, grupos_mesclados=grupos_mesclados,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
                            clientes=clientes,
                            revisoes_grupo=revisoes_grupo,
@@ -88,6 +102,8 @@ def importar(fonte):
                         'sucesso': resultado.sucesso, 'erros': resultado.qtd_erros})
             db.session.commit()
             recalcular_todos()
+        if fonte in FONTES_DO_PLANEJAMENTO:
+            _avisar_planejamento()
 
         msg = (f'{nome_fonte}: {resultado.total_linhas} linha(s) lidas, '
                f'{resultado.sucesso} processada(s), {resultado.qtd_erros} erro(s).')
@@ -195,6 +211,8 @@ def importar_pedidos_venda():
               depois={'arquivo': arquivo.filename, 'pedidos': lote.qtd_pedidos, 'status': lote.status,
                       'duplicado': duplicado, 'erros': len(lote.erros or [])})
     db.session.commit()
+    if not duplicado and lote.status == 'publicado':
+        _avisar_planejamento()
 
     if duplicado:
         flash('Este arquivo já foi publicado. Exibindo o lote original.', 'info')
@@ -256,9 +274,33 @@ def mesclar_grupo(raiz):
         return redirect(url_for('importacao.importacao'))
     registrar('mesclou_grupos', entidade='grupo_economico', entidade_id=id_destino,
               resumo=f'Raiz {raiz}: {len(ids_origem)} grupo(s) mesclado(s) no grupo {id_destino}',
-              antes=antes, depois={'grupo_destino': id_destino})
+              antes=antes, depois={'grupo_destino': id_destino, 'origens': ids_origem,
+                                   'total_vendas_centavos': db.session.get(GrupoEconomico, id_destino).total_vendas_centavos})
     db.session.commit()
+    _avisar_planejamento()
     flash('Grupos mesclados.', 'success')
+    return redirect(url_for('importacao.importacao'))
+
+
+@bp.post('/importacao/grupos/desmesclar/<int:grupo_id>')
+def desmesclar(grupo_id):
+    _autorizar_revisao()
+    try:
+        antes = desmesclar_grupo(grupo_id)
+    except ValueError as erro:
+        db.session.rollback()
+        flash(str(erro), 'danger')
+        return redirect(url_for('importacao.importacao'))
+    destino_final = db.session.get(GrupoEconomico, antes['destino_final']['id'])
+    grupo = db.session.get(GrupoEconomico, grupo_id)
+    registrar('desmesclou_grupo', entidade='grupo_economico', entidade_id=grupo_id,
+              resumo=f'Mesclagem do grupo {grupo_id} desfeita',
+              antes=antes, depois={'grupo': {'id': grupo.id, 'total_vendas_centavos': grupo.total_vendas_centavos},
+                                   'destino_final': {'id': destino_final.id,
+                                                     'total_vendas_centavos': destino_final.total_vendas_centavos}})
+    db.session.commit()
+    _avisar_planejamento()
+    flash(f'Mesclagem do grupo "{grupo.nome}" desfeita.', 'success')
     return redirect(url_for('importacao.importacao'))
 
 

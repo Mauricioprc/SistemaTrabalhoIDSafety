@@ -118,8 +118,8 @@ def test_pagina_de_auditoria_e_filtros(logado, db):
 
 def test_backup_exige_post_e_e_registrado(logado, app, tmp_path):
     assert logado.get('/backup').status_code == 405
-    app.config['BASEDIR'] = str(tmp_path)
-    (tmp_path / 'raizen_gestao.db').write_bytes(b'x')
+    (tmp_path / 'copia.db').write_bytes(b'x')
+    app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{(tmp_path / "copia.db").as_posix()}'
     assert logado.post('/backup').status_code == 200
     assert ('backup', 'banco') in acoes()
 

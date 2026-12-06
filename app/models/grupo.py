@@ -8,6 +8,10 @@ class GrupoEconomico(db.Model):
     janela_inicio = db.Column(db.Date)
     janela_fim = db.Column(db.Date)
     classe = db.Column(db.String(1))
+    # Total que o CSV da Curva ABC traz para este grupo (sem origens mescladas).
+    # total_vendas_centavos = próprio + próprios dos descendentes mesclados; é
+    # sempre recalculado a partir daqui (services.grupos.recalcular_totais_grupos).
+    total_proprio_centavos = db.Column(db.Integer)
     total_vendas_centavos = db.Column(db.Integer)
     percentual_individual = db.Column(db.Float)
     percentual_acumulado = db.Column(db.Float)

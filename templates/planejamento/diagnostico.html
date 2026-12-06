@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% from 'planejamento/_macros.html' import topo, limites, sem_calculo %}
+{% block title %}Diagnóstico · Planejamento{% endblock %}
+{% block content %}
+{{ topo('Diagnóstico', 'diagnostico', d.conclusao if d else None, linha, desatualizado) }}
+{% if not d %}{{ sem_calculo() }}
+{% else %}
+{% if d.erro %}<div class="alert alert-danger">{{ d.erro }}</div>{% else %}
+
+<div class="card p-3 mb-3">
+    <h2 class="h6">Faturamento por mês (com IPI)</h2>
+    <canvas id="graficoMensal" style="max-height: 280px;" aria-label="Faturamento mensal por ano"></canvas>
+    <p class="small text-muted mb-0 mt-2">Mês marcado como parcial ainda não terminou no corte. Mesmo período: {{ d.no_corte | length }} ano(s) comparados até {{ d.corte[8:10] }}/{{ d.corte[5:7] }}.</p>
+</div>
+
+<div class="row g-3 mb-3">
+    {% for ano in d.anos %}
+    <div class="col-6 col-md-3"><div class="card p-3 h-100"><div class="small text-muted">{{ ano }} até {{ d.corte[8:10] }}/{{ d.corte[5:7] }}</div>
+        <div class="fs-5 fw-bold">{{ d.no_corte[ano | string] | brl }}</div></div></div>
+    {% endfor %}
+    <div class="col-6 col-md-3"><div class="card p-3 h-100"><div class="small text-muted">Variação no mesmo período</div>
+        <div class="fs-5 fw-bold">{{ d.variacao_no_corte | pct_sinal }}</div></div></div>
+</div>
+
+{% set p = d.ponte %}
+<div class="card p-3 mb-3"><h2 class="h6">Ponte {{ p.ano_base }} → {{ p.ano_comp }}: de onde veio a variação</h2>
+{% if p.erro %}<div class="text-muted">{{ p.erro }}</div>{% else %}
+    <p class="mb-2">{{ p.conclusao }}</p>
+    <table class="table table-sm align-middle w-auto">
+        <tbody>
+        <tr><td>Faturamento {{ p.ano_base }} (mesmo corte)</td><td class="text-end">{{ p.total_base | brl }}</td></tr>
+        {% for chave, rotulo in [('novas', 'Combinações cliente-modelo novas'), ('perdidas', 'Combinações perdidas'), ('volume', 'Volume (mesmo preço)'), ('preco_mix', 'Preço e mix'), ('arredondamento', 'Arredondamento do cabeçalho')] %}
+        <tr><td>{{ rotulo }}</td><td class="text-end {% if p.baldes[chave] < 0 %}text-danger{% endif %}">{{ p.baldes[chave] | brl }}</td></tr>
+        {% endfor %}
+        <tr class="fw-bold"><td>Faturamento {{ p.ano_comp }}</td><td class="text-end">{{ p.total_comp | brl }}</td></tr>
+        </tbody></table>
+    <details><summary class="small">Maiores efeitos individuais</summary>
+        <table class="table table-sm small mt-2"><thead><tr><th>Cliente</th><th>Modelo</th><th>Efeito</th><th class="text-end">Valor</th></tr></thead><tbody>
+        {% for e in p.maiores_efeitos %}<tr><td>{{ nomes.get(e.entidade, e.entidade) }}</td><td>{{ e.modelo.split('|')[-1] }}</td><td>{{ e.balde }}</td>
+            <td class="text-end">{{ e.centavos | brl }}</td></tr>{% endfor %}
+        </tbody></table></details>
+    {{ limites(p.nao_sustenta) }}
+{% endif %}</div>
+
+{% set c = d.concentracao %}
+<div class="card p-3 mb-3"><h2 class="h6">Concentração (últimos 12 meses)</h2>
+{% if c.erro %}<div class="text-muted">{{ c.erro }}</div>{% else %}
+    <p class="mb-2">{{ c.conclusao }}</p>
+    {% if c.ranking %}
+    <table class="table table-sm align-middle"><thead><tr><th>#</th><th>Cliente (grupo)</th><th class="text-end">Faturamento</th><th class="text-end">%</th><th class="text-end">% acum.</th></tr></thead><tbody>
+    {% for l in c.ranking %}<tr><td>{{ l.posicao }}</td><td>{{ nomes.get(l.entidade, l.entidade) }}</td><td class="text-end">{{ l.centavos | brl }}</td>
+        <td class="text-end">{{ l.percentual | pct }}</td><td class="text-end">{{ l.percentual_acumulado | pct }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small text-muted mb-0">{% for n, t in c.tops.items() %}Top {{ n }}: {{ t.percentual | pct }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% endif %}
+    {{ limites(c.nao_sustenta) }}
+{% endif %}</div>
+
+{% set m = d.carteira %}
+<div class="card p-3 mb-3"><h2 class="h6">Movimento da carteira (12 meses contra os 12 anteriores)</h2>
+{% if m.erro %}<div class="text-muted">{{ m.erro }}</div>{% else %}
+    <p class="mb-2">{{ m.conclusao }}</p>
+    {% if m.aviso %}<div class="alert alert-warning small">{{ m.aviso }}</div>{% endif %}
+    <table class="table table-sm align-middle"><thead><tr><th>Situação</th><th class="text-end">Clientes</th><th class="text-end">Anterior</th><th class="text-end">Atual</th><th class="text-end">Variação</th></tr></thead><tbody>
+    {% for s, rotulo in STATUS_CARTEIRA.items() %}{% set r = m.resumo[s] %}
+    {% if r.entidades %}<tr><td>{{ rotulo }}</td><td class="text-end">{{ r.entidades }}</td><td class="text-end">{{ r.anterior | brl }}</td>
+        <td class="text-end">{{ r.atual | brl }}</td><td class="text-end {% if r.delta < 0 %}text-danger{% endif %}">{{ r.delta | brl }}</td></tr>{% endif %}
+    {% endfor %}
+    </tbody></table>
+    <details><summary class="small">Maiores movimentos individuais</summary>
+        <table class="table table-sm small mt-2"><thead><tr><th>Cliente</th><th>Situação</th><th class="text-end">Anterior</th><th class="text-end">Atual</th></tr></thead><tbody>
+        {% for l in m.maiores %}<tr><td>{{ nomes.get(l.entidade, l.entidade) }}</td><td>{{ STATUS_CARTEIRA[l.status] }}</td>
+            <td class="text-end">{{ l.centavos_anterior | brl }}</td><td class="text-end">{{ l.centavos_atual | brl }}</td></tr>{% endfor %}
+        </tbody></table></details>
+    <p class="small text-muted mb-0 mt-2">{{ m.premissa }}</p>
+    {{ limites(m.nao_sustenta) }}
+{% endif %}</div>
+{{ limites(d.nao_sustenta, 'Sobre os dados deste diagnóstico') }}
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if d and not d.erro %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const mensal = {{ d.mensal | tojson }};
+    const cores = ['#9aa5b1', '#333333', '#108b20'];
+    const anos = Object.keys(mensal);
+    new Chart(document.getElementById('graficoMensal'), {
+        type: 'line',
+        data: {labels: {{ MESES | tojson }}, datasets: anos.map((ano, i) => ({
+            label: ano, borderColor: cores[i + (3 - anos.length)], backgroundColor: cores[i + (3 - anos.length)], tension: 0.2,
+            data: mensal[ano].map(m => m.centavos / 100),
+            pointStyle: mensal[ano].map(m => m.parcial ? 'triangle' : 'circle'),
+            pointRadius: mensal[ano].map(m => m.parcial ? 7 : 3)}))},
+        options: {plugins: {tooltip: {callbacks: {label: c => c.dataset.label + ': R$ ' + c.parsed.y.toLocaleString('pt-BR', {minimumFractionDigits: 2})}}},
+                  scales: {y: {ticks: {callback: v => 'R$ ' + (v / 1000).toLocaleString('pt-BR') + ' mil'}}}}
+    });
+</script>
+{% endif %}
+{% endblock %}

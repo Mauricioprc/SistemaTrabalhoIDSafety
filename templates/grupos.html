@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1 class="h3">Grupos econômicos</h1>
+<p class="text-muted">
+    {{ itens | length }} grupo(s) ativo(s){% if busca %} para "{{ busca }}"{% endif %}. Marque os grupos que são a mesma
+    empresa, escolha o grupo que fica (destino) e mescle. Nada é mesclado sem a sua confirmação, e dá para desfazer
+    em <a href="{{ url_for('importacao.importacao') }}">Importação</a>. Classe (A até 80% acumulado, B até 95%, C o resto) e
+    percentuais são recalculados a partir dos totais a cada importação e mesclagem.
+</p>
+
+<form method="get" class="row g-2 mb-3" role="search">
+    <div class="col-auto"><input type="search" name="busca" value="{{ busca }}" class="form-control form-control-sm"
+                                 placeholder="Buscar pelo nome do grupo" aria-label="Buscar pelo nome do grupo"></div>
+    <div class="col-auto">
+        <button class="btn btn-sm btn-primary-custom">Buscar</button>
+        {% if busca %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('grupos.grupos') }}">Limpar</a>{% endif %}
+    </div>
+</form>
+
+{% if sugestoes %}
+<div class="card p-3 mb-3" id="sugestoes">
+    <h2 class="h6"><span class="badge text-bg-warning">SUGESTÃO</span> Grupos com o mesmo nome (grafia diferente)</h2>
+    <p class="small text-muted mb-2">Só uma pista pelo nome. Confira os CNPJs antes de mesclar.</p>
+    <ul class="mb-0">
+        {% for conjunto in sugestoes %}
+        <li>
+            {% for grupo in conjunto %}{{ grupo.nome }} <span class="text-muted">(id {{ grupo.id }})</span>{% if not loop.last %} · {% endif %}{% endfor %}
+            — <a href="{{ url_for('grupos.grupos', busca=conjunto[0].nome, marcar=conjunto | map(attribute='id') | join(',')) }}">marcar para revisar</a>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<form method="post" action="{{ url_for('grupos.mesclar') }}" id="form-mesclar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <table class="table table-sm align-middle">
+        <thead><tr><th>Mesclar</th><th>Destino</th><th>Grupo</th><th>Classe</th><th class="text-end">CNPJs</th><th class="text-end">Total (c/ IPI)</th><th class="text-end">% indiv.</th><th class="text-end">% acum.</th></tr></thead>
+        <tbody>
+        {% for item in itens %}
+        {% set grupo = item.grupo %}
+        <tr>
+            <td><input type="checkbox" name="grupos_origem" value="{{ grupo.id }}" data-nome="{{ grupo.nome }}"
+                       {% if grupo.id in marcados %}checked{% endif %} aria-label="Mesclar {{ grupo.nome }}"></td>
+            <td><input type="radio" name="grupo_destino" value="{{ grupo.id }}" data-nome="{{ grupo.nome }}" required
+                       aria-label="Destino {{ grupo.nome }}"></td>
+            <td>{{ grupo.nome }} <span class="text-muted">(id {{ grupo.id }})</span>
+                {% if grupo.id in marcados %}<span class="badge text-bg-warning">SUGESTÃO</span>{% endif %}</td>
+            <td>{{ grupo.classe or '—' }}</td>
+            <td class="text-end">{{ item.qtd_cnpjs }}</td>
+            <td class="text-end">{% if grupo.total_vendas_centavos is not none %}{{ (grupo.total_vendas_centavos / 100) | moeda }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if grupo.percentual_individual is not none %}{{ '%.2f' | format(grupo.percentual_individual) | replace('.', ',') }}%{% else %}—{% endif %}</td>
+            <td class="text-end">{% if grupo.percentual_acumulado is not none %}{{ '%.2f' | format(grupo.percentual_acumulado) | replace('.', ',') }}%{% else %}—{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-muted">Nenhum grupo encontrado.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% if itens %}<button class="btn btn-primary-custom">Mesclar selecionados no destino</button>{% endif %}
+</form>
+
+<script>
+    document.getElementById('form-mesclar').addEventListener('submit', (evento) => {
+        const form = evento.target;
+        const destino = form.querySelector('input[name=grupo_destino]:checked');
+        const origens = [...form.querySelectorAll('input[name=grupos_origem]:checked')]
+            .filter((caixa) => destino && caixa.value !== destino.value);
+        if (!destino || !origens.length) {
+            evento.preventDefault();
+            alert('Escolha o grupo destino e marque ao menos um outro grupo para mesclar nele.');
+            return;
+        }
+        if (!confirm('Mesclar em "' + destino.dataset.nome + '":\n- ' + origens.map((c) => c.dataset.nome).join('\n- '))) {
+            evento.preventDefault();
+        }
+    });
+</script>
+{% endblock %}

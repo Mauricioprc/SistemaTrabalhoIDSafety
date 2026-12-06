@@ -1,0 +1,45 @@
+{% macro abas(ativa) %}
+<ul class="nav nav-pills mb-3 flex-wrap gap-1" aria-label="Telas do planejamento">
+    {% for chave, endpoint, rotulo in [('diagnostico', 'planejamento.diagnostico', 'Diagnóstico'),
+        ('oportunidades', 'planejamento.oportunidades', 'Oportunidades'),
+        ('plano', 'planejamento.plano_clientes', 'Plano por cliente'),
+        ('prospeccao', 'planejamento.prospeccao', 'Prospecção'),
+        ('metas', 'planejamento.metas', 'Metas'),
+        ('cronograma', 'planejamento.cronograma', 'Cronograma')] %}
+    <li class="nav-item"><a class="nav-link{% if ativa == chave %} active{% endif %}"
+        {% if ativa == chave %}aria-current="page" style="background: var(--primary);"{% else %}style="color: var(--primary) !important;"{% endif %}
+        href="{{ url_for(endpoint) }}">{{ rotulo }}</a></li>
+    {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro topo(titulo, ativa, conclusao, linha=none, desatualizado=false, calculado=true) %}
+<h1 class="h3 mb-1">{{ titulo }} <span class="text-muted fs-6">Planejamento {{ ano_plano }}</span></h1>
+{{ abas(ativa) }}
+{% if conclusao %}<p class="lead fw-semibold mb-3" id="conclusao">{{ conclusao }}</p>{% endif %}
+{% if calculado %}
+<div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-3">
+    {% if linha %}
+    <span>Calculado em {{ linha.calculado_em.strftime('%d/%m/%Y %H:%M') }} UTC, corte {{ linha.corte.strftime('%d/%m/%Y') }} (último dia completo importado).</span>
+    {% endif %}
+    {% if desatualizado %}<span class="badge badge-soft-warning">DESATUALIZADO</span>
+    <span>Os dados mudaram depois deste cálculo.</span>{% endif %}
+    <form method="post" action="{{ url_for('planejamento.recalcular') }}" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-primary-custom py-0">Recalcular agora</button></form>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro limites(lista, titulo='O que estes números não sustentam') %}
+{% if lista %}
+<details class="card p-3 mb-3"><summary class="fw-semibold">{{ titulo }}</summary>
+    <ul class="small text-muted mb-0 mt-2">{% for item in lista %}<li>{{ item }}</li>{% endfor %}</ul></details>
+{% endif %}
+{% endmacro %}
+
+{% macro sem_calculo() %}
+<div class="alert alert-warning">Ainda não há métricas calculadas. Importe os pedidos (Importação) ou use "Recalcular agora".</div>
+{% endmacro %}
+
+{% macro nome(nomes, chave) %}{{ nomes.get(chave, chave) }}{% endmacro %}

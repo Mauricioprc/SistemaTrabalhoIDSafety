@@ -1,0 +1,9 @@
+<form method="post" class="row g-2 mt-1 mb-2" action="{{ url_for('planejamento.marco_editar', marco_id=m.id) if m else url_for('planejamento.marco_novo') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-5"><input class="form-control form-control-sm" name="titulo" maxlength="150" required value="{{ m.titulo if m else '' }}" placeholder="Marco" aria-label="Marco"></div>
+    <div class="col-md-2"><select name="mes" class="form-select form-select-sm" aria-label="Mês">{% for i in range(1, 13) %}<option value="{{ i }}" {% if m and m.mes == i %}selected{% endif %}>{{ MESES[i - 1] }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><select name="status" class="form-select form-select-sm" aria-label="Situação">{% for k, r in STATUS.items() %}<option value="{{ k }}" {% if m and m.status == k %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><input class="form-control form-control-sm" name="responsavel" maxlength="100" value="{{ m.responsavel if m and m.responsavel else '' }}" placeholder="Responsável" aria-label="Responsável"></div>
+    <div class="col-md-6"><input class="form-control form-control-sm" name="descricao" maxlength="500" value="{{ m.descricao if m and m.descricao else '' }}" placeholder="Descrição (opcional)" aria-label="Descrição"></div>
+    <div class="col-12"><button class="btn btn-sm btn-primary-custom">Salvar</button></div>
+</form>

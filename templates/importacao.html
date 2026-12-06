@@ -105,6 +105,27 @@
 </script>
 
 <a href="{{ url_for('importacao.segmentos') }}">Revisar segmentos</a>
+{% if grupos_mesclados %}
+<h2 class="h5 mt-4">Grupos mesclados</h2>
+<table class="table table-sm align-middle">
+    <thead><tr><th>Grupo</th><th>Mesclado em</th><th></th></tr></thead>
+    <tbody>
+        {% for grupo, destino_final in grupos_mesclados %}
+        <tr>
+            <td>{{ grupo.nome }} <span class="text-muted">(id {{ grupo.id }})</span></td>
+            <td>{{ destino_final }}</td>
+            <td>
+                <form method="post" action="{{ url_for('importacao.desmesclar', grupo_id=grupo.id) }}"
+                      onsubmit="return confirm('Desfazer a mesclagem deste grupo?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-sm btn-outline-secondary">Desfazer mesclagem</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
 {% if revisoes_grupo %}
 <h2 class="h5 mt-4">Raízes de CNPJ com grupos conflitantes</h2>
 {% for revisao in revisoes_grupo %}

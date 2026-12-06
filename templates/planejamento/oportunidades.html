@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% from 'planejamento/_macros.html' import topo, limites, sem_calculo %}
+{% block title %}Oportunidades · Planejamento{% endblock %}
+{% block content %}
+{{ topo('Ranking de oportunidades', 'oportunidades', d.conclusao if d else None, linha, desatualizado) }}
+{% if not d %}{{ sem_calculo() }}
+{% elif d.erro %}<div class="alert alert-danger">{{ d.erro }}</div>
+{% else %}
+{% for aviso in d.avisos %}<div class="alert alert-warning small">{{ aviso }}</div>{% endfor %}
+<div class="card p-3 mb-3"><h2 class="h6">Quantos clientes têm cada sinal</h2>
+    <div class="d-flex flex-wrap gap-2">
+        {% for tipo, rotulo in ROTULOS_SINAL.items() %}{% set s = d.por_sinal.get(tipo) %}
+        <a class="badge {% if sinal == tipo %}text-bg-dark{% else %}badge-light{% endif %} text-decoration-none"
+           href="{{ url_for('planejamento.oportunidades', sinal=tipo, ordem=ordem) }}">{{ rotulo }}: {{ s.entidades if s else 0 }}</a>
+        {% endfor %}
+        {% if sinal or busca %}<a class="small" href="{{ url_for('planejamento.oportunidades') }}">limpar filtros</a>{% endif %}
+    </div>
+</div>
+<form method="get" class="row g-2 mb-3" role="search">
+    <input type="hidden" name="sinal" value="{{ sinal }}">
+    <div class="col-auto"><input type="search" name="busca" value="{{ busca }}" class="form-control form-control-sm" placeholder="Buscar cliente" aria-label="Buscar cliente"></div>
+    <div class="col-auto"><select name="ordem" class="form-select form-select-sm" aria-label="Ordem">
+        <option value="recuperavel" {% if ordem == 'recuperavel' %}selected{% endif %}>Ordenar por "em jogo"</option>
+        <option value="exposto" {% if ordem == 'exposto' %}selected{% endif %}>Ordenar por "exposto"</option></select></div>
+    <div class="col-auto"><button class="btn btn-sm btn-primary-custom">Aplicar</button></div>
+</form>
+<div class="table-responsive"><table class="table table-sm align-middle">
+    <thead><tr><th>Cliente (grupo)</th><th>Classe</th><th class="text-end">12m atual</th><th class="text-end">12m anterior</th><th class="text-end">Em jogo</th><th class="text-end">Exposto</th><th>Sinais</th></tr></thead>
+    <tbody>
+    {% for l in linhas %}
+    <tr><td>{{ nomes.get(l.entidade, l.entidade) }}</td><td>{{ l.classe or '—' }}</td>
+        <td class="text-end">{{ l.faturamento_atual | brl }}</td><td class="text-end">{{ l.faturamento_anterior | brl }}</td>
+        <td class="text-end">{{ l.recuperavel | brl }}</td><td class="text-end">{{ l.exposto | brl }}</td>
+        <td>{% for s in l.sinais %}<span class="badge {% if s.tipo in ('perdido','em_queda','risco_parou','risco_volume','risco_ambos','reajuste_com_queda') %}badge-soft-danger{% elif s.tipo in ('proposta','unidades') %}badge-soft-info{% else %}badge-soft-warning{% endif %}"
+            title="{{ s.detalhe or '' }}">{{ s.rotulo }}{% if s.detalhe %} · {{ s.detalhe }}{% endif %}</span> {% endfor %}</td></tr>
+    {% else %}<tr><td colspan="7" class="text-muted">Nenhum cliente nesse filtro.</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+{% if d.truncado %}<p class="small text-muted">Mostrando os {{ d.linhas | length }} primeiros de {{ d.total_entidades }}.</p>{% endif %}
+<div class="card p-3 mb-3"><h2 class="h6">Como ler</h2><p class="small mb-0">{{ d.como_ler }}</p></div>
+{{ limites(d.nao_sustenta) }}
+{% endif %}
+{% endblock %}
