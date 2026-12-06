@@ -53,24 +53,22 @@ FONTES = (
     ),
     Fonte(
         chave='vendas', titulo='Pedidos aprovados',
-        resumo='Todos os pedidos aprovados, com os itens. É a base do faturamento, '
-               'do ticket médio e das metas.',
-        filtros=(Filtro('Período', 'O intervalo inteiro, sem pular meses'),
+        resumo='A base do faturamento, dos pedidos, do ticket e das metas. Exporte um arquivo por ano '
+               'e importe cada um aqui. Um ano não apaga o outro.',
+        filtros=(Filtro('Período', 'Um ano inteiro (01/01 a 31/12)', obrigatorio=True),
                  Filtro('Detalhe', 'Pedido com itens')),
-        endpoint='importacao.importar_pedidos_venda', pede_periodo=True,
-        alerta='As datas precisam ser exatamente as do relatório exportado. '
-               'Ao escolher o arquivo, o sistema já sugere as datas.',
-        detalhes=('Colunas usadas: Nº Pedido, Tipo, CNPJ/CPF, Empresa, Vendedor, Item, Qtd, '
-                  'Valor e Data Aprovação.',
-                  'Pedido que já estava no sistema dentro do período e não veio no arquivo fica '
-                  'marcado como ausente. Por isso o período tem de estar completo.',
+        endpoint='importacao.importar_pedidos_venda',
+        alerta='Para ter a comparação com o ano anterior, importe pelo menos os dois últimos anos.',
+        detalhes=('O sistema descobre o ano pelas datas do arquivo. Reimportar um ano atualiza só aquele ano.',
+                  'Pedido daquele ano que já estava no sistema e não veio no arquivo fica marcado como '
+                  'ausente e sai dos números (o sistema entende que foi cancelado).',
                   'Se o arquivo tiver erro, nada é gravado: o sistema mostra o que corrigir.',
-                  'Importar o mesmo arquivo duas vezes não duplica nada.'),
+                  'Importar o mesmo arquivo duas vezes não duplica nada.',
+                  'Colunas usadas: Nº Pedido, Tipo, CNPJ/CPF, Empresa, Vendedor, Item, Qtd, Valor e Data Aprovação.'),
     ),
     Fonte(
         chave='curva_abc_grupo', titulo='Curva ABC por grupo econômico',
-        resumo='Quanto cada grupo econômico comprou nos últimos 12 meses e a classe A, B ou C. '
-               'Também diz a qual grupo cada CNPJ pertence.',
+        resumo='Diz a qual grupo econômico cada CNPJ pertence. É o que junta as unidades no painel.',
         filtros=(Filtro('Período', 'Anual'), Filtro('Canal', 'Todos'),
                  Filtro('Classificação', 'Todas', obrigatorio=True),
                  Filtro('Grupo econômico', 'Ver por grupo')),
@@ -85,21 +83,8 @@ FONTES = (
                   'corrija no sistema da ID e importe de novo.'),
     ),
     Fonte(
-        chave='curva_abc', titulo='Curva ABC por cliente',
-        resumo='A mesma curva, mas cliente por cliente. Mostra quem subiu ou caiu de classe.',
-        filtros=(Filtro('Período', 'Anual'), Filtro('Canal', 'Todos'),
-                 Filtro('Classificação', 'Todas', obrigatorio=True)),
-        endpoint='importacao.importar', endpoint_args={'fonte': 'curva_abc'},
-        pede_periodo=True,
-        alerta='Use Classificação "Todas", senão os clientes B e C ficam de fora.',
-        detalhes=('Colunas usadas: Razão Social, CNPJ/CPF (quando houver), Classe, Total Vendas, '
-                  '% Individual e % Acumulado.',
-                  'Quando o nome não bate com nenhum cliente, ele aparece em '
-                  '"Precisa da sua atenção" para você escolher o cliente certo.'),
-    ),
-    Fonte(
         chave='retencao', titulo='Retenção',
-        resumo='Termômetro de cada cliente: quem está comprando no ritmo de sempre e quem parou.',
+        resumo='Termômetro de cada cliente: quem está no ritmo de sempre e quem parou. Alimenta a tela Em risco.',
         filtros=(Filtro('Período', 'Não tem: vem todo o histórico até hoje'),
                  Filtro('Canal', 'Todos'), Filtro('Termômetro', 'Todos'),
                  Filtro('Estrelas', 'Todas'), Filtro('Situação', 'Todas')),
@@ -112,7 +97,7 @@ FONTES = (
     ),
     Fonte(
         chave='propostas', titulo='Propostas pendentes',
-        resumo='Propostas ainda não aprovadas. Alimenta a tela de Propostas paradas.',
+        resumo='Propostas ainda não aprovadas. Alimenta o painel e a tela de Propostas pendentes.',
         filtros=(Filtro('Filtro', 'Nenhum: o relatório já traz todas as pendentes'),),
         endpoint='importacao.importar_propostas', campo_arquivo='planilha',
         aceita='.csv,.xlsx,.xls',
@@ -126,6 +111,19 @@ FONTES = (
 )
 
 OUTRAS_FONTES = (
+    Fonte(
+        chave='curva_abc', titulo='Curva ABC por cliente (opcional)',
+        resumo='A mesma curva, cliente por cliente. O painel não precisa dela: o faturamento por CNPJ sai dos pedidos.',
+        filtros=(Filtro('Período', 'Anual'), Filtro('Canal', 'Todos'),
+                 Filtro('Classificação', 'Todas', obrigatorio=True)),
+        endpoint='importacao.importar', endpoint_args={'fonte': 'curva_abc'},
+        pede_periodo=True,
+        alerta='Use Classificação "Todas", senão os clientes B e C ficam de fora.',
+        detalhes=('Colunas usadas: Razão Social, CNPJ/CPF (quando houver), Classe, Total Vendas, '
+                  '% Individual e % Acumulado.',
+                  'Quando o nome não bate com nenhum cliente, ele aparece em '
+                  '"Precisa da sua atenção" para você escolher o cliente certo.'),
+    ),
     Fonte(
         chave='nps', titulo='NPS (opcional)',
         resumo='Notas de satisfação dos clientes. Não entra no planejamento.',

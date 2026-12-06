@@ -69,7 +69,7 @@ def test_recalcular_grava_as_tres_secoes_com_a_ponte_fechada(app, dados):
     linha = cache.recalcular('Maurício')
     assert linha.corte == date(2026, 12, 2) and linha.calculado_por == 'Maurício'
     d = linha.dados
-    assert not any('erro' in d[s] for s in ('diagnostico', 'oportunidades', 'prospeccao'))
+    assert not any('erro' in d[s] for s in ('diagnostico', 'oportunidades', 'prospeccao', 'bi'))
     ponte = d['diagnostico']['ponte']
     assert ponte['total_comp'] - ponte['total_base'] == ponte['variacao']
     assert sum(ponte['baldes'].values()) == ponte['variacao']
@@ -141,10 +141,34 @@ def test_prospeccao_sem_data_de_conversao_avisa_e_nao_inventa(app, dados):
     assert any('lista de prospects' in t for t in d['nao_sustenta'])
 
 
-# ---------------------------------------------------------------- telas
+# ---------------------------------------------------------------- painel (BI)
+
+def test_bi_kpis_mensal_top_e_risco(app, dados):
+    bi = cache.recalcular().dados['bi']
+    assert bi['corte'] == '2026-12-02' and set(bi['por_canal']) == {'todos'}
+    k = bi['por_canal']['todos']['kpis']
+    # 2026 até 02/12: A 11 x 1.000 + B 11 x 300; 2025 até 02/12: A 11 x 1.000 + B 11 x 500 + C 6 x 100
+    assert (k['faturamento']['valor'], k['faturamento']['anterior']) == (1430000, 1710000)
+    assert (k['pedidos']['valor'], k['pedidos']['anterior']) == (22, 28)
+    assert k['ticket']['valor'] == round(1430000 / 22)
+    mensal = bi['por_canal']['todos']['mensal']
+    assert mensal['atual'][0] == 130000 and mensal['atual'][11] == 0 and mensal['anterior'][11] == 150000
+    assert mensal['mes_parcial'] == 12  # o pedido de 03/12 fica fora: o corte é 02/12
+    top = bi['por_canal']['todos']['top']
+    assert top[0]['entidade'] == f'G:{dados["A"].id}' and top[1]['variacao'] < 0
+    linhas_produto = bi['por_canal']['todos']['linhas_produto']
+    assert linhas_produto[0]['nome'].startswith('ID SAFETY') and linhas_produto[1]['centavos'] == 0
+    risco = {l['entidade']: l for l in bi['risco']['linhas']}
+    cliente_b = PedidoVenda.query.filter_by(total_com_ipi_centavos=30000).first().cliente_id
+    cliente_c = PedidoVenda.query.filter_by(total_com_ipi_centavos=10000).first().cliente_id
+    assert risco[f'C:{cliente_c}']['motivo'] == 'parou' and risco[f'C:{cliente_c}']['em_jogo'] == 60000
+    assert risco[f'C:{cliente_b}']['motivo'] == 'queda' and risco[f'C:{cliente_b}']['em_jogo'] == 550000 - 380000
+    assert bi['propostas']['qtd'] == 2 and bi['propostas']['centavos'] == 130000
+    assert {l['entidade'] for l in bi['clientes']['grupo']} == {f'G:{dados[c].id}' for c in 'ABC'}
+
 
 TELAS = ['/planejamento/', '/planejamento/oportunidades', '/planejamento/prospeccao', '/planejamento/plano-clientes',
-         '/planejamento/metas', '/planejamento/cronograma']
+         '/planejamento/metas', '/planejamento/cronograma', '/', '/em-risco', '/clientes', '/conferencia']
 
 
 @pytest.mark.parametrize('url', TELAS)
@@ -153,34 +177,46 @@ def test_telas_exigem_login(client, url):
     assert resposta.status_code == 302 and '/login' in resposta.headers['Location']
 
 
-@pytest.mark.parametrize('url', TELAS)
+@pytest.mark.parametrize('url', ['/', '/em-risco', '/clientes', '/clientes?nivel=cnpj', '/conferencia',
+                                 '/planejamento/plano-clientes', '/planejamento/metas', '/planejamento/cronograma'])
 def test_telas_abrem_sem_dados_e_sem_calculo(logado, app, url):
     assert logado.get(url).status_code == 200
 
 
-def test_telas_precalculadas_pedem_calculo_quando_nao_ha_cache(logado, app, dados):
-    for url in ('/planejamento/', '/planejamento/oportunidades', '/planejamento/prospeccao'):
-        assert 'Ainda não há métricas' in logado.get(url).get_data(as_text=True)
+@pytest.mark.parametrize('antiga, nova', [('/planejamento/', '/'), ('/planejamento/oportunidades', '/em-risco'),
+                                          ('/planejamento/prospeccao', '/'), ('/radar', '/em-risco')])
+def test_telas_antigas_levam_ao_painel(logado, antiga, nova):
+    resposta = logado.get(antiga)
+    assert resposta.status_code == 302 and resposta.headers['Location'].endswith(nova)
 
 
-def test_telas_com_dados_abrem_com_conclusao_e_nomes(logado, app, dados):
+def test_painel_pede_importacao_quando_nao_ha_cache(logado, app, dados):
+    for url in ('/', '/em-risco', '/clientes'):
+        assert 'Importar relatórios' in logado.get(url).get_data(as_text=True)
+
+
+def test_telas_do_bi_com_dados(logado, app, dados):
     cache.recalcular()
-    texto = logado.get('/planejamento/').get_data(as_text=True)
-    assert 'Até 02/12/2026, 2026 faturou' in texto and 'Ponte 2025' in texto and 'Grupo A' in texto
-    assert 'DESATUALIZADO' not in texto
-    texto = logado.get('/planejamento/oportunidades').get_data(as_text=True)
-    assert 'Grupo C' in texto and 'Parou de comprar' in texto and 'não é previsão' in texto
-    assert 'Grupo C' in logado.get('/planejamento/oportunidades?sinal=perdido').get_data(as_text=True)
-    assert 'Grupo C' not in logado.get('/planejamento/oportunidades?sinal=unidades').get_data(as_text=True)
-    assert 'Grupo B' in logado.get('/planejamento/oportunidades?busca=grupo b&ordem=exposto').get_data(as_text=True)
-    assert 'Sem clientes novos' in logado.get('/planejamento/prospeccao').get_data(as_text=True)
+    texto = logado.get('/').get_data(as_text=True)
+    assert 'Visão geral comercial' in texto and 'Grupo A' in texto and 'Cliente C' in texto
+    assert 'Dados mudaram' not in texto
+    texto = logado.get('/em-risco').get_data(as_text=True)
+    assert 'Cliente C' in texto and 'Parou de comprar' in texto and 'Cliente B' in texto
+    assert 'Cliente B' not in logado.get('/em-risco?motivo=parou').get_data(as_text=True)
+    assert 'Cliente C' not in logado.get('/em-risco?busca=cliente b').get_data(as_text=True)
+    texto = logado.get('/clientes').get_data(as_text=True)
+    assert 'Grupo A' in texto and 'Grupo B' in texto
+    texto = logado.get(f'/clientes?grupo=G:{dados["A"].id}').get_data(as_text=True)
+    assert 'Cliente A' in texto and 'Cliente B' not in texto
+    texto = logado.get('/conferencia').get_data(as_text=True)
+    assert '2025' in texto and 'Totais já validados' in texto
 
 
-def test_tela_avisa_quando_os_dados_mudaram_depois_do_calculo(logado, app, db, dados):
+def test_painel_avisa_quando_os_dados_mudaram_depois_do_calculo(logado, app, db, dados):
     cache.recalcular()
     pedido(db, db.session.query(LoteImportacao).first(), db.session.get(Cliente, 1), date(2026, 12, 4), 1000)
     db.session.commit()
-    assert 'DESATUALIZADO' in logado.get('/planejamento/').get_data(as_text=True)
+    assert 'Dados mudaram' in logado.get('/').get_data(as_text=True)
 
 
 def test_recalcular_pela_tela_e_post_com_csrf_e_audita(logado, app, dados):

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.models import LoteImportacao, Proposta, RegistroAcao
-from app.services.importacao.catalogo import (FONTES, montar_passos, periodo_sugerido_abc,
+from app.services.importacao.catalogo import (FONTES, OUTRAS_FONTES, montar_passos, periodo_sugerido_abc,
                                               situacao)
 
 PROPOSTAS = ('Nº Proposta,Cnpj/Cpf,Razão Social,Total,Data Criação,Vendedor,Contato,'
@@ -28,12 +28,12 @@ def registro(db, entidade, dias, resultado='ok', acao='importacao'):
 
 
 def test_ordem_dos_passos():
-    assert [f.chave for f in FONTES] == ['empresas', 'vendas', 'curva_abc_grupo', 'curva_abc',
-                                         'retencao', 'propostas']
+    assert [f.chave for f in FONTES] == ['empresas', 'vendas', 'curva_abc_grupo', 'retencao', 'propostas']
+    assert [f.chave for f in OUTRAS_FONTES] == ['curva_abc', 'nps']
 
 
 def test_curvas_abc_exigem_classificacao_todas():
-    for fonte in FONTES:
+    for fonte in FONTES + OUTRAS_FONTES:
         if fonte.chave.startswith('curva_abc'):
             assert any(f.rotulo == 'Classificação' and f.valor == 'Todas' and f.obrigatorio
                        for f in fonte.filtros)
@@ -84,8 +84,9 @@ def test_tela_mostra_passos_filtros_e_status(db, logado):
     posicoes = [html.index(f'id="passo-{f.chave}"') for f in FONTES]
     assert posicoes == sorted(posicoes)
     assert 'Classificação' in html and 'Em dia' in html and 'Ainda não importado' in html
-    assert '1</strong> de 6' in html and 'Próximo: Pedidos aprovados' in html
-    assert 'id="importar-vendas"' in html and 'Importar pedidos de venda' in html
+    assert '1 de 5 em dia' in html and 'Pedidos aprovados</a>' in html
+    assert 'Importar pedidos de um ano' in html and 'name="cobertura_inicio"' not in html.split('passo-curva_abc_grupo')[0]
+    assert 'Um ano inteiro' in html
     assert 'action="/importacao/propostas"' in html and 'name="planilha"' in html
 
 

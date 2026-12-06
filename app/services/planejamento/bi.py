@@ -1,0 +1,268 @@
+"""Números do painel (BI): funções puras sobre os tipos de `base`, prontas para guardar em JSON.
+
+Tudo é calculado a cada importação e guardado no cache do planejamento, para a tela abrir rápido.
+Entidades viram texto ('G:12' grupo, 'C:7' cliente); os nomes são resolvidos fora (`nomes_das`)."""
+from collections import defaultdict
+from datetime import date
+
+from app.services.planejamento.base import (chave_entidade, corte_no_ano, janela_12_meses, no_intervalo,
+                                            ultimo_dia)
+from app.services.planejamento.metas import chave_texto
+
+CANAIS = ('B2B', 'B2O', 'B2D', 'B2C')
+LINHAS_PRODUTO = (('IDSAFETY', 'ID SAFETY (com grau)'), ('ONE', 'ONE SAFETY (sem grau)'))
+TERMOMETROS_PAROU = ('preto', 'vermelho')
+QUEDA_MINIMA = 0.30            # caiu 30% ou mais nos 12 meses contra os 12 anteriores
+BASE_MINIMA_QUEDA = 100_000    # R$ 1.000 nos 12 meses anteriores (abaixo disso, oscilação não é sinal)
+LIMITE_RISCO = 300
+FAIXAS_PROPOSTA = ((30, 'até 30 dias'), (60, '31 a 60 dias'), (90, '61 a 90 dias'), (None, 'mais de 90 dias'))
+
+
+def _var(atual, anterior):
+    return (atual - anterior) / anterior if anterior else None
+
+
+def _mes_indice(d):
+    return d.year * 12 + d.month - 1
+
+
+def _serie_mensal(pedidos, ano, valor):
+    serie = [0] * 12
+    for p in pedidos:
+        if p.data.year == ano:
+            serie[p.data.month - 1] += valor(p)
+    return serie
+
+
+def _kpis(pedidos, corte):
+    ano = corte.year
+    ini, ini_ant = date(ano, 1, 1), date(ano - 1, 1, 1)
+    atual, anterior = no_intervalo(pedidos, ini, corte), no_intervalo(pedidos, ini_ant, corte_no_ano(corte, ano - 1))
+    fat, fat_ant = sum(p.total_centavos for p in atual), sum(p.total_centavos for p in anterior)
+    ped, ped_ant = len(atual), len(anterior)
+    j12, j12_ant = janela_12_meses(corte), janela_12_meses(corte, anterior=True)
+    cli = {p.cliente_id for p in no_intervalo(pedidos, *j12) if p.cliente_id is not None}
+    cli_ant = {p.cliente_id for p in no_intervalo(pedidos, *j12_ant) if p.cliente_id is not None}
+    # O mês do corte só entra no minigráfico se estiver completo (senão parece uma queda que não houve).
+    meses = corte.month if corte == ultimo_dia(ano, corte.month) else corte.month - 1
+    fat_m = _serie_mensal(atual, ano, lambda p: p.total_centavos)[:meses]
+    ped_m = _serie_mensal(atual, ano, lambda p: 1)[:meses]
+    cli_m = [len({p.cliente_id for p in atual if p.data.month == m + 1 and p.cliente_id is not None})
+             for m in range(meses)]
+    ticket = round(fat / ped) if ped else None
+    ticket_ant = round(fat_ant / ped_ant) if ped_ant else None
+    return {
+        'faturamento': {'valor': fat, 'anterior': fat_ant, 'variacao': _var(fat, fat_ant), 'serie': fat_m},
+        'pedidos': {'valor': ped, 'anterior': ped_ant, 'variacao': _var(ped, ped_ant), 'serie': ped_m},
+        'ticket': {'valor': ticket, 'anterior': ticket_ant,
+                   'variacao': _var(ticket, ticket_ant) if ticket and ticket_ant else None,
+                   'serie': [round(f / q) if q else 0 for f, q in zip(fat_m, ped_m)]},
+        'clientes': {'valor': len(cli), 'anterior': len(cli_ant), 'variacao': _var(len(cli), len(cli_ant)),
+                     'serie': cli_m},
+    }
+
+
+def _mensal(pedidos, corte):
+    ano = corte.year
+    pedidos = [p for p in pedidos if p.data <= corte]
+    atual = _serie_mensal(pedidos, ano, lambda p: p.total_centavos)
+    anterior = _serie_mensal(pedidos, ano - 1, lambda p: p.total_centavos)
+    ped_atual = _serie_mensal(pedidos, ano, lambda p: 1)
+    ped_anterior = _serie_mensal(pedidos, ano - 1, lambda p: 1)
+    for m in range(corte.month, 12):
+        atual[m] = ped_atual[m] = None
+    return {'ano': ano, 'atual': atual, 'anterior': anterior, 'pedidos_atual': ped_atual,
+            'pedidos_anterior': ped_anterior,
+            'mes_parcial': corte.month if corte < ultimo_dia(ano, corte.month) else None}
+
+
+def _linhas_produto(pedidos12):
+    totais = defaultdict(int)
+    for p in pedidos12:
+        for item in p.itens:
+            totais[item.modelo.split('|', 1)[0]] += item.centavos
+    total = sum(totais.values())
+    return [{'nome': nome, 'centavos': totais.get(chave, 0), 'percentual': totais.get(chave, 0) / total if total else None}
+            for chave, nome in LINHAS_PRODUTO]
+
+
+def _canais(pedidos12):
+    totais = defaultdict(int)
+    for p in pedidos12:
+        totais[p.canal if p.canal in CANAIS else 'Sem canal'] += p.total_centavos
+    total = sum(totais.values())
+    return sorted(({'nome': c, 'centavos': v, 'percentual': v / total if total else None} for c, v in totais.items()),
+                  key=lambda l: -l['centavos'])
+
+
+def _por_entidade(pedidos, inicio, fim, nivel):
+    totais = defaultdict(int)
+    for p in no_intervalo(pedidos, inicio, fim):
+        if p.cliente_id is not None:
+            totais[chave_entidade(p, nivel)] += p.total_centavos
+    return totais
+
+
+def _top_e_concentracao(pedidos, corte, info, novos_desde):
+    j12, j12_ant = janela_12_meses(corte), janela_12_meses(corte, anterior=True)
+    atual = _por_entidade(pedidos, *j12, 'grupo')
+    anterior = _por_entidade(pedidos, *j12_ant, 'grupo')
+    ordenado = sorted(((k, v) for k, v in atual.items() if v > 0), key=lambda kv: (-kv[1], repr(kv[0])))
+    total = sum(v for _, v in ordenado)
+    top = [{'entidade': chave_texto(k), 'centavos': v, 'percentual': v / total if total else None,
+            'variacao': _var(v, anterior.get(k, 0))} for k, v in ordenado[:8]]
+    acumulado, n80 = 0, len(ordenado)
+    for posicao, (_, v) in enumerate(ordenado, 1):
+        acumulado += v
+        if acumulado * 100 >= 80 * total:
+            n80 = posicao
+            break
+
+    def soma(a, b):
+        return sum(v for _, v in ordenado[a:b])
+    conc = {'total': total, 'entidades': len(ordenado), 'n80': n80 if total else 0,
+            'top1': soma(0, 1) / total if total else None, 'top3': soma(0, 3) / total if total else None,
+            'faixas': [soma(0, 1), soma(1, 3), soma(3, max(n80, 3)), soma(max(n80, 3), len(ordenado))] if total else []}
+    conc['novos'] = _novos(pedidos, corte, info, novos_desde)
+    return top, conc
+
+
+def _novos(pedidos, corte, info, novos_desde):
+    """Fatia do faturamento do ano que veio de clientes (CNPJ) que compraram pela primeira vez no ano.
+    Usa a data de conversão da retenção quando existe; senão, o primeiro pedido importado. Só é
+    confiável se os pedidos importados cobrem o ano anterior inteiro."""
+    ano = corte.year
+    cobertura = info.get('cobertura_inicio')
+    if cobertura is None or cobertura > date(ano - 1, 1, 1):
+        return None
+    do_ano = no_intervalo(pedidos, date(ano, 1, 1), corte)
+    total = sum(p.total_centavos for p in do_ano)
+    novos = {c for c, primeira in novos_desde.items() if primeira.year == ano}
+    soma = sum(p.total_centavos for p in do_ano if p.cliente_id in novos)
+    return {'percentual': soma / total if total else None, 'centavos': soma,
+            'qtd': len({p.cliente_id for p in do_ano if p.cliente_id in novos})}
+
+
+def _primeira_compra(pedidos):
+    primeira = {}
+    for p in pedidos:
+        if p.cliente_id is None:
+            continue
+        data = p.data_conversao or p.data
+        if p.cliente_id not in primeira or data < primeira[p.cliente_id]:
+            primeira[p.cliente_id] = data
+    return primeira
+
+
+def secao(pedidos, corte, info, novos_desde, com_canais):
+    j12 = janela_12_meses(corte)
+    pedidos12 = no_intervalo(pedidos, *j12)
+    top, conc = _top_e_concentracao(pedidos, corte, info, novos_desde)
+    return {
+        'qtd_pedidos_total': len(pedidos),
+        'kpis': _kpis(pedidos, corte),
+        'mensal': _mensal(pedidos, corte),
+        'linhas_produto': _linhas_produto(pedidos12),
+        'canais': _canais(pedidos12) if com_canais else None,
+        'top': top,
+        'concentracao': conc,
+    }
+
+
+def _propostas(propostas, hoje):
+    faixas = [{'rotulo': r, 'qtd': 0, 'centavos': 0} for _, r in FAIXAS_PROPOSTA]
+    for p in propostas:
+        dias = (hoje - p.criada_em.date()).days if p.criada_em else None
+        indice = len(FAIXAS_PROPOSTA) - 1
+        if dias is not None:
+            indice = next(i for i, (limite, _) in enumerate(FAIXAS_PROPOSTA) if limite is None or dias <= limite)
+        faixas[indice]['qtd'] += 1
+        faixas[indice]['centavos'] += p.centavos
+    return {'qtd': len(propostas), 'centavos': sum(p.centavos for p in propostas), 'faixas': faixas}
+
+
+def _clientes_e_risco(pedidos, retencao, corte):
+    """Linhas por CNPJ e por grupo (12 meses x 12 anteriores) e a lista de clientes em risco (CNPJ)."""
+    j12, j12_ant = janela_12_meses(corte), janela_12_meses(corte, anterior=True)
+    fim_idx = _mes_indice(corte)
+    por_cnpj = {}
+    grupo_do = {}
+    for p in pedidos:
+        if p.cliente_id is None or p.data > corte:
+            continue
+        linha = por_cnpj.setdefault(p.cliente_id, {'atual': 0, 'anterior': 0, 'pedidos': 0, 'ultimo': p.data,
+                                                   'canal': p.canal, 'serie': [0] * 24})
+        if p.grupo_id is not None:
+            grupo_do[p.cliente_id] = p.grupo_id
+        if p.data > linha['ultimo']:
+            linha['ultimo'] = p.data
+        if j12[0] <= p.data <= j12[1]:
+            linha['atual'] += p.total_centavos
+            linha['pedidos'] += 1
+        elif j12_ant[0] <= p.data <= j12_ant[1]:
+            linha['anterior'] += p.total_centavos
+        idx = 23 - (fim_idx - _mes_indice(p.data))
+        if 0 <= idx < 24:
+            linha['serie'][idx] += p.total_centavos
+
+    cnpjs, risco = [], []
+    grupos = defaultdict(lambda: {'atual': 0, 'anterior': 0, 'pedidos': 0, 'ultimo': None, 'clientes': 0})
+    for cliente_id, l in por_cnpj.items():
+        ret = retencao.get(cliente_id)
+        termometro = ret.termometro if ret else None
+        grupo = grupo_do.get(cliente_id)
+        chave = f'C:{cliente_id}'
+        base = {'entidade': chave, 'grupo': f'G:{grupo}' if grupo is not None else None, 'canal': l['canal'],
+                'atual': l['atual'], 'anterior': l['anterior'], 'variacao': _var(l['atual'], l['anterior']),
+                'pedidos': l['pedidos'], 'ultimo': l['ultimo'].isoformat(), 'dias': (corte - l['ultimo']).days,
+                'termometro': termometro}
+        if l['atual'] or l['anterior']:
+            cnpjs.append(base)
+            g = grupos[f'G:{grupo}' if grupo is not None else chave]
+            g['atual'] += l['atual']
+            g['anterior'] += l['anterior']
+            g['pedidos'] += l['pedidos']
+            g['clientes'] += 1
+            g['ultimo'] = max(g['ultimo'] or l['ultimo'], l['ultimo'])
+
+        parou = termometro in TERMOMETROS_PAROU
+        sumiu = l['anterior'] > 0 and l['atual'] == 0
+        caiu = l['anterior'] >= BASE_MINIMA_QUEDA and l['atual'] <= (1 - QUEDA_MINIMA) * l['anterior']
+        if (parou and (l['atual'] or l['anterior'])) or caiu or sumiu:
+            em_jogo = max(l['anterior'] - l['atual'], 0) or l['atual']
+            if termometro == 'preto' or sumiu:
+                motivo = 'parou'
+            elif parou:
+                motivo = 'atrasado'
+            else:
+                motivo = 'queda'
+            risco.append({**base, 'motivo': motivo, 'em_jogo': em_jogo, 'serie': l['serie']})
+
+    lista_grupos = [{'entidade': k, 'atual': g['atual'], 'anterior': g['anterior'],
+                     'variacao': _var(g['atual'], g['anterior']), 'pedidos': g['pedidos'], 'clientes': g['clientes'],
+                     'ultimo': g['ultimo'].isoformat(), 'dias': (corte - g['ultimo']).days}
+                    for k, g in grupos.items()]
+    total = sum(l['atual'] for l in cnpjs)
+    for lista in (cnpjs, lista_grupos):
+        for l in lista:
+            l['percentual'] = l['atual'] / total if total else None
+        lista.sort(key=lambda l: (-l['atual'], -l['anterior'], l['entidade']))
+    risco.sort(key=lambda l: (-l['em_jogo'], l['entidade']))
+    resumo = {m: {'qtd': sum(1 for l in risco if l['motivo'] == m), 'centavos': sum(l['em_jogo'] for l in risco if l['motivo'] == m)}
+              for m in ('parou', 'atrasado', 'queda')}
+    return {'cnpj': cnpjs, 'grupo': lista_grupos}, {'linhas': risco[:LIMITE_RISCO], 'total': len(risco),
+                                                     'em_jogo': sum(l['em_jogo'] for l in risco), 'resumo': resumo}
+
+
+def montar_bi(pedidos, retencao, propostas, corte, hoje, info):
+    """Pacote do painel: uma seção por canal ('todos' e cada canal com pedidos), propostas, clientes e risco."""
+    novos_desde = _primeira_compra(pedidos)
+    por_canal = {'todos': secao(pedidos, corte, info, novos_desde, com_canais=True)}
+    for canal in CANAIS:
+        do_canal = [p for p in pedidos if p.canal == canal]
+        if do_canal:
+            por_canal[canal] = secao(do_canal, corte, info, novos_desde, com_canais=False)
+    clientes, risco = _clientes_e_risco(pedidos, retencao, corte)
+    return {'corte': corte.isoformat(), 'ano': corte.year, 'por_canal': por_canal,
+            'propostas': _propostas(propostas, hoje), 'clientes': clientes, 'risco': risco,
+            'regras_risco': {'queda_minima': QUEDA_MINIMA, 'base_minima': BASE_MINIMA_QUEDA}}

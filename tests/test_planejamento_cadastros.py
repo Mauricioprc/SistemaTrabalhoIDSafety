@@ -4,7 +4,7 @@ from io import BytesIO
 
 import pytest
 
-from app.models import Cliente, GrupoEconomico, IndicadorRetencao, Segmento
+from app.models import Cliente, GrupoEconomico, IndicadorRetencao
 from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.retencao import RetencaoImportador
@@ -93,7 +93,7 @@ def test_previsao_vencida_e_flag_legada():
     assert not indicador.risco_queda_em(date(2026, 1, 31))
 
 
-def test_canal_e_validacao_de_segmento_em_lote(db, client):
+def test_canal_do_cadastro_de_empresas(db):
     arquivo = csv('Cnpj/Cpf;Razão Social;Categoria',
                   '11111111000111;Mineração Sintética;B2D',
                   '22222222000122;Papel Sintético;B2O')
@@ -101,19 +101,6 @@ def test_canal_e_validacao_de_segmento_em_lote(db, client):
     db.session.commit()
     clientes = Cliente.query.order_by(Cliente.id).all()
     assert [c.canal for c in clientes] == ['B2D', 'B2O']
-    assert [c.segmento.nome for c in clientes] == ['Mineração', 'Papel e Celulose']
-    assert all(c.segmento_status == 'proposta' for c in clientes)
-
-    with client.session_transaction() as sessao:
-        sessao['usuario_id'] = 1
-    agro = Segmento.query.filter_by(nome='Agro').one()
-    resposta = client.post('/importacao/segmentos/validar', data={
-        'cliente_id': [c.id for c in clientes],
-        **{f'segmento_{c.id}': agro.id for c in clientes},
-    })
-    assert resposta.status_code == 302
-    assert all(c.segmento_status == 'validado' and c.segmento.nome == 'Agro' for c in clientes)
-    assert all(c.segmento_validado_por == 'teste' and c.segmento_validado_em for c in clientes)
 
 
 def test_alerta_de_retencao_sem_atraso_estimado(db):

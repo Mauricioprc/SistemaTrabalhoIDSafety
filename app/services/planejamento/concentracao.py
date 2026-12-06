@@ -1,10 +1,5 @@
-"""F3 — Concentração do faturamento: top 3/5/10, quantas entidades fazem 50% e 80%, e a
-dependência por segmento (só segmento validado conta como fato; o resto é proposta)."""
-from collections import defaultdict
-
-from app.services.planejamento.base import (agregar_entidades, chave_entidade, no_intervalo,
-                                            ordenar_por_valor, status_segmento as _status_segmento,
-                                            total_sem_cliente)
+"""F3 — Concentração do faturamento: top 3/5/10 e quantas entidades fazem 50% e 80%."""
+from app.services.planejamento.base import agregar_entidades, ordenar_por_valor, total_sem_cliente
 
 
 def _fatia(parte, total):
@@ -29,15 +24,12 @@ def concentracao(pedidos, inicio, fim, nivel='grupo', tops=(3, 5, 10), pontos=(5
         'Percentuais são sobre o faturamento de pedidos com cliente identificado; o valor sem cliente '
         'aparece à parte e fica fora do ranking.',
         'O grupo vale como está hoje na Curva ABC (uma correção de grupo reagrupa também o passado).',
-        'Segmento é o do cadastro do cliente: o faturamento de um grupo com clientes em segmentos '
-        'diferentes se divide entre eles; só segmento validado é fato, o resto é proposta do sistema.',
     ]
     resultado = {'inicio': inicio, 'fim': fim, 'nivel': nivel, 'total_centavos': total,
                  'sem_cliente_centavos': total_sem_cliente(pedidos, inicio, fim),
                  'entidades': len(ordenado), 'nao_sustenta': nao_sustenta}
     if not total:
-        resultado.update(tops={}, entidades_para={}, ranking=[], por_segmento=[],
-                         segmento_centavos={'fato': 0, 'proposta': 0, 'sem_segmento': 0})
+        resultado.update(tops={}, entidades_para={}, ranking=[])
         nao_sustenta.append('Sem faturamento identificado na janela: nada a concentrar.')
         return resultado
 
@@ -52,22 +44,4 @@ def concentracao(pedidos, inicio, fim, nivel='grupo', tops=(3, 5, 10), pontos=(5
                                      'percentual': _fatia(dados['centavos'], total),
                                      'percentual_acumulado': _fatia(acumulado, total)})
 
-    por_segmento = defaultdict(lambda: {'centavos': 0, 'por_entidade': defaultdict(int)})
-    for pedido in no_intervalo(pedidos, inicio, fim):
-        if pedido.cliente_id is None:
-            continue
-        balde = por_segmento[(_status_segmento(pedido), pedido.segmento)]
-        balde['centavos'] += pedido.total_centavos
-        balde['por_entidade'][chave_entidade(pedido, nivel)] += pedido.total_centavos
-    linhas = []
-    for (status, nome), balde in por_segmento.items():
-        maior_chave, maior = max(balde['por_entidade'].items(), key=lambda kv: (kv[1], repr(kv[0])))
-        linhas.append({'segmento': nome, 'status': status, 'centavos': balde['centavos'],
-                       'percentual': _fatia(balde['centavos'], total), 'entidades': len(balde['por_entidade']),
-                       'maior_entidade': maior_chave,
-                       'maior_entidade_percentual_do_segmento': _fatia(maior, balde['centavos'])})
-    linhas.sort(key=lambda l: (-l['centavos'], l['segmento'] or ''))
-    resultado['por_segmento'] = linhas
-    resultado['segmento_centavos'] = {status: sum(l['centavos'] for l in linhas if l['status'] == status)
-                                      for status in ('fato', 'proposta', 'sem_segmento')}
     return resultado

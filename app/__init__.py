@@ -127,8 +127,6 @@ def create_app(config_overrides=None):
         click.echo(f'{len(arquivos)} arquivo(s) movido(s) para a pasta privada.')
 
     db.init_app(app)
-    from app.services.segmentos import segmentos_cli
-    app.cli.add_command(segmentos_cli)
     migrate.init_app(app, db)
 
     app.jinja_env.filters['cnpj'] = formatar_cnpj

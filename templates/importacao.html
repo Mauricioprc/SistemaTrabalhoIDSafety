@@ -1,77 +1,47 @@
 {% extends 'base.html' %}
-{% block title %}Importação{% endblock %}
+{% block title %}Importar relatórios{% endblock %}
 
 {% macro quando(sit) -%}
 {%- if sit.dias == 0 %}hoje{% elif sit.dias == 1 %}ontem{% else %}há {{ sit.dias }} dias{% endif -%}
 {%- endmacro %}
 
 {% macro status(sit) %}
-{% if sit.estado == 'em_dia' %}
-<span class="imp-status is-ok"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Em dia</span>
-{% elif sit.estado == 'atualizar' %}
-<span class="imp-status is-velho"><i class="bi bi-clock-history" aria-hidden="true"></i> Hora de atualizar</span>
-{% elif sit.estado == 'falhou' %}
-<span class="imp-status is-erro"><i class="bi bi-x-circle-fill" aria-hidden="true"></i> A importação falhou</span>
-{% else %}
-<span class="imp-status is-nunca"><i class="bi bi-circle" aria-hidden="true"></i> Ainda não importado</span>
-{% endif %}
+{% if sit.estado == 'em_dia' %}<span class="imp-status is-ok"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Em dia</span>
+{% elif sit.estado == 'atualizar' %}<span class="imp-status is-velho"><i class="bi bi-clock-history" aria-hidden="true"></i> Hora de atualizar</span>
+{% elif sit.estado == 'falhou' %}<span class="imp-status is-erro"><i class="bi bi-x-circle-fill" aria-hidden="true"></i> A importação falhou</span>
+{% else %}<span class="imp-status is-nunca"><i class="bi bi-circle" aria-hidden="true"></i> Ainda não importado</span>{% endif %}
 {% endmacro %}
 
 {% macro passo(numero, fonte, sit) %}
-<li class="imp-passo is-{{ sit.estado }}" id="passo-{{ fonte.chave }}">
-    <div class="imp-passo-num" aria-hidden="true">
-        {% if sit.estado == 'em_dia' %}<i class="bi bi-check-lg"></i>{% else %}{{ numero }}{% endif %}
-    </div>
-    <div class="imp-passo-corpo">
-        <div class="imp-passo-topo">
-            <h2><span class="visually-hidden">Passo {{ numero }}: </span>{{ fonte.titulo }}</h2>
-            {{ status(sit) }}
-        </div>
+<li class="bi-card imp-passo is-{{ sit.estado }}" id="passo-{{ fonte.chave }}">
+    <div class="imp-num" aria-hidden="true">{% if sit.estado == 'em_dia' %}<i class="bi bi-check-lg"></i>{% else %}{{ numero }}{% endif %}</div>
+    <div>
+        <div class="imp-titulo"><h2><span class="visually-hidden">Passo {{ numero }}: </span>{{ fonte.titulo }}</h2>{{ status(sit) }}</div>
         <p class="imp-resumo">{{ fonte.resumo }}</p>
-
-        <p class="imp-ultima">
-            {% if sit.quando %}
-            <i class="bi bi-calendar-check" aria-hidden="true"></i>
-            Última importação <strong>{{ quando(sit) }}</strong>
-            ({{ sit.quando.strftime('%d/%m/%Y às %H:%M') }}{% if sit.por %}, por {{ sit.por }}{% endif %})
-            {% if sit.cobertura %}<span class="imp-ponto">·</span> Dados de {{ sit.cobertura }}{% endif %}
-            {% else %}
-            <i class="bi bi-calendar-x" aria-hidden="true"></i> Nenhuma importação feita ainda.
-            {% endif %}
-        </p>
-        {% if sit.falha_em %}
-        <p class="imp-falha"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
-            A tentativa de {{ sit.falha_em.strftime('%d/%m/%Y às %H:%M') }} não foi gravada. Confira o arquivo e importe de novo.</p>
-        {% endif %}
-
         {% if fonte.filtros %}
-        <div class="imp-filtros">
-            <span class="imp-filtros-titulo">No sistema da ID, exporte com:</span>
-            <ul>
-                {% for filtro in fonte.filtros %}
-                <li class="imp-chip{% if filtro.obrigatorio %} is-obrigatorio{% endif %}">
-                    <span>{{ filtro.rotulo }}</span> {{ filtro.valor }}
-                </li>
-                {% endfor %}
-            </ul>
-        </div>
+        <ul class="imp-filtros" aria-label="Filtros para exportar no sistema da ID">
+            {% for filtro in fonte.filtros %}<li class="imp-chip{% if filtro.obrigatorio %} is-obrigatorio{% endif %}"><span>{{ filtro.rotulo }}</span>{{ filtro.valor }}</li>{% endfor %}
+        </ul>
         {% endif %}
-
-        {% if fonte.alerta %}
-        <p class="imp-alerta"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> {{ fonte.alerta }}</p>
+        {% if fonte.chave == 'vendas' %}
+            {% if anos %}
+            <table class="imp-anos">
+                <thead><tr><th>Ano no sistema</th><th>Pedidos</th><th>Faturamento</th><th>Último pedido</th><th>Importado</th></tr></thead>
+                <tbody>{% for a in anos %}
+                <tr><td><b>{{ a.ano }}</b></td><td>{{ a.pedidos | numero }}</td><td>{{ a.centavos | brl_curto }}</td>
+                    <td>{{ a.ultimo.strftime('%d/%m/%Y') }}</td><td>{{ a.importado_em.strftime('%d/%m/%Y') if a.importado_em else '—' }}</td></tr>
+                {% endfor %}</tbody>
+            </table>
+            {% else %}<p class="imp-ultima">Nenhum ano importado ainda.</p>{% endif %}
+        {% elif sit.quando %}
+        <p class="imp-ultima"><i class="bi bi-calendar-check" aria-hidden="true"></i> Última importação {{ quando(sit) }}
+            ({{ sit.quando.strftime('%d/%m/%Y') }}{% if sit.por %}, por {{ sit.por }}{% endif %}){% if sit.cobertura %} · dados de {{ sit.cobertura }}{% endif %}</p>
         {% endif %}
-
-        {% if fonte.detalhes %}
-        <details class="imp-detalhes">
-            <summary>Ver detalhes</summary>
-            <ul>{% for linha in fonte.detalhes %}<li>{{ linha }}</li>{% endfor %}</ul>
-        </details>
-        {% endif %}
+        {% if sit.falha_em %}<p class="imp-falha"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i> A tentativa de {{ sit.falha_em.strftime('%d/%m/%Y às %H:%M') }} não foi gravada. Confira o arquivo e importe de novo.</p>{% endif %}
+        {% if fonte.alerta %}<p class="imp-alerta"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ fonte.alerta }}</p>{% endif %}
+        {% if fonte.detalhes %}<details class="imp-detalhes"><summary>Ver detalhes</summary><ul>{% for linha in fonte.detalhes %}<li>{{ linha }}</li>{% endfor %}</ul></details>{% endif %}
     </div>
-
-    <form class="imp-envio" action="{{ url_for(fonte.endpoint, **fonte.endpoint_args) }}" method="POST"
-          enctype="multipart/form-data"
-          {% if fonte.chave == 'vendas' %}id="importar-vendas" data-sugestao="{{ url_for('importacao.suggest_vendas') }}"{% endif %}>
+    <form class="imp-envio" action="{{ url_for(fonte.endpoint, **fonte.endpoint_args) }}" method="POST" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="imp-arquivo">
             <input type="file" name="{{ fonte.campo_arquivo }}" accept="{{ fonte.aceita }}" required>
@@ -79,47 +49,21 @@
             <span class="imp-arquivo-nome" data-vazio="Escolher arquivo">Escolher arquivo</span>
             <small>ou arraste o {{ 'CSV ou Excel' if fonte.aceita != '.csv' else 'CSV' }} até aqui</small>
         </label>
-
         {% if fonte.pede_periodo %}
-        <fieldset class="imp-periodo">
-            <legend>Período que está no relatório</legend>
-            <div class="imp-periodo-campos">
-                <label>De
-                    <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required
-                           {% if fonte.chave != 'vendas' %}value="{{ abc_inicio.isoformat() }}"{% endif %}>
-                </label>
-                <label>Até
-                    <input type="date" name="cobertura_fim" class="form-control form-control-sm" required
-                           {% if fonte.chave != 'vendas' %}value="{{ abc_fim.isoformat() }}"{% endif %}>
-                </label>
+        <details class="imp-datas">
+            <summary>Período do relatório: {{ abc_inicio.strftime('%d/%m/%Y') }} a {{ abc_fim.strftime('%d/%m/%Y') }} (alterar)</summary>
+            <div class="campos">
+                <label>De <input type="date" name="cobertura_inicio" class="form-control form-control-sm" required value="{{ abc_inicio.isoformat() }}"></label>
+                <label>Até <input type="date" name="cobertura_fim" class="form-control form-control-sm" required value="{{ abc_fim.isoformat() }}"></label>
             </div>
-            {% if fonte.chave == 'vendas' %}
-            <p id="cobertura-vendas-aviso" class="imp-dica" role="status">Escolha o arquivo e o sistema preenche as datas.</p>
-            {% else %}
-            <p class="imp-dica">Já vem com os últimos 12 meses. Ajuste se o relatório mostrar outras datas.</p>
-            {% endif %}
-        </fieldset>
+        </details>
         {% endif %}
-
         {% if fonte.chave == 'propostas' and session.confirmar_remocao_propostas %}
-        <label class="imp-confirma imp-confirma-alerta">
-            <input type="checkbox" name="confirmar_remocao" value="sim" required>
-            Confirmo: pode tirar as {{ session.confirmar_remocao_propostas.removidas }} propostas que não estão no arquivo.
-        </label>
+        <label class="imp-confirma"><input type="checkbox" name="confirmar_remocao" value="sim" required>
+            Confirmo: pode tirar as {{ session.confirmar_remocao_propostas.removidas }} propostas que não estão no arquivo.</label>
         {% endif %}
-        {% if fonte.chave == 'vendas' %}
-        <label class="imp-confirma">
-            <input type="checkbox" name="confirmar_cobertura" value="sim" required>
-            Conferi: as datas são as do relatório que exportei.
-        </label>
-        <button type="submit" class="btn btn-primary-custom w-100">
-            <i class="bi bi-cloud-upload me-1" aria-hidden="true"></i> Importar pedidos de venda
-        </button>
-        {% else %}
-        <button type="submit" class="btn btn-primary-custom w-100">
-            <i class="bi bi-cloud-upload me-1" aria-hidden="true"></i> Importar
-        </button>
-        {% endif %}
+        <button type="submit" class="btn btn-primary w-100"><i class="bi bi-cloud-upload me-1" aria-hidden="true"></i>
+            {{ 'Importar pedidos de um ano' if fonte.chave == 'vendas' else 'Importar' }}</button>
     </form>
 </li>
 {% endmacro %}
@@ -128,145 +72,74 @@
 {% set pendentes_vendas = clientes | selectattr('cadastro_pendente') | list %}
 {% set qtd_nomes = (aliases_ambiguos | length) + (aliases_sem_match | length) %}
 
-<section class="imp-hero">
-    <div class="imp-hero-texto">
-        <span class="imp-eyebrow"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Atualização mensal</span>
-        <h1>Importação de dados</h1>
-        <p>Traga para cá os relatórios do sistema da ID. Siga os passos na ordem: cada um diz qual relatório
-            exportar e com quais filtros. Leva uns 10 minutos.</p>
-    </div>
-    <div class="imp-hero-placar">
-        <div class="imp-anel" style="--progresso: {{ (em_dia / (passos | length) * 100) | round | int }}%">
-            <span><strong>{{ em_dia }}</strong> de {{ passos | length }}</span>
-        </div>
-        <div>
-            <strong class="d-block">{% if em_dia == passos | length %}Tudo em dia{% else %}relatórios em dia{% endif %}</strong>
-            {% if proximo %}
-            <a href="#passo-{{ proximo.chave }}">Próximo: {{ proximo.titulo }} <i class="bi bi-arrow-down-short" aria-hidden="true"></i></a>
-            {% else %}
-            <span>Volte no mês que vem.</span>
-            {% endif %}
-        </div>
-    </div>
-</section>
+<div class="bi-topo">
+    <h1>Importar relatórios<small>Uma vez por mês, na ordem abaixo. Cada passo diz qual relatório exportar do sistema da ID e com quais filtros.</small></h1>
+    <span class="bi-selo">{{ em_dia }} de {{ passos | length }} em dia{% if proximo %} · próximo: <a href="#passo-{{ proximo.chave }}">{{ proximo.titulo }}</a>{% endif %}</span>
+</div>
 
-{% if pendentes_vendas or qtd_nomes or qtd_raizes_em_varios_grupos or segmentos_pendentes %}
-<section class="imp-atencao" aria-labelledby="titulo-atencao">
-    <h2 id="titulo-atencao"><i class="bi bi-bell" aria-hidden="true"></i> Precisa da sua atenção</h2>
-    <div class="imp-atencao-lista">
-        {% if pendentes_vendas %}
-        <a class="imp-atencao-item" href="#cadastros-a-validar">
-            <strong>{{ pendentes_vendas | length }}</strong>
-            <span>cliente(s) novo(s) vieram dos pedidos. Confira e valide o cadastro.</span>
-        </a>
-        {% endif %}
-        {% if qtd_nomes %}
-        <a class="imp-atencao-item" href="#nomes-sem-cliente">
-            <strong>{{ qtd_nomes }}</strong>
-            <span>nome(s) da Curva ABC sem cliente certo. Escolha a qual cliente pertence.</span>
-        </a>
-        {% endif %}
-        {% if qtd_raizes_em_varios_grupos %}
-        <a class="imp-atencao-item" href="{{ url_for('grupos.grupos') }}#conflitos">
-            <strong>{{ qtd_raizes_em_varios_grupos }}</strong>
-            <span>empresa(s) aparecem em mais de um grupo. Se for erro, corrija no sistema da ID.</span>
-        </a>
-        {% endif %}
-        {% if segmentos_pendentes %}
-        <a class="imp-atencao-item" href="{{ url_for('importacao.segmentos') }}">
-            <strong>{{ segmentos_pendentes }}</strong>
-            <span>cliente(s) com segmento sugerido esperando sua confirmação.</span>
-        </a>
-        {% endif %}
+{% if pendentes_vendas or qtd_nomes or qtd_raizes_em_varios_grupos %}
+<section class="bi-card mb-3" aria-labelledby="titulo-atencao">
+    <h2 id="titulo-atencao" class="mb-2"><i class="bi bi-bell" aria-hidden="true"></i> Precisa da sua atenção</h2>
+    <div class="imp-atencao">
+        {% if pendentes_vendas %}<a href="#cadastros-a-validar"><strong>{{ pendentes_vendas | length }}</strong><span>cliente(s) novo(s) vieram dos pedidos. Confira e valide o cadastro.</span></a>{% endif %}
+        {% if qtd_nomes %}<a href="#nomes-sem-cliente"><strong>{{ qtd_nomes }}</strong><span>nome(s) da Curva ABC sem cliente certo. Escolha a qual cliente pertence.</span></a>{% endif %}
+        {% if qtd_raizes_em_varios_grupos %}<a href="{{ url_for('grupos.grupos') }}#conflitos"><strong>{{ qtd_raizes_em_varios_grupos }}</strong><span>empresa(s) aparecem em mais de um grupo. Se for erro, corrija no sistema da ID.</span></a>{% endif %}
     </div>
 </section>
 {% endif %}
 
-<ol class="imp-passos">
-    {% for fonte, sit in passos %}
-    {{ passo(loop.index, fonte, sit) }}
-    {% endfor %}
+<ol class="imp-lista list-unstyled">
+    {% for fonte, sit in passos %}{{ passo(loop.index, fonte, sit) }}{% endfor %}
 </ol>
 
-<details class="imp-outros">
-    <summary><i class="bi bi-plus-circle" aria-hidden="true"></i> Outros relatórios (opcionais)</summary>
-    <ol class="imp-passos">
-        {% for fonte, sit in outros %}
-        {{ passo('+', fonte, sit) }}
-        {% endfor %}
+<details class="bi-card mb-3">
+    <summary class="fw-semibold"><i class="bi bi-plus-circle" aria-hidden="true"></i> Relatórios opcionais (o painel não precisa deles)</summary>
+    <ol class="imp-lista list-unstyled mt-3 mb-0">
+        {% for fonte, sit in outros %}{{ passo('+', fonte, sit) }}{% endfor %}
     </ol>
 </details>
 
 {% if pendentes_vendas %}
-<section class="imp-bloco" id="cadastros-a-validar">
+<section class="bi-card mb-3" id="cadastros-a-validar">
     <h2>Clientes novos que vieram dos pedidos</h2>
-    <p class="text-muted small">Estes CNPJs apareceram nos pedidos e não estavam no cadastro. Abra, confira e valide.</p>
-    <ul class="imp-lista-validar">
+    <p class="bi-sub">Estes CNPJs apareceram nos pedidos e não estavam no cadastro. Abra, confira e valide.</p>
+    <table class="bi-tabela"><tbody>
         {% for cliente in pendentes_vendas %}
-        <li>
-            <a href="{{ url_for('clientes.detalhe_cliente', id=cliente.id) }}">{{ cliente.razao_social }}</a>
-            <form method="post" action="{{ url_for('importacao.validar_cliente_venda', cliente_id=cliente.id) }}">
+        <tr><td><a href="{{ url_for('clientes.detalhe_cliente', id=cliente.id) }}">{{ cliente.razao_social }}</a></td>
+            <td class="n"><form method="post" action="{{ url_for('importacao.validar_cliente_venda', cliente_id=cliente.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-sm btn-outline-primary-custom">Validar cadastro</button>
-            </form>
-        </li>
+                <button type="submit" class="btn btn-sm btn-outline-primary">Validar cadastro</button></form></td></tr>
         {% endfor %}
-    </ul>
+    </tbody></table>
 </section>
 {% endif %}
 
 {% macro tabela_pendentes(aliases) %}
-<div class="table-responsive">
-<table class="table table-sm align-middle">
-    <thead>
-        <tr><th>Nome na Curva ABC</th><th>Cliente</th></tr>
-    </thead>
+<table class="bi-tabela mb-2">
+    <thead><tr><th>Nome na Curva ABC</th><th>Cliente</th></tr></thead>
     <tbody>
-        {% for alias in aliases %}
-        <tr>
-            <td>
-                {{ alias.razao_social_planilha }}
-                {% if alias.candidatos_ambiguos %}
-                <div class="small text-muted mt-1">
-                    Pode ser:
-                    {% for c in alias.candidatos_ambiguos %}
-                        <span class="badge bg-light text-dark border me-1">{{ c.razao_social }} — {{ c.cnpj | cnpj }}</span>
-                    {% endfor %}
-                </div>
-                {% endif %}
-            </td>
-            <td>
-                <form action="{{ url_for('importacao.resolver_alias', alias_id=alias.id) }}" method="POST" class="d-flex gap-2">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <select name="cliente_id" class="form-select form-select-sm" required>
-                        <option value="">Selecione...</option>
-                        {% for cliente in clientes %}
-                        <option value="{{ cliente.id }}">{{ cliente.razao_social }} ({{ cliente.cnpj | cnpj }})</option>
-                        {% endfor %}
-                    </select>
-                    <button type="submit" class="btn btn-sm btn-outline-primary-custom">Associar</button>
-                </form>
-            </td>
-        </tr>
-        {% endfor %}
+    {% for alias in aliases %}
+    <tr>
+        <td>{{ alias.razao_social_planilha }}
+            {% if alias.candidatos_ambiguos %}<span class="sec">Pode ser: {% for c in alias.candidatos_ambiguos %}{{ c.razao_social }} ({{ c.cnpj | cnpj }}){{ '; ' if not loop.last }}{% endfor %}</span>{% endif %}</td>
+        <td><form action="{{ url_for('importacao.resolver_alias', alias_id=alias.id) }}" method="POST" class="d-flex gap-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="cliente_id" class="form-select form-select-sm" required>
+                <option value="">Selecione...</option>
+                {% for cliente in clientes %}<option value="{{ cliente.id }}">{{ cliente.razao_social }} ({{ cliente.cnpj | cnpj }})</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Associar</button></form></td>
+    </tr>
+    {% endfor %}
     </tbody>
 </table>
-</div>
 {% endmacro %}
 
 {% if qtd_nomes %}
-<section class="imp-bloco" id="nomes-sem-cliente">
+<section class="bi-card mb-3" id="nomes-sem-cliente">
     <h2>Nomes da Curva ABC sem cliente certo</h2>
-    {% if aliases_ambiguos %}
-    <h3 class="h6 mt-3">Mais de um cliente com esse nome ({{ aliases_ambiguos | length }})</h3>
-    <p class="text-muted small">Normalmente são filiais da mesma empresa. Escolha o CNPJ correto.</p>
-    {{ tabela_pendentes(aliases_ambiguos) }}
-    {% endif %}
-    {% if aliases_sem_match %}
-    <h3 class="h6 mt-4">Nenhum cliente com esse nome ({{ aliases_sem_match | length }})</h3>
-    <p class="text-muted small">O nome veio na Curva ABC mas não existe no cadastro. Escolha o cliente certo.</p>
-    {{ tabela_pendentes(aliases_sem_match) }}
-    {% endif %}
+    {% if aliases_ambiguos %}<p class="bi-sub mt-2">Mais de um cliente com esse nome ({{ aliases_ambiguos | length }}). Normalmente são filiais: escolha o CNPJ certo.</p>{{ tabela_pendentes(aliases_ambiguos) }}{% endif %}
+    {% if aliases_sem_match %}<p class="bi-sub mt-3">Nenhum cliente com esse nome ({{ aliases_sem_match | length }}). Escolha o cliente certo.</p>{{ tabela_pendentes(aliases_sem_match) }}{% endif %}
 </section>
 {% endif %}
 {% endblock %}
@@ -274,51 +147,16 @@
 {% block scripts %}
 <script>
     // Mostra o nome do arquivo escolhido (ou arrastado) dentro da área de envio.
-    document.querySelectorAll('.imp-arquivo input[type=file]').forEach((campo) => {
-        const area = campo.closest('.imp-arquivo');
-        const nome = area.querySelector('.imp-arquivo-nome');
-        campo.addEventListener('change', () => {
-            const escolhido = campo.files.length ? campo.files[0].name : '';
+    document.querySelectorAll('.imp-arquivo input[type=file]').forEach(function (campo) {
+        var area = campo.closest('.imp-arquivo');
+        var nome = area.querySelector('.imp-arquivo-nome');
+        campo.addEventListener('change', function () {
+            var escolhido = campo.files.length ? campo.files[0].name : '';
             nome.textContent = escolhido || nome.dataset.vazio;
             area.classList.toggle('tem-arquivo', Boolean(escolhido));
         });
-        ['dragenter', 'dragover'].forEach((ev) => campo.addEventListener(ev, () => area.classList.add('arrastando')));
-        ['dragleave', 'drop'].forEach((ev) => campo.addEventListener(ev, () => area.classList.remove('arrastando')));
-    });
-
-    // Pedidos: lê as datas do CSV e sugere o período; mudar algo desmarca a confirmação.
-    const vendas = document.getElementById('importar-vendas');
-    const arquivoVendas = vendas.elements.arquivo;
-    const avisoCobertura = document.getElementById('cobertura-vendas-aviso');
-    let sugestaoAtual;
-    vendas.addEventListener('input', (evento) => {
-        if (evento.target !== vendas.elements.confirmar_cobertura) {
-            vendas.elements.confirmar_cobertura.checked = false;
-        }
-    });
-    arquivoVendas.addEventListener('change', async () => {
-        sugestaoAtual?.abort();
-        vendas.elements.cobertura_inicio.value = '';
-        vendas.elements.cobertura_fim.value = '';
-        if (!arquivoVendas.files.length) return;
-        sugestaoAtual = new AbortController();
-        const dados = new FormData();
-        dados.append('arquivo', arquivoVendas.files[0]);
-        dados.append('csrf_token', vendas.elements.csrf_token.value);
-        avisoCobertura.textContent = 'Lendo as datas do arquivo…';
-        try {
-            const resposta = await fetch(vendas.dataset.sugestao, {
-                method: 'POST', body: dados, signal: sugestaoAtual.signal,
-            });
-            const sugestao = await resposta.json();
-            if (!resposta.ok) throw new Error(sugestao.erro);
-            vendas.elements.cobertura_inicio.value = sugestao.inicio;
-            vendas.elements.cobertura_fim.value = sugestao.fim;
-            vendas.elements.confirmar_cobertura.checked = false;
-            avisoCobertura.textContent = 'Datas tiradas do primeiro e do último pedido do arquivo. Se o relatório começou ou terminou em outro dia, corrija.';
-        } catch (erro) {
-            if (erro.name !== 'AbortError') avisoCobertura.textContent = 'Não deu para ler as datas. Preencha com o período do relatório.';
-        }
+        ['dragenter', 'dragover'].forEach(function (ev) { campo.addEventListener(ev, function () { area.classList.add('arrastando'); }); });
+        ['dragleave', 'drop'].forEach(function (ev) { campo.addEventListener(ev, function () { area.classList.remove('arrastando'); }); });
     });
 </script>
 {% endblock %}

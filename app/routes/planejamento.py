@@ -13,7 +13,7 @@ from app.services.metas_premissas import (aprovar_meta, calcular_plano, definir_
 from app.services.planejamento import cache
 from app.services.planejamento.base import carregar_pedidos_leves, carregar_propostas, corte_padrao
 from app.services.planejamento.metas import CENARIOS, PREMISSAS, ROTULOS, acompanhamento, chave_texto
-from app.services.planejamento.painel import ROTULOS_SINAL, STATUS_CARTEIRA, brl, pct_simples
+from app.services.planejamento.painel import brl, pct_simples
 
 bp = Blueprint('planejamento', __name__, url_prefix='/planejamento')
 
@@ -54,32 +54,18 @@ def _secao(nome):
 
 @bp.get('/')
 def diagnostico():
-    linha, desatualizado, secao, nomes = _secao('diagnostico')
-    return render_template('planejamento/diagnostico.html', linha=linha, desatualizado=desatualizado, d=secao, nomes=nomes,
-                           STATUS_CARTEIRA=STATUS_CARTEIRA)
+    """Diagnóstico, Oportunidades e Prospecção viraram o Painel e a tela Em risco."""
+    return redirect(url_for('dashboard.dashboard'))
 
 
 @bp.get('/oportunidades')
 def oportunidades():
-    linha, desatualizado, secao, nomes = _secao('oportunidades')
-    ordem = request.args.get('ordem', 'recuperavel')
-    sinal = request.args.get('sinal', '')
-    busca = request.args.get('busca', '').strip().lower()
-    linhas = list((secao or {}).get('linhas', []))
-    if sinal in ROTULOS_SINAL:
-        linhas = [l for l in linhas if any(s['tipo'] == sinal for s in l['sinais'])]
-    if busca:
-        linhas = [l for l in linhas if busca in nomes.get(l['entidade'], '').lower()]
-    if ordem == 'exposto':
-        linhas.sort(key=lambda l: (-l['exposto'], -l['recuperavel'], l['entidade']))
-    return render_template('planejamento/oportunidades.html', linha=linha, desatualizado=desatualizado, d=secao, nomes=nomes,
-                           linhas=linhas, ordem=ordem, sinal=sinal, busca=busca, ROTULOS_SINAL=ROTULOS_SINAL)
+    return redirect(url_for('dashboard.em_risco'))
 
 
 @bp.get('/prospeccao')
 def prospeccao():
-    linha, desatualizado, secao, nomes = _secao('prospeccao')
-    return render_template('planejamento/prospeccao.html', linha=linha, desatualizado=desatualizado, d=secao, nomes=nomes)
+    return redirect(url_for('dashboard.dashboard'))
 
 
 @bp.post('/recalcular')
@@ -90,12 +76,12 @@ def recalcular():
     except Exception as erro:
         db.session.rollback()
         flash(f'Não foi possível recalcular: {type(erro).__name__}.', 'danger')
-        return redirect(request.referrer or url_for('planejamento.diagnostico'))
+        return redirect(request.referrer or url_for('dashboard.dashboard'))
     registrar('recalculou_planejamento', entidade='planejamento_cache', usuario=usuario,
               resumo='Métricas do planejamento recalculadas' if linha else 'Sem pedidos para calcular')
     db.session.commit()
     flash('Métricas recalculadas.' if linha else 'Não há pedidos importados para calcular.', 'success' if linha else 'warning')
-    return redirect(request.referrer or url_for('planejamento.diagnostico'))
+    return redirect(request.referrer or url_for('dashboard.dashboard'))
 
 
 # ------------------------------------------------------------------ metas

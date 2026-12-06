@@ -1,0 +1,177 @@
+{% extends 'base.html' %}
+{% from '_bi.html' import variacao, pct, termometro, motivo, nome_entidade, aviso_cache, vazio %}
+{% block title %}Painel{% endblock %}
+
+{% block content %}
+<div class="bi-topo">
+    <h1>Visão geral comercial<small>Valores com IPI · pedidos aprovados{% if bi %} · {{ bi.ano }} até {{ bi.corte | data_br }}{% endif %}</small></h1>
+    {% if canais | length > 1 %}
+    <nav class="bi-seg" aria-label="Canal">
+        {% for c in canais %}
+        <a href="{{ url_for('dashboard.dashboard', canal=c) if c != 'todos' else url_for('dashboard.dashboard') }}"
+           class="{{ 'is-on' if c == canal }}">{{ 'Todos' if c == 'todos' else c }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
+    {% if bi %}<span class="bi-selo">Dados até {{ bi.corte | data_br }}</span>{% endif %}
+    {{ aviso_cache(linha, desatualizado) }}
+</div>
+
+{% if not bi %}
+{{ vazio('Ainda não há pedidos importados, ou os números não foram calculados. Importe os relatórios para ver o painel.') }}
+{% else %}
+{% set k = s.kpis %}
+{% set ano_ant = bi.ano - 1 %}
+<section class="bi-grade bi-k4" aria-label="Indicadores">
+    {% for chave, rotulo, valor, comp in [
+        ('faturamento', 'Faturamento no ano', k.faturamento.valor | brl_curto, 'vs mesmo período de ' ~ ano_ant),
+        ('pedidos', 'Pedidos no ano', k.pedidos.valor | numero, 'vs mesmo período de ' ~ ano_ant),
+        ('ticket', 'Ticket médio por pedido', k.ticket.valor | brl_curto, 'vs mesmo período de ' ~ ano_ant),
+        ('clientes', 'Clientes que compraram', k.clientes.valor | numero, '12 meses vs 12 anteriores'),
+    ] %}
+    <div class="bi-card bi-kpi">
+        <div class="rot">{{ rotulo }}</div>
+        <div class="val">{{ valor }}</div>
+        <div class="cmp">{{ variacao(k[chave].variacao) }} {{ comp }}</div>
+        <svg class="js-spark" data-serie="{{ k[chave].serie | tojson | forceescape }}"
+             data-cor="{{ 'desce' if (k[chave].variacao or 0) < 0 else 'sobe' }}" viewBox="0 0 200 46"
+             preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+    {% endfor %}
+</section>
+
+<section class="bi-grade bi-r2">
+    <div class="bi-card">
+        <div class="bi-cab">
+            <div><h2>Faturamento mês a mês</h2><p class="bi-sub">{{ bi.ano }} contra {{ ano_ant }}, mesmo mês{% if s.mensal.mes_parcial %} · o último mês ainda está em andamento{% endif %}</p></div>
+            <div class="bi-legenda"><span><i style="background:var(--s1)"></i>{{ bi.ano }}</span><span><i style="background:var(--ink-3)"></i>{{ ano_ant }}</span></div>
+        </div>
+        <svg id="grafico-mensal" class="bi-svg" viewBox="0 0 760 270" style="width:100%;height:270px" role="img"
+             aria-label="Faturamento mensal de {{ bi.ano }} e {{ ano_ant }}"></svg>
+        <details class="mt-2"><summary class="bi-nota">Ver a tabela</summary>
+            <table class="bi-tabela mt-2"><thead><tr><th>Mês</th><th class="n">{{ bi.ano }}</th><th class="n">{{ ano_ant }}</th><th class="n">Variação</th><th class="n">Pedidos {{ bi.ano }}</th></tr></thead>
+            <tbody>{% for m in range(12) %}{% set a = s.mensal.atual[m] %}{% set b = s.mensal.anterior[m] %}
+                <tr><td>{{ ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][m] }}</td>
+                    <td class="n">{{ a | brl_curto if a is not none else '—' }}</td><td class="n">{{ b | brl_curto }}</td>
+                    <td class="n">{{ variacao((a - b) / b if a is not none and b else none) }}</td>
+                    <td class="n">{{ s.mensal.pedidos_atual[m] | numero }}</td></tr>{% endfor %}
+            </tbody></table>
+        </details>
+    </div>
+    <div class="bi-card">
+        <div class="bi-cab"><div><h2>Faturamento por linha</h2><p class="bi-sub">Últimos 12 meses, pelos itens dos pedidos</p></div><span class="bi-chip">12 meses</span></div>
+        {% set cores = ['var(--s1)', 'var(--s7)'] %}
+        <div class="bi-rosca">
+            <svg id="rosca-linhas" viewBox="0 0 200 200" aria-hidden="true"
+                 data-valores="{{ s.linhas_produto | map(attribute='centavos') | list | tojson | forceescape }}"></svg>
+            <div class="bi-rosca-lista">
+                {% for l in s.linhas_produto %}
+                <div><i style="background:{{ cores[loop.index0] }}"></i>{{ l.nome }}<b>{{ l.centavos | brl_curto }}</b><span class="p">{{ pct(l.percentual) }}</span></div>
+                {% endfor %}
+            </div>
+        </div>
+        {% if s.canais %}
+        <h2 class="mt-3">Por canal</h2>
+        <div class="bi-barras mt-2">
+            {% set maior = (s.canais | map(attribute='centavos') | max) or 1 %}
+            {% for c in s.canais %}
+            <div class="lin" data-tip="{{ c.nome }}: {{ c.centavos | brl_curto }}">
+                <span class="nm">{{ c.nome }}</span>
+                <span class="trilho"><span class="enche" style="width:{{ (c.centavos / maior * 100) | round(1) }}%;background:var(--s3)"></span></span>
+                <span class="v">{{ pct(c.percentual) }}</span><span class="v">{{ c.centavos | brl_curto }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<section class="bi-grade bi-r3">
+    <div class="bi-card">
+        <div class="bi-cab"><div><h2>Maiores grupos econômicos</h2><p class="bi-sub">Participação nos últimos 12 meses e variação contra os 12 anteriores</p></div>
+            <a class="bi-chip" href="{{ url_for('clientes.lista') }}">Ver todos</a></div>
+        <div class="bi-barras">
+            {% set topo = (s.top[0].percentual if s.top else 1) or 1 %}
+            {% for g in s.top %}
+            <div class="lin" data-tip="{{ nomes.get(g.entidade, g.entidade) }}&#10;{{ g.centavos | brl_curto }} em 12 meses">
+                <span class="nm">{{ nome_entidade(g.entidade, nomes) }}</span>
+                <span class="trilho"><span class="enche" style="width:{{ (g.percentual / topo * 100) | round(1) }}%"></span></span>
+                <span class="v">{{ pct(g.percentual) }}</span><span class="d">{{ variacao(g.variacao) }}</span>
+            </div>
+            {% else %}<p class="bi-nota">Sem faturamento nos últimos 12 meses.</p>
+            {% endfor %}
+        </div>
+    </div>
+    {% set c = s.concentracao %}
+    <div class="bi-card d-flex flex-column gap-3">
+        <div><h2>Concentração</h2><p class="bi-sub mb-0">Quanto dependemos de poucos grupos (12 meses)</p></div>
+        <div><div class="bi-grande">{{ pct(c.top3, 0) }}</div><div class="bi-nota">do faturamento vem dos 3 maiores grupos{% if c.top1 is not none %}; o maior sozinho faz {{ pct(c.top1) }}{% endif %}.</div></div>
+        {% if c.faixas %}
+        <div class="bi-pilha" role="img" aria-label="Divisão do faturamento por faixa de grupos">
+            {% for v, cor, rot in [(c.faixas[0], 'var(--s1)', 'Maior grupo'), (c.faixas[1], 'var(--s7)', '2º e 3º'), (c.faixas[2], 'var(--s3)', 'Até 80%'), (c.faixas[3], '#3a4566', 'Demais')] %}
+            {% if v %}<span style="width:{{ (v / c.total * 100) | round(2) }}%;background:{{ cor }}" data-tip="{{ rot }}: {{ v | brl_curto }}"></span>{% endif %}
+            {% endfor %}
+        </div>
+        <div class="bi-legenda"><span><i style="background:var(--s1)"></i>Maior</span><span><i style="background:var(--s7)"></i>2º e 3º</span><span><i style="background:var(--s3)"></i>Até 80%</span><span><i style="background:#3a4566"></i>Demais</span></div>
+        {% endif %}
+        <div class="bi-nota"><b class="text-body">{{ c.n80 }} de {{ c.entidades }} grupos</b> fazem 80% do faturamento.</div>
+        {% if c.novos %}
+        <div class="bi-aviso">Clientes que compraram pela primeira vez em {{ bi.ano }}: <b>{{ c.novos.qtd }}</b>, com <b>{{ pct(c.novos.percentual) }}</b> do faturamento do ano.</div>
+        {% endif %}
+    </div>
+    {% set p = bi.propostas %}
+    <div class="bi-card">
+        <div class="bi-cab"><div><h2>Propostas pendentes</h2><p class="bi-sub">Por idade da proposta (todas, sem filtro de canal)</p></div><span class="bi-chip">{{ p.qtd | numero }} propostas</span></div>
+        <div class="bi-grande mb-3">{{ p.centavos | brl_curto }}</div>
+        <div class="bi-idades">
+            {% set maior = (p.faixas | map(attribute='centavos') | max) or 1 %}
+            {% for f in p.faixas %}
+            <div class="lin" data-tip="{{ f.rotulo }}: {{ f.qtd }} proposta(s)">
+                <span>{{ f.rotulo }}</span>
+                <span class="enche" style="width:{{ (f.centavos / maior * 100) | round(1) }}%;background:{{ ['var(--s1)', 'var(--atencao)', 'var(--serio)', 'var(--critico)'][loop.index0] }}"></span>
+                <span class="v">{{ f.centavos | brl_curto }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        <p class="bi-nota mt-3 mb-2">O sistema da ID só exporta as pendentes, então não dá para medir conversão. Use para saber onde cobrar.</p>
+        <a class="bi-chip" href="{{ url_for('cobranca.cobranca') }}">Abrir propostas</a>
+    </div>
+</section>
+
+<section class="bi-card">
+    <div class="bi-cab">
+        <div><h2>Clientes em risco</h2><p class="bi-sub">Pararam, estão atrasados pelo termômetro ou compram {{ pct(bi.regras_risco.queda_minima, 0) }} ou mais a menos. Ordenados pelo valor em jogo.</p></div>
+        <a class="bi-chip" href="{{ url_for('dashboard.em_risco') }}">Ver os {{ bi.risco.total | numero }} →</a>
+    </div>
+    {% set linhas = bi.risco.linhas if canal == 'todos' else bi.risco.linhas | selectattr('canal', 'equalto', canal) | list %}
+    {% if linhas %}
+    <div class="table-responsive">
+    <table class="bi-tabela">
+        <thead><tr><th>Cliente</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">12 meses antes</th><th class="n">Últimos 12 meses</th><th class="n">Em jogo</th><th>Tendência 24 meses</th></tr></thead>
+        <tbody>
+        {% for l in linhas[:6] %}
+        <tr>
+            <td class="nome">{{ nome_entidade(l.entidade, nomes) }}{% if l.grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
+            <td>{{ motivo(l.motivo, MOTIVOS) }}</td>
+            <td>{{ termometro(l.termometro, TERMOMETROS) }}</td>
+            <td>{{ l.ultimo | data_br }}<span class="sec">há {{ l.dias }} dias</span></td>
+            <td class="n">{{ l.anterior | brl_curto }}</td>
+            <td class="n">{{ l.atual | brl_curto }}</td>
+            <td class="n"><b>{{ l.em_jogo | brl_curto }}</b></td>
+            <td><svg class="js-spark-linha" data-serie="{{ l.serie | tojson | forceescape }}" width="120" height="24" aria-hidden="true"></svg></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}<p class="bi-nota mb-0">Nenhum cliente em risco com os dados atuais.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if bi %}
+<script type="application/json" id="dados-mensal">{{ s.mensal | tojson }}</script>
+<script src="{{ url_for('static', filename='bi.js') }}"></script>
+{% endif %}
+{% endblock %}

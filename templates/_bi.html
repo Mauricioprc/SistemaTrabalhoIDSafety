@@ -1,0 +1,45 @@
+{# Peças comuns das telas do BI. #}
+
+{% macro variacao(v, sufixo='') -%}
+{%- if v is none -%}<span class="text-muted">—</span>
+{%- else -%}<span class="{{ 'sobe' if v >= 0 else 'desce' }}">{{ '▲' if v >= 0 else '▼' }} {{ '%.1f' | format((v * 100) | abs) | replace('.', ',') }}%</span>{{ sufixo }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro pct(v, casas=1) -%}
+{%- if v is none %}—{% else %}{{ ('%.' ~ casas ~ 'f') | format(v * 100) | replace('.', ',') }}%{% endif -%}
+{%- endmacro %}
+
+{% macro termometro(t, rotulos) -%}
+{%- if t %}<span class="bi-st {{ t }}">{{ rotulos[t] }}</span>{% else %}<span class="text-muted small">sem dado</span>{% endif -%}
+{%- endmacro %}
+
+{% macro motivo(m, rotulos) -%}
+<span class="bi-st {{ {'parou': 'preto', 'atrasado': 'vermelho', 'queda': 'queda'}[m] }}">{{ rotulos[m] }}</span>
+{%- endmacro %}
+
+{% macro nome_entidade(chave, nomes) -%}
+{%- set tipo, _, id = chave.partition(':') -%}
+{%- if tipo == 'C' and id -%}<a href="{{ url_for('clientes.detalhe_cliente', id=id) }}">{{ nomes.get(chave, 'Cliente ' ~ id) }}</a>
+{%- elif tipo == 'G' and id -%}<a href="{{ url_for('clientes.lista', nivel='cnpj', grupo=chave) }}">{{ nomes.get(chave, 'Grupo ' ~ id) }}</a>
+{%- else -%}{{ nomes.get(chave, '—') }}{%- endif -%}
+{%- endmacro %}
+
+{% macro aviso_cache(linha, desatualizado) %}
+{% if linha and desatualizado %}
+<form method="post" action="{{ url_for('planejamento.recalcular') }}" class="d-inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="bi-selo is-alerta" type="submit" title="Os dados mudaram desde o último cálculo">
+        <i class="bi bi-arrow-repeat"></i> Dados mudaram: recalcular
+    </button>
+</form>
+{% endif %}
+{% endmacro %}
+
+{% macro vazio(texto='Ainda não há pedidos importados.') %}
+<div class="bi-card bi-vazio">
+    <i class="bi bi-cloud-arrow-up"></i>
+    <p class="mb-2">{{ texto }}</p>
+    <a class="btn btn-primary" href="{{ url_for('importacao.importacao') }}">Importar relatórios</a>
+</div>
+{% endmacro %}

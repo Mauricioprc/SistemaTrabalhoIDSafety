@@ -164,3 +164,42 @@ def conferir(pasta, raiz_repositorio, esperado=ESPERADO, banco=None, corte=CORTE
             linhas.append(f'  {variante:13}: ' + ('igual aos CSVs' if not diferencas
                                                   else 'difere dos CSVs em ' + ', '.join(diferencas)))
     return ok, linhas
+
+
+def conferencia_no_sistema(corte=CORTE):
+    """Para a tela de Conferência: os números do banco (sem pedidos marcados como ausentes) por ano e,
+    lado a lado, os totais já validados contra os CSVs reais. Só lê o banco."""
+    from sqlalchemy import extract, func
+
+    from app.extensions import db
+    from app.models import PedidoVenda, PedidoVendaItem
+
+    validos = PedidoVenda.lote_ausencia_id.is_(None)
+    ano = extract('year', PedidoVenda.data_aprovacao)
+    pedidos = dict((int(a), (q, t)) for a, q, t in db.session.query(
+        ano, func.count(PedidoVenda.id), func.coalesce(func.sum(PedidoVenda.total_com_ipi_centavos), 0))
+        .filter(validos).group_by(ano))
+    itens = dict((int(a), (q, p)) for a, q, p in db.session.query(
+        ano, func.count(PedidoVendaItem.id), func.coalesce(func.sum(PedidoVendaItem.quantidade), 0))
+        .join(PedidoVenda, PedidoVendaItem.pedido_venda_id == PedidoVenda.id).filter(validos).group_by(ano))
+    ausentes = dict((int(a), q) for a, q in db.session.query(ano, func.count(PedidoVenda.id))
+                    .filter(PedidoVenda.lote_ausencia_id.isnot(None)).group_by(ano))
+    anos = [{'ano': a, 'pedidos': pedidos[a][0], 'centavos': pedidos[a][1], 'itens': itens.get(a, (0, 0))[0],
+             'pares': itens.get(a, (0, 0))[1], 'ausentes': ausentes.get(a, 0)} for a in sorted(pedidos, reverse=True)]
+
+    def soma(inicio, fim):
+        return db.session.query(func.coalesce(func.sum(PedidoVenda.total_com_ipi_centavos), 0)).filter(
+            validos, PedidoVenda.data_aprovacao.between(inicio, fim)).scalar()
+    dois = [a for a in anos if a['ano'] in (2025, 2026)]
+    calculado = {
+        'total_2025_centavos': soma(date(2025, 1, 1), date(2025, 12, 31)),
+        'total_2026_ate_corte_centavos': soma(date(2026, 1, 1), corte),
+        'total_2026_jan_nov_centavos': soma(date(2026, 1, 1), date(2026, 11, 30)),
+        'pedidos_2025_2026': sum(a['pedidos'] for a in dois),
+        'itens_2025_2026': sum(a['itens'] for a in dois),
+        'pares_2025_2026': sum(a['pares'] for a in dois),
+    }
+    linhas = [{'rotulo': ROTULOS[chave], 'esperado': formatar(chave, esperado), 'calculado': formatar(chave, valor),
+               'diferenca': formatar(chave, dif) if dif else '', 'bateu': dif == 0}
+              for chave, esperado, valor, dif in comparar(calculado)]
+    return {'anos': anos, 'linhas': linhas, 'tem_pedidos': bool(anos)}
