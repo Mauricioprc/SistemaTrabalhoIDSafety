@@ -39,14 +39,14 @@ def destino_interno(destino):
     return destino if destino.startswith('/') and not destino.startswith('//') else None
 
 
-POLITICA_SENHA = 'mínimo de 12 caracteres, diferente do nome de usuário, com letras e números'
+POLITICA_SENHA = 'diferente do nome de usuário, com letras e números'
 SENHAS_COMUNS = {'123456789012', 'senha1234567', 'password1234', 'administrador1', 'trocar-isso-1'}
 
 
 def validar_senha(senha, usuario=''):
     """Retorna None se a senha é aceitável, ou a mensagem de erro."""
-    if len(senha or '') < 12:
-        return 'A senha precisa ter pelo menos 12 caracteres.'
+    if not senha:
+        return 'Informe uma senha.'
     if usuario and usuario.lower() in senha.lower():
         return 'A senha não pode conter o nome de usuário.'
     if senha.lower() in SENHAS_COMUNS or len(set(senha)) < 5:
