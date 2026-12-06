@@ -16,36 +16,43 @@ from app.services.priorizacao import CRITICO_DIAS, recalcular_todos
 bp = Blueprint('cobranca', __name__)
 
 
+def processar_propostas(arquivo):
+    """Importa a planilha de propostas e avisa o resultado. Usada pela tela de
+    Propostas paradas e pela tela de Importação."""
+    exigir('importar')
+    if not arquivo or not arquivo.filename:
+        flash('Selecione a planilha de propostas.', 'danger')
+        return
+    try:
+        resultado = importar_propostas(arquivo, g.usuario.nome)
+        recalcular_todos()
+        registrar('importacao_propostas', entidade='proposta', resumo=(
+            f"{resultado['clientes_novos']} clientes novos, {resultado['propostas_novas']} novas, "
+            f"{resultado['propostas_atualizadas']} atualizadas, {resultado['propostas_removidas']} removidas"),
+            depois={k: resultado[k] for k in ('clientes_novos', 'propostas_novas',
+                                              'propostas_atualizadas', 'propostas_removidas')})
+        db.session.commit()
+        aviso = atualizar_apos_importacao(g.usuario.nome)
+        if aviso:
+            flash(aviso, 'warning')
+        flash(f"Processado! {resultado['clientes_novos']} clientes novos, "
+              f"{resultado['propostas_novas']} propostas novas, "
+              f"{resultado['propostas_atualizadas']} atualizadas, "
+              f"{resultado['propostas_removidas']} removidas.", 'success')
+    except Exception as e:
+        db.session.rollback()
+        registrar('importacao_propostas', entidade='proposta', resultado='erro',
+                  resumo=f'Falha ao importar propostas: {type(e).__name__}')
+        db.session.commit()
+        flash(f'Erro: {str(e)}', 'danger')
+
+
 @bp.route('/cobranca', methods=['GET', 'POST'])
 def cobranca():
     """Propostas Paradas — página inicial do sistema. Um único propósito:
     lembrar cliente que fez cotação e não deu andamento."""
     if request.method == 'POST':
-        exigir('importar')
-        arquivo = request.files.get('planilha')
-        if arquivo:
-            try:
-                resultado = importar_propostas(arquivo, g.usuario.nome)
-                recalcular_todos()
-                registrar('importacao_propostas', entidade='proposta', resumo=(
-                    f"{resultado['clientes_novos']} clientes novos, {resultado['propostas_novas']} novas, "
-                    f"{resultado['propostas_atualizadas']} atualizadas, {resultado['propostas_removidas']} removidas"),
-                    depois={k: resultado[k] for k in ('clientes_novos', 'propostas_novas',
-                                                      'propostas_atualizadas', 'propostas_removidas')})
-                db.session.commit()
-                aviso = atualizar_apos_importacao(g.usuario.nome)
-                if aviso:
-                    flash(aviso, 'warning')
-                flash(f"Processado! {resultado['clientes_novos']} clientes novos, "
-                      f"{resultado['propostas_novas']} propostas novas, "
-                      f"{resultado['propostas_atualizadas']} atualizadas, "
-                      f"{resultado['propostas_removidas']} removidas.", 'success')
-            except Exception as e:
-                db.session.rollback()
-                registrar('importacao_propostas', entidade='proposta', resultado='erro',
-                          resumo=f'Falha ao importar propostas: {type(e).__name__}')
-                db.session.commit()
-                flash(f'Erro: {str(e)}', 'danger')
+        processar_propostas(request.files.get('planilha'))
         return redirect(url_for('cobranca.cobranca'))
 
     q = request.args.get('q', '')

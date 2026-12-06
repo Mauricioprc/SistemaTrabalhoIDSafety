@@ -11,6 +11,8 @@ from app.models import (Cliente, ClasseABC, LoteImportacao, PedidoVenda, RazaoSo
 from app.services.importacao.curva_abc import CurvaABCImportador
 from app.services.grupos import raizes_em_varios_grupos
 from app.services.segmentos import inferir_todos, normalizar
+from app.routes.cobranca import processar_propostas
+from app.services.importacao.catalogo import montar_passos, periodo_sugerido_abc
 from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
@@ -43,9 +45,19 @@ def importacao():
     aliases_sem_match = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='sem_match').all()
     aliases_ambiguos = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='ambiguo').all()
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
-    return render_template('importacao.html', fontes=IMPORTADORES,
+    passos, outros, em_dia, proximo = montar_passos()
+    abc_inicio, abc_fim = periodo_sugerido_abc()
+    segmentos_pendentes = Cliente.query.filter(Cliente.segmento_status == 'proposta').count()
+    return render_template('importacao.html', passos=passos, outros=outros, em_dia=em_dia, proximo=proximo,
+                           abc_inicio=abc_inicio, abc_fim=abc_fim, segmentos_pendentes=segmentos_pendentes,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
                            clientes=clientes, qtd_raizes_em_varios_grupos=len(raizes_em_varios_grupos()))
+
+
+@bp.post('/importacao/propostas')
+def importar_propostas():
+    processar_propostas(request.files.get('planilha'))
+    return redirect(url_for('importacao.importacao'))
 
 
 @bp.route('/importacao/<fonte>', methods=['POST'])
