@@ -88,7 +88,7 @@ def em_risco():
         linhas = [l for l in linhas if busca in nomes.get(l['entidade'], '').lower()
                   or busca in nomes.get(l['grupo'] or '', '').lower()]
     return render_template('em_risco.html', linha=linha, desatualizado=desatualizado, bi=bi if _bi_valido(bi) else None,
-                           linhas=linhas, nomes=nomes, motivo=motivo, canal=canal, busca=busca,
+                           linhas=linhas, nomes=nomes, filtro_motivo=motivo, canal=canal, busca=busca,
                            MOTIVOS=MOTIVOS, TERMOMETROS=TERMOMETROS, CANAIS=CANAIS[1:])
 
 

@@ -110,11 +110,19 @@
         };
         var ultimo = -1;
         d.atual.forEach(function (v, i) { if (v != null) ultimo = i; });
+        // Mês em andamento: fica fora da linha cheia e aparece só como ponto vazado com traço.
+        var parcial = d.mes_parcial ? d.mes_parcial - 1 : -1;
+        var cheia = d.atual.map(function (v, i) { return i === parcial ? null : v; });
+        if (parcial === ultimo && parcial > 0 && d.atual[parcial - 1] != null) {
+            el('path', { d: 'M' + x(parcial - 1) + ',' + y(d.atual[parcial - 1]) + 'L' + x(parcial) + ',' + y(d.atual[parcial]), fill: 'none', stroke: '#338ced', 'stroke-width': 1.5, 'stroke-dasharray': '2 4', opacity: 0.8 }, svg);
+            el('circle', { cx: x(parcial), cy: y(d.atual[parcial]), r: 4, fill: '#0b1530', stroke: '#338ced', 'stroke-width': 2 }, svg);
+            ultimo = parcial - 1;
+        }
         if (ultimo >= 0) {
-            el('path', { d: caminho(d.atual) + 'L' + x(ultimo) + ',' + y(0) + 'L' + x(0) + ',' + y(0) + 'Z', fill: gradiente(svg, '#338ced', 0.28) }, svg);
+            el('path', { d: caminho(cheia) + 'L' + x(ultimo) + ',' + y(0) + 'L' + x(0) + ',' + y(0) + 'Z', fill: gradiente(svg, '#338ced', 0.28) }, svg);
         }
         el('path', { d: caminho(d.anterior), fill: 'none', stroke: '#6f7da3', 'stroke-width': 2, 'stroke-dasharray': '5 4' }, svg);
-        el('path', { d: caminho(d.atual), fill: 'none', stroke: '#338ced', 'stroke-width': 2.5 }, svg);
+        el('path', { d: caminho(cheia), fill: 'none', stroke: '#338ced', 'stroke-width': 2.5 }, svg);
         if (ultimo >= 0) {
             el('circle', { cx: x(ultimo), cy: y(d.atual[ultimo]), r: 4, fill: '#338ced', stroke: '#0b1530', 'stroke-width': 2 }, svg);
         }

@@ -28,14 +28,14 @@
         <input class="form-control form-control-sm" type="search" name="busca" value="{{ busca }}" placeholder="Buscar cliente ou grupo">
         <select class="form-select form-select-sm" name="motivo">
             <option value="">Todas as situações</option>
-            {% for chave, rot in MOTIVOS.items() %}<option value="{{ chave }}" {{ 'selected' if motivo == chave }}>{{ rot }}</option>{% endfor %}
+            {% for chave, rot in MOTIVOS.items() %}<option value="{{ chave }}" {{ 'selected' if filtro_motivo == chave }}>{{ rot }}</option>{% endfor %}
         </select>
         <select class="form-select form-select-sm" name="canal">
             <option value="">Todos os canais</option>
             {% for c in CANAIS %}<option value="{{ c }}" {{ 'selected' if canal == c }}>{{ c }}</option>{% endfor %}
         </select>
         <button class="btn btn-sm btn-primary" type="submit">Filtrar</button>
-        {% if busca or motivo or canal %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('dashboard.em_risco') }}">Limpar</a>{% endif %}
+        {% if busca or filtro_motivo or canal %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('dashboard.em_risco') }}">Limpar</a>{% endif %}
         <span class="ms-auto bi-nota">{{ linhas | length }} cliente(s){% if r.total > r.linhas | length %} · mostrando os {{ r.linhas | length }} com mais valor em jogo{% endif %}</span>
     </form>
     {% if linhas %}
@@ -45,7 +45,7 @@
         <tbody>
         {% for l in linhas %}
         <tr>
-            <td>{{ nome_entidade(l.entidade, nomes) }}{% if l.grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
+            <td class="nome">{{ nome_entidade(l.entidade, nomes) }}{% if l.grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
             <td>{{ l.canal or '—' }}</td>
             <td>{{ motivo(l.motivo, MOTIVOS) }}</td>
             <td>{{ termometro(l.termometro, TERMOMETROS) }}</td>

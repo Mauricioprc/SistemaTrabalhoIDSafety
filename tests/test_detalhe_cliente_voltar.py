@@ -12,8 +12,8 @@ def test_voltar_para_radar_quando_referer_e_radar(client, db):
 
     resposta = client.get(f'/cliente/{cliente.id}', headers={'Referer': 'http://localhost/radar?q=abc'})
     corpo = resposta.get_data(as_text=True)
-    assert 'Voltar para o Radar' in corpo
-    assert 'href="/radar"' in corpo
+    assert 'Voltar para Em risco' in corpo
+    assert 'href="/em-risco"' in corpo
 
 
 def test_voltar_para_clientes_quando_referer_e_clientes(client, db):
@@ -47,7 +47,16 @@ def test_voltar_para_painel_de_acao_quando_referer_e_cobranca(client, db):
 
     resposta = client.get(f'/cliente/{cliente.id}', headers={'Referer': 'http://localhost/cobranca?filtro=critico'})
     corpo = resposta.get_data(as_text=True)
-    assert 'Voltar para o Painel de ação' in corpo
+    assert 'Voltar para Propostas pendentes' in corpo
+
+
+def test_voltar_para_o_painel_quando_referer_e_a_home(client, db):
+    cliente = cria_cliente(db, cnpj='60000000000353')
+    db.session.commit()
+    with client.session_transaction() as sess:
+        sess['usuario_id'] = 1
+    corpo = client.get(f'/cliente/{cliente.id}', headers={'Referer': 'http://localhost/'}).get_data(as_text=True)
+    assert 'Voltar para o Painel' in corpo
 
 
 def test_voltar_cai_no_painel_de_acao_sem_referer(client, db):
@@ -59,5 +68,5 @@ def test_voltar_cai_no_painel_de_acao_sem_referer(client, db):
 
     resposta = client.get(f'/cliente/{cliente.id}')
     corpo = resposta.get_data(as_text=True)
-    assert 'Voltar para o Painel de ação' in corpo
-    assert 'href="/cobranca"' in corpo
+    assert 'Voltar para Clientes e grupos' in corpo
+    assert 'href="/clientes"' in corpo

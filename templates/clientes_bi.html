@@ -49,7 +49,7 @@
         {% for l in linhas[:500] %}
         <tr>
             <td class="text-muted">{{ loop.index }}</td>
-            <td>{{ nome_entidade(l.entidade, nomes) }}{% if nivel == 'cnpj' and l.grupo and not grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
+            <td class="nome">{{ nome_entidade(l.entidade, nomes) }}{% if nivel == 'cnpj' and l.grupo and not grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
             {% if nivel == 'cnpj' %}<td>{{ l.canal or '—' }}</td>{% else %}<td class="n">{{ l.clientes }}</td>{% endif %}
             <td class="n"><b>{{ l.atual | brl_curto }}</b></td>
             <td class="n">{{ pct(l.percentual) }}</td>

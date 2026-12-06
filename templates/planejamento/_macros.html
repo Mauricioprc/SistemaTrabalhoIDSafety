@@ -11,7 +11,7 @@
 {% endmacro %}
 
 {% macro topo(titulo, ativa, conclusao, linha=none, desatualizado=false, calculado=true) %}
-<div class="bi-topo"><h1>{{ titulo }}<small>Plano {{ ano_plano }}</small></h1></div>
+<div class="bi-topo"><h1>{{ titulo }}<small>Plano comercial do próximo ano</small></h1></div>
 {{ abas(ativa) }}
 {% if conclusao %}<p class="lead fw-semibold mb-3" id="conclusao">{{ conclusao }}</p>{% endif %}
 {% if calculado %}

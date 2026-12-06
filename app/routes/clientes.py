@@ -20,11 +20,12 @@ bp = Blueprint('clientes', __name__)
 # request.referrer é uma URL completa (com querystring) e sempre bate no
 # prefixo da rota de origem, mesmo com ?q=... etc.
 DESTINOS_VOLTAR = [
-    ('/radar', 'radar.radar', 'Voltar para o Radar'),
+    ('/em-risco', 'dashboard.em_risco', 'Voltar para Em risco'),
+    ('/radar', 'dashboard.em_risco', 'Voltar para Em risco'),
     ('/clientes', 'clientes.lista', 'Voltar para Clientes'),
     ('/cliente', 'clientes.lista', 'Voltar para Clientes'),  # veio de outro Cliente 360 (raro, mas possível)
     ('/raizen', 'raizen.raizen', 'Voltar para Raízen'),
-    ('/cobranca', 'cobranca.cobranca', 'Voltar para o Painel de ação'),
+    ('/cobranca', 'cobranca.cobranca', 'Voltar para Propostas pendentes'),
 ]
 
 
@@ -36,10 +37,12 @@ def _resolver_voltar():
     referrer = request.referrer
     if referrer:
         path = urlparse(referrer).path
+        if path == '/':
+            return url_for('dashboard.dashboard'), 'Voltar para o Painel'
         for prefixo, endpoint, rotulo in DESTINOS_VOLTAR:
             if path.startswith(prefixo):
                 return url_for(endpoint), rotulo
-    return url_for('cobranca.cobranca'), 'Voltar para o Painel de ação'
+    return url_for('clientes.lista'), 'Voltar para Clientes e grupos'
 
 
 ORDENS = {'atual': 'Últimos 12 meses', 'anterior': '12 meses antes', 'variacao': 'Variação', 'dias': 'Dias sem comprar'}
@@ -116,6 +119,18 @@ def _emails_distintos(campos):
     return emails
 
 
+def _numeros_do_cliente(cliente_id):
+    """Linha do cliente no painel (12 meses x 12 anteriores, último pedido, risco), se já calculada."""
+    from app.services.planejamento import cache
+
+    linha, _ = cache.ler()
+    bi = ((linha.dados or {}).get('bi') or {}) if linha else {}
+    chave = f'C:{cliente_id}'
+    dados = next((l for l in (bi.get('clientes') or {}).get('cnpj', []) if l['entidade'] == chave), None)
+    risco = next((l for l in (bi.get('risco') or {}).get('linhas', []) if l['entidade'] == chave), None)
+    return {'linha': dados, 'risco': risco, 'corte': bi.get('corte')} if dados else None
+
+
 @bp.route('/cliente/<int:id>')
 def detalhe_cliente(id):
     """Cliente 360: dados cadastrais + contatos, propostas, retenção, NPS,
@@ -142,8 +157,9 @@ def detalhe_cliente(id):
     msg_primeiro_contato = mensagem_primeiro_contato(c, ctx_novo) if ctx_novo else None
 
     voltar_url, voltar_rotulo = _resolver_voltar()
+    numeros = _numeros_do_cliente(c.id)
 
-    return render_template('detalhe_cliente.html', cliente=c, critico_dias=CRITICO_DIAS,
+    return render_template('detalhe_cliente.html', cliente=c, critico_dias=CRITICO_DIAS, numeros=numeros,
                            unidade_vinculada=unidade_vinculada, contatos=contatos,
                            indicador_retencao=c.indicador_retencao,
                            notas_nps=c.notas_nps, classe_abc_atual=c.classe_abc_atual,

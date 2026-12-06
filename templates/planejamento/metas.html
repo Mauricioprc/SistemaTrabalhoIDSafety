@@ -103,14 +103,16 @@
 <script>
     const metas = {{ grafico.metas | tojson }};
     const base = {{ grafico.base | tojson }};
+    Chart.defaults.color = '#a3afcd';
+    Chart.defaults.borderColor = 'rgba(150,170,220,.12)';
     const serie = (d) => Array.from({length: 12}, (_, i) => (d[i + 1] || 0) / 100);
     new Chart(document.getElementById('graficoMetas'), {
         type: 'line',
         data: {labels: {{ MESES | tojson }}, datasets: [
-            {label: 'Base {{ plano.ano_base }}', data: serie(base), borderColor: '#9aa5b1', borderDash: [5, 4], tension: 0.2},
-            {label: 'Conservador', data: serie(metas.conservador), borderColor: '#333333', tension: 0.2},
-            {label: 'Realista', data: serie(metas.realista), borderColor: '#108b20', tension: 0.2},
-            {label: 'Agressivo', data: serie(metas.agressivo), borderColor: '#000000', borderDash: [2, 2], tension: 0.2}]},
+            {label: 'Base {{ plano.ano_base }}', data: serie(base), borderColor: '#6f7da3', borderDash: [5, 4], tension: 0.2},
+            {label: 'Conservador', data: serie(metas.conservador), borderColor: '#00a888', tension: 0.2},
+            {label: 'Realista', data: serie(metas.realista), borderColor: '#338ced', tension: 0.2},
+            {label: 'Agressivo', data: serie(metas.agressivo), borderColor: '#9887ef', borderDash: [2, 2], tension: 0.2}]},
         options: {scales: {y: {ticks: {callback: v => 'R$ ' + (v / 1000).toLocaleString('pt-BR') + ' mil'}}}}
     });
 </script>

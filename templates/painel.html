@@ -151,7 +151,7 @@
         <tbody>
         {% for l in linhas[:6] %}
         <tr>
-            <td>{{ nome_entidade(l.entidade, nomes) }}{% if l.grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
+            <td class="nome">{{ nome_entidade(l.entidade, nomes) }}{% if l.grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
             <td>{{ motivo(l.motivo, MOTIVOS) }}</td>
             <td>{{ termometro(l.termometro, TERMOMETROS) }}</td>
             <td>{{ l.ultimo | data_br }}<span class="sec">há {{ l.dias }} dias</span></td>

@@ -43,7 +43,8 @@ def _kpis(pedidos, corte):
     j12, j12_ant = janela_12_meses(corte), janela_12_meses(corte, anterior=True)
     cli = {p.cliente_id for p in no_intervalo(pedidos, *j12) if p.cliente_id is not None}
     cli_ant = {p.cliente_id for p in no_intervalo(pedidos, *j12_ant) if p.cliente_id is not None}
-    meses = corte.month
+    # O mês do corte só entra no minigráfico se estiver completo (senão parece uma queda que não houve).
+    meses = corte.month if corte == ultimo_dia(ano, corte.month) else corte.month - 1
     fat_m = _serie_mensal(atual, ano, lambda p: p.total_centavos)[:meses]
     ped_m = _serie_mensal(atual, ano, lambda p: 1)[:meses]
     cli_m = [len({p.cliente_id for p in atual if p.data.month == m + 1 and p.cliente_id is not None})
