@@ -30,7 +30,7 @@ def assinatura():
         q(func.count(PedidoVenda.id), func.coalesce(func.sum(PedidoVenda.total_com_ipi_centavos), 0),
           func.count(PedidoVenda.lote_ausencia_id), func.max(PedidoVenda.data_aprovacao)).one(),
         q(func.count(Proposta.id), func.coalesce(func.sum(Proposta.valor), 0)).one(),
-        q(func.count(GrupoEconomico.id), func.count(GrupoEconomico.mesclado_em_id),
+        q(func.count(GrupoEconomico.id), func.count(GrupoEconomico.classe),
           func.coalesce(func.sum(GrupoEconomico.total_vendas_centavos), 0)).one(),
         q(func.count(Cliente.id), func.count(Cliente.grupo_id), func.count(Cliente.segmento_id),
           func.count(Cliente.canal), func.count(Cliente.segmento_validado_em)).one(),
@@ -83,7 +83,7 @@ def ler():
 
 
 def atualizar_apos_importacao(usuario=None):
-    """Chamado depois de importações/mesclagens, já comitadas. Nunca levanta: se o cálculo falhar, a importação
+    """Chamado depois de importações, já comitadas. Nunca levanta: se o cálculo falhar, a importação
     continua valendo e a tela de planejamento avisa que está desatualizada. Devolve um aviso ou None."""
     try:
         recalcular(usuario)

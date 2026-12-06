@@ -1,79 +1,78 @@
 {% extends 'base.html' %}
+{% block title %}Grupos econômicos{% endblock %}
 {% block content %}
-<h1 class="h3">Grupos econômicos</h1>
-<p class="text-muted">
-    {{ itens | length }} grupo(s) ativo(s){% if busca %} para "{{ busca }}"{% endif %}. Marque os grupos que são a mesma
-    empresa, escolha o grupo que fica (destino) e mescle. Nada é mesclado sem a sua confirmação, e dá para desfazer
-    em <a href="{{ url_for('importacao.importacao') }}">Importação</a>. Classe (A até 80% acumulado, B até 95%, C o resto) e
-    percentuais são recalculados a partir dos totais a cada importação e mesclagem.
-</p>
-
-<form method="get" class="row g-2 mb-3" role="search">
-    <div class="col-auto"><input type="search" name="busca" value="{{ busca }}" class="form-control form-control-sm"
-                                 placeholder="Buscar pelo nome do grupo" aria-label="Buscar pelo nome do grupo"></div>
-    <div class="col-auto">
-        <button class="btn btn-sm btn-primary-custom">Buscar</button>
-        {% if busca %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('grupos.grupos') }}">Limpar</a>{% endif %}
+{% set com_total = itens | rejectattr('grupo.total_vendas_centavos', 'none') | list %}
+<div class="grupos-topo mb-4">
+    <div>
+        <h1 class="h3 mb-1">Grupos econômicos</h1>
+        <p class="text-muted mb-0">Exatamente como vêm na <strong>Curva ABC por grupo</strong> do sistema da ID. Esta tela só consulta: nada é juntado ou corrigido aqui.</p>
     </div>
-</form>
+</div>
 
-{% if sugestoes %}
-<div class="card p-3 mb-3" id="sugestoes">
-    <h2 class="h6"><span class="badge text-bg-warning">SUGESTÃO</span> Grupos com o mesmo nome (grafia diferente)</h2>
-    <p class="small text-muted mb-2">Só uma pista pelo nome. Confira os CNPJs antes de mesclar.</p>
-    <ul class="mb-0">
-        {% for conjunto in sugestoes %}
-        <li>
-            {% for grupo in conjunto %}{{ grupo.nome }} <span class="text-muted">(id {{ grupo.id }})</span>{% if not loop.last %} · {% endif %}{% endfor %}
-            — <a href="{{ url_for('grupos.grupos', busca=conjunto[0].nome, marcar=conjunto | map(attribute='id') | join(',')) }}">marcar para revisar</a>
+<div class="grupos-aviso mb-4">
+    <i class="bi bi-lightbulb" aria-hidden="true"></i>
+    <div>
+        <strong>Algum grupo está errado?</strong> Por exemplo, a mesma empresa espalhada em vários grupos.
+        Corrija o grupo econômico no sistema da ID, exporte a Curva ABC por grupo de novo (classificação "Todas")
+        e importe em <a href="{{ url_for('importacao.importacao') }}">Importação</a>. Total, classe e percentuais
+        passam a valer como vierem na planilha nova.
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-4"><div class="grupos-kpi"><span>Grupos na última Curva ABC</span><strong>{{ com_total | length }}</strong></div></div>
+    <div class="col-6 col-lg-4"><div class="grupos-kpi"><span>Grupos fora da última Curva ABC</span><strong>{{ itens | length - com_total | length }}</strong></div></div>
+    <div class="col-12 col-lg-4"><div class="grupos-kpi{% if conflitos %} is-alerta{% endif %}"><span>CNPJs da mesma raiz em grupos diferentes</span><strong>{{ conflitos | length }}</strong></div></div>
+</div>
+
+{% if conflitos %}
+<details class="grupos-conflitos mb-4" id="conflitos">
+    <summary>
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        {{ conflitos | length }} raiz(es) de CNPJ aparecem em mais de um grupo na planilha
+        <span class="small text-muted">· ver quais e o que conferir no sistema da ID</span>
+    </summary>
+    <p class="small text-muted mt-2">A raiz são os 8 primeiros dígitos do CNPJ (matriz e filiais têm a mesma). Pode estar certo
+        (empresas diferentes do mesmo CNPJ base) ou ser um grupo a corrigir na origem. Enquanto isso, filiais dessa raiz
+        que não aparecem na Curva ABC ficam sem grupo.</p>
+    <ul class="list-unstyled mb-0">
+        {% for raiz, grupos in conflitos.items() %}
+        <li class="grupos-conflito-linha">
+            <span class="grupos-raiz">{{ raiz[:2] }}.{{ raiz[2:5] }}.{{ raiz[5:8] }}</span>
+            {% for g in grupos %}<span class="grupos-chip">{{ g.nome }}</span>{% endfor %}
         </li>
         {% endfor %}
     </ul>
-</div>
+</details>
 {% endif %}
 
-<form method="post" action="{{ url_for('grupos.mesclar') }}" id="form-mesclar">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Mesclar</th><th>Destino</th><th>Grupo</th><th>Classe</th><th class="text-end">CNPJs</th><th class="text-end">Total (c/ IPI)</th><th class="text-end">% indiv.</th><th class="text-end">% acum.</th></tr></thead>
+<form method="get" class="grupos-busca mb-3" role="search">
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <input type="search" name="busca" value="{{ busca }}" class="form-control"
+           placeholder="Buscar grupo pelo nome ou código" aria-label="Buscar grupo pelo nome ou código">
+    <button class="btn btn-primary-custom">Buscar</button>
+    {% if busca %}<a class="btn btn-outline-secondary" href="{{ url_for('grupos.grupos') }}">Limpar</a>{% endif %}
+</form>
+
+<div class="grupos-tabela">
+    <table class="table align-middle mb-0">
+        <thead><tr><th>Grupo</th><th>Classe</th><th class="text-end">CNPJs</th><th class="text-end">Total (c/ IPI)</th><th class="text-end">% do total</th><th class="text-end">% acumulado</th></tr></thead>
         <tbody>
         {% for item in itens %}
         {% set grupo = item.grupo %}
-        <tr>
-            <td><input type="checkbox" name="grupos_origem" value="{{ grupo.id }}" data-nome="{{ grupo.nome }}"
-                       {% if grupo.id in marcados %}checked{% endif %} aria-label="Mesclar {{ grupo.nome }}"></td>
-            <td><input type="radio" name="grupo_destino" value="{{ grupo.id }}" data-nome="{{ grupo.nome }}" required
-                       aria-label="Destino {{ grupo.nome }}"></td>
-            <td>{{ grupo.nome }} <span class="text-muted">(id {{ grupo.id }})</span>
-                {% if grupo.id in marcados %}<span class="badge text-bg-warning">SUGESTÃO</span>{% endif %}</td>
-            <td>{{ grupo.classe or '—' }}</td>
-            <td class="text-end">{{ item.qtd_cnpjs }}</td>
+        <tr{% if grupo.total_vendas_centavos is none %} class="grupos-fora"{% endif %}>
+            <td><span class="fw-semibold">{{ grupo.nome }}</span>
+                {% if grupo.total_vendas_centavos is none %}<span class="badge badge-light ms-1">fora da última Curva ABC</span>{% endif %}</td>
+            <td>{% if grupo.classe %}<span class="grupos-classe grupos-classe-{{ grupo.classe | lower }}">{{ grupo.classe }}</span>{% else %}—{% endif %}</td>
+            <td class="text-end" data-cnpjs>{{ item.qtd_cnpjs }}</td>
             <td class="text-end">{% if grupo.total_vendas_centavos is not none %}{{ (grupo.total_vendas_centavos / 100) | moeda }}{% else %}—{% endif %}</td>
             <td class="text-end">{% if grupo.percentual_individual is not none %}{{ '%.2f' | format(grupo.percentual_individual) | replace('.', ',') }}%{% else %}—{% endif %}</td>
             <td class="text-end">{% if grupo.percentual_acumulado is not none %}{{ '%.2f' | format(grupo.percentual_acumulado) | replace('.', ',') }}%{% else %}—{% endif %}</td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="text-muted">Nenhum grupo encontrado.</td></tr>
+        <tr><td colspan="6" class="text-muted text-center py-4">Nenhum grupo encontrado{% if busca %} para "{{ busca }}"{% endif %}.</td></tr>
         {% endfor %}
         </tbody>
     </table>
-    {% if itens %}<button class="btn btn-primary-custom">Mesclar selecionados no destino</button>{% endif %}
-</form>
-
-<script>
-    document.getElementById('form-mesclar').addEventListener('submit', (evento) => {
-        const form = evento.target;
-        const destino = form.querySelector('input[name=grupo_destino]:checked');
-        const origens = [...form.querySelectorAll('input[name=grupos_origem]:checked')]
-            .filter((caixa) => destino && caixa.value !== destino.value);
-        if (!destino || !origens.length) {
-            evento.preventDefault();
-            alert('Escolha o grupo destino e marque ao menos um outro grupo para mesclar nele.');
-            return;
-        }
-        if (!confirm('Mesclar em "' + destino.dataset.nome + '":\n- ' + origens.map((c) => c.dataset.nome).join('\n- '))) {
-            evento.preventDefault();
-        }
-    });
-</script>
+</div>
 {% endblock %}

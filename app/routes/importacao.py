@@ -6,10 +6,10 @@ from sqlalchemy import func
 from app.auditoria import registrar, sem_detalhe
 from app.extensions import db
 from app.permissoes import exigir
-from app.models import (Cliente, ClasseABC, GrupoEconomico, LoteImportacao, PedidoVenda, RazaoSocialAlias,
-                        RevisaoRaizCnpj, Segmento, SegmentoRegra)
+from app.models import (Cliente, ClasseABC, LoteImportacao, PedidoVenda, RazaoSocialAlias,
+                        Segmento, SegmentoRegra)
 from app.services.importacao.curva_abc import CurvaABCImportador
-from app.services.grupos import desmesclar_grupo, mapa_grupo_final, mesclar_grupos, reajustar_vinculos_grupo, sugestoes_mescla
+from app.services.grupos import raizes_em_varios_grupos
 from app.services.segmentos import inferir_todos, normalizar
 from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
@@ -43,36 +43,9 @@ def importacao():
     aliases_sem_match = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='sem_match').all()
     aliases_ambiguos = RazaoSocialAlias.query.filter_by(cliente_id=None, motivo_pendencia='ambiguo').all()
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
-    revisoes_grupo = RevisaoRaizCnpj.query.filter_by(grupo_escolhido_id=None).all()
-
-    ids_candidatos = {gid for rev in revisoes_grupo for gid in rev.grupos_candidatos}
-    grupos_candidatos = GrupoEconomico.query.filter(GrupoEconomico.id.in_(ids_candidatos)).all()
-    grupos = {g.id: g.nome for g in grupos_candidatos}
-    detalhe_grupos = {
-        g.id: {
-            'nome': g.nome,
-            'total_vendas_centavos': g.total_vendas_centavos or 0,
-            'clientes': Cliente.query.filter_by(grupo_id=g.id).order_by(Cliente.razao_social).all(),
-        }
-        for g in grupos_candidatos
-    }
-    sugestoes_por_raiz = {
-        rev.raiz: {gid for ids in sugestoes_mescla(
-            [g for g in grupos_candidatos if g.id in rev.grupos_candidatos]).values() for gid in ids}
-        for rev in revisoes_grupo
-    }
-
-    mesclados = GrupoEconomico.query.filter(GrupoEconomico.mesclado_em_id.isnot(None)).order_by(GrupoEconomico.nome).all()
-    nomes_finais = {g.id: g.nome for g in GrupoEconomico.query.filter(
-        GrupoEconomico.id.in_(set(mapa_grupo_final().values()))).all()} if mesclados else {}
-    grupos_mesclados = [(g, nomes_finais.get(mapa_grupo_final()[g.id])) for g in mesclados]
-
-    return render_template('importacao.html', fontes=IMPORTADORES, grupos_mesclados=grupos_mesclados,
+    return render_template('importacao.html', fontes=IMPORTADORES,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
-                           clientes=clientes,
-                           revisoes_grupo=revisoes_grupo,
-                           grupos=grupos, detalhe_grupos=detalhe_grupos,
-                           sugestoes_por_raiz=sugestoes_por_raiz)
+                           clientes=clientes, qtd_raizes_em_varios_grupos=len(raizes_em_varios_grupos()))
 
 
 @bp.route('/importacao/<fonte>', methods=['POST'])
@@ -240,68 +213,6 @@ def validar_cliente_venda(cliente_id):
 
 def _autorizar_revisao():
     return exigir('operar').nome
-
-
-@bp.post('/importacao/grupos/revisar/<raiz>')
-def revisar_grupo(raiz):
-    usuario = _autorizar_revisao()
-    revisao = db.get_or_404(RevisaoRaizCnpj, raiz)
-    grupo = request.form.get('grupo_id', type=int)
-    if grupo not in revisao.grupos_candidatos:
-        abort(400)
-    revisao.grupo_escolhido_id = grupo
-    revisao.revisado_por = usuario
-    reajustar_vinculos_grupo()
-    registrar('resolveu_raiz_grupo', entidade='revisao_raiz_cnpj', entidade_id=raiz,
-              resumo=f'Raiz {raiz} atribuída ao grupo {grupo}', depois={'grupo_id': grupo})
-    db.session.commit()
-    return redirect(url_for('importacao.importacao'))
-
-
-@bp.post('/importacao/grupos/mesclar/<raiz>')
-def mesclar_grupo(raiz):
-    _autorizar_revisao()
-    revisao = db.get_or_404(RevisaoRaizCnpj, raiz)
-    ids_origem = request.form.getlist('grupos_origem', type=int)
-    id_destino = request.form.get('grupo_destino', type=int)
-    if id_destino not in revisao.grupos_candidatos or not set(ids_origem) <= set(revisao.grupos_candidatos):
-        abort(400)
-    try:
-        antes = mesclar_grupos(ids_origem, id_destino)
-    except ValueError as erro:
-        db.session.rollback()
-        flash(str(erro), 'danger')
-        return redirect(url_for('importacao.importacao'))
-    registrar('mesclou_grupos', entidade='grupo_economico', entidade_id=id_destino,
-              resumo=f'Raiz {raiz}: {len(ids_origem)} grupo(s) mesclado(s) no grupo {id_destino}',
-              antes=antes, depois={'grupo_destino': id_destino, 'origens': ids_origem,
-                                   'total_vendas_centavos': db.session.get(GrupoEconomico, id_destino).total_vendas_centavos})
-    db.session.commit()
-    _avisar_planejamento()
-    flash('Grupos mesclados.', 'success')
-    return redirect(url_for('importacao.importacao'))
-
-
-@bp.post('/importacao/grupos/desmesclar/<int:grupo_id>')
-def desmesclar(grupo_id):
-    _autorizar_revisao()
-    try:
-        antes = desmesclar_grupo(grupo_id)
-    except ValueError as erro:
-        db.session.rollback()
-        flash(str(erro), 'danger')
-        return redirect(url_for('importacao.importacao'))
-    destino_final = db.session.get(GrupoEconomico, antes['destino_final']['id'])
-    grupo = db.session.get(GrupoEconomico, grupo_id)
-    registrar('desmesclou_grupo', entidade='grupo_economico', entidade_id=grupo_id,
-              resumo=f'Mesclagem do grupo {grupo_id} desfeita',
-              antes=antes, depois={'grupo': {'id': grupo.id, 'total_vendas_centavos': grupo.total_vendas_centavos},
-                                   'destino_final': {'id': destino_final.id,
-                                                     'total_vendas_centavos': destino_final.total_vendas_centavos}})
-    db.session.commit()
-    _avisar_planejamento()
-    flash(f'Mesclagem do grupo "{grupo.nome}" desfeita.', 'success')
-    return redirect(url_for('importacao.importacao'))
 
 
 @bp.get('/importacao/segmentos')

@@ -202,7 +202,7 @@ def test_grupo_sem_nenhuma_compra_nao_quebra():
 
 def test_carregador_de_unidades_so_traz_cadastros_com_grupo(db):
     from app.models import GrupoEconomico
-    grupo = GrupoEconomico(codigo='1', nome='G', total_proprio_centavos=1, total_vendas_centavos=1)
+    grupo = GrupoEconomico(codigo='1', nome='G', total_vendas_centavos=1)
     db.session.add(grupo)
     db.session.flush()
     db.session.add_all([Cliente(razao_social='A', cnpj='11111111000111', grupo_id=grupo.id),
