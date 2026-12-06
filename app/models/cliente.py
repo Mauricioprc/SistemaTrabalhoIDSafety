@@ -15,10 +15,7 @@ class Cliente(db.Model):
     canal = db.Column(db.String(3))
     grupo_id = db.Column(db.Integer, db.ForeignKey('grupo_economico.id'), index=True)
     origem_vinculo = db.Column(db.String(25), nullable=False, default='individual_sem_grupo')
-    grupo = db.relationship('GrupoEconomico', foreign_keys=[grupo_id])
-    # Grupo em que o CSV da Curva ABC colocou o cliente, antes de seguir mesclagens.
-    # Para origem 'abc_explicito', grupo_id = grupo_final(grupo_abc_id).
-    grupo_abc_id = db.Column(db.Integer, db.ForeignKey('grupo_economico.id'))
+    grupo = db.relationship('GrupoEconomico')
     segmento_id = db.Column(db.Integer, db.ForeignKey('segmento.id'))
     segmento_status = db.Column(db.String(10))
     segmento_validado_por = db.Column(db.String(100))

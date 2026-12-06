@@ -30,11 +30,11 @@ def dados(db):
     db.session.flush()
     grupos = {}
     for codigo in 'ABC':
-        grupo = GrupoEconomico(codigo=codigo, nome=f'Grupo {codigo}', total_proprio_centavos=1, total_vendas_centavos=1)
+        grupo = GrupoEconomico(codigo=codigo, nome=f'Grupo {codigo}', total_vendas_centavos=1)
         db.session.add(grupo)
         db.session.flush()
         grupos[codigo] = (grupo, cria_cliente(db, {'A': '11111111000111', 'B': '22222222000122', 'C': '33333333000133'}[codigo],
-                                              f'Cliente {codigo}', grupo_id=grupo.id, grupo_abc_id=grupo.id,
+                                              f'Cliente {codigo}', grupo_id=grupo.id,
                                               origem_vinculo='abc_explicito'))
     for mes in range(1, 13):
         pedido(db, lote, grupos['A'][1], date(2025, mes, 10), 100000, 10)
@@ -97,9 +97,9 @@ def test_cache_fica_desatualizado_quando_os_dados_mudam(app, db, dados):
     assert cache.ler()[1] is False
 
 
-def test_assinatura_muda_com_mesclagem_de_grupo(app, db, dados):
+def test_assinatura_muda_quando_a_curva_de_grupos_muda(app, db, dados):
     antes = cache.assinatura()
-    dados['B'].mesclado_em_id = dados['A'].id
+    dados['B'].total_vendas_centavos = (dados['B'].total_vendas_centavos or 0) + 100
     db.session.commit()
     assert cache.assinatura() != antes
 

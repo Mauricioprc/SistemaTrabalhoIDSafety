@@ -9,7 +9,6 @@ from sqlalchemy.orm import selectinload
 from app.extensions import db
 from app.models import (Cliente, IndicadorRetencao, LoteImportacao, PedidoVenda, Proposta, RetratoPropostas,
                         Segmento)
-from app.services.grupos import mapa_grupo_final
 from app.services.segmentos import normalizar
 
 NIVEIS = ('grupo', 'cnpj')
@@ -144,7 +143,6 @@ def carregar_pedidos(incluir_ausentes=False):
     `info['ausentes']`, para a tela mostrar o efeito. `info` traz também a cobertura declarada
     pelos lotes publicados (menor início e maior fim), usada para avisar de janela incompleta.
     Devolve (pedidos, info)."""
-    final = mapa_grupo_final()
     consulta = (db.session.query(PedidoVenda, Cliente.grupo_id, Cliente.canal, Cliente.segmento_status,
                                  Segmento.nome, IndicadorRetencao.data_conversao)
                 .outerjoin(Cliente, PedidoVenda.cliente_id == Cliente.id)
@@ -159,7 +157,7 @@ def carregar_pedidos(incluir_ausentes=False):
             continue
         pedidos.append(Pedido(
             id=pedido.id, data=pedido.data_aprovacao, cliente_id=pedido.cliente_id,
-            grupo_id=final.get(grupo_id, grupo_id) if grupo_id is not None else None,
+            grupo_id=grupo_id,
             total_centavos=pedido.total_com_ipi_centavos,
             diferenca_centavos=pedido.diferenca_cabecalho_itens_centavos,
             itens=tuple(ItemVenda(chave_modelo(i.linha_produto, i.item), i.quantidade, i.total_com_ipi_centavos)
@@ -177,14 +175,13 @@ def carregar_pedidos(incluir_ausentes=False):
 def carregar_pedidos_leves():
     """Pedidos sem itens, canal e segmento (só o que as metas usam): leitura rápida, sempre atual.
     Pedidos marcados como ausentes ficam fora, como em `carregar_pedidos`."""
-    final = mapa_grupo_final()
     consulta = (db.session.query(PedidoVenda.id, PedidoVenda.data_aprovacao, PedidoVenda.cliente_id,
                                  PedidoVenda.total_com_ipi_centavos, Cliente.grupo_id, IndicadorRetencao.data_conversao)
                 .outerjoin(Cliente, PedidoVenda.cliente_id == Cliente.id)
                 .outerjoin(IndicadorRetencao, IndicadorRetencao.cliente_id == Cliente.id)
                 .filter(PedidoVenda.lote_ausencia_id.is_(None)))
     return [Pedido(id=pid, data=data, cliente_id=cliente_id,
-                   grupo_id=final.get(grupo_id, grupo_id) if grupo_id is not None else None,
+                   grupo_id=grupo_id,
                    total_centavos=total, data_conversao=conversao)
             for pid, data, cliente_id, total, grupo_id, conversao in consulta]
 
@@ -206,21 +203,19 @@ def aviso_janela_incompleta(inicio_janela, cobertura_inicio):
     return None
 
 
-def _propostas_de(linhas, final):
+def _propostas_de(linhas):
     """linhas: (numero, cliente_id, grupo_id, centavos, criada_em, status)."""
-    return [PropostaPendente(numero, cliente_id, final.get(grupo_id, grupo_id) if grupo_id is not None else None,
-                             centavos, criada_em, status)
+    return [PropostaPendente(numero, cliente_id, grupo_id, centavos, criada_em, status)
             for numero, cliente_id, grupo_id, centavos, criada_em, status in linhas]
 
 
 def carregar_propostas():
     """Propostas pendentes de hoje (o relatório do ERP só traz pendentes; a importação apaga o resto)."""
     from app.services.retrato_propostas import centavos
-    final = mapa_grupo_final()
     consulta = (db.session.query(Proposta, Cliente.grupo_id)
                 .join(Cliente, Proposta.cliente_id == Cliente.id).order_by(Proposta.numero_proposta))
     return _propostas_de([(p.numero_proposta, p.cliente_id, grupo_id, centavos(p.valor), p.data_criacao_proposta,
-                           p.status_cobranca) for p, grupo_id in consulta], final)
+                           p.status_cobranca) for p, grupo_id in consulta])
 
 
 def listar_retratos():
@@ -231,16 +226,14 @@ def listar_retratos():
 
 def carregar_retrato(retrato_id):
     """Propostas de um retrato semanal, já com o grupo ATUAL do cliente."""
-    final = mapa_grupo_final()
     retrato = db.session.get(RetratoPropostas, retrato_id)
     grupos = dict(db.session.query(Cliente.id, Cliente.grupo_id)
                   .filter(Cliente.id.in_({i.cliente_id for i in retrato.itens})).all()) if retrato.itens else {}
     return _propostas_de([(i.numero_proposta, i.cliente_id, grupos.get(i.cliente_id), i.valor_centavos,
-                           i.data_criacao_proposta, i.status_cobranca) for i in retrato.itens], final)
+                           i.data_criacao_proposta, i.status_cobranca) for i in retrato.itens])
 
 
 def carregar_unidades():
-    """Todos os cadastros (CNPJs) que pertencem a um grupo ativo, com ou sem compra."""
-    final = mapa_grupo_final()
-    return [Unidade(c.id, c.razao_social, c.cnpj, final.get(c.grupo_id, c.grupo_id))
+    """Todos os cadastros (CNPJs) que pertencem a um grupo, com ou sem compra."""
+    return [Unidade(c.id, c.razao_social, c.cnpj, c.grupo_id)
             for c in Cliente.query.filter(Cliente.grupo_id.isnot(None)).order_by(Cliente.razao_social)]

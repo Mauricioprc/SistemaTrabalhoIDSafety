@@ -105,81 +105,12 @@
 </script>
 
 <a href="{{ url_for('importacao.segmentos') }}">Revisar segmentos</a>
-{% if grupos_mesclados %}
-<h2 class="h5 mt-4">Grupos mesclados</h2>
-<table class="table table-sm align-middle">
-    <thead><tr><th>Grupo</th><th>Mesclado em</th><th></th></tr></thead>
-    <tbody>
-        {% for grupo, destino_final in grupos_mesclados %}
-        <tr>
-            <td>{{ grupo.nome }} <span class="text-muted">(id {{ grupo.id }})</span></td>
-            <td>{{ destino_final }}</td>
-            <td>
-                <form method="post" action="{{ url_for('importacao.desmesclar', grupo_id=grupo.id) }}"
-                      onsubmit="return confirm('Desfazer a mesclagem deste grupo?');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button class="btn btn-sm btn-outline-secondary">Desfazer mesclagem</button>
-                </form>
-            </td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-{% endif %}
-{% if revisoes_grupo %}
-<h2 class="h5 mt-4">Raízes de CNPJ com grupos conflitantes</h2>
-{% for revisao in revisoes_grupo %}
-<div class="card p-3 mb-3">
-    <h3 class="h6">Raiz {{ revisao.raiz }}</h3>
-
-    <form method="post" action="{{ url_for('importacao.mesclar_grupo', raiz=revisao.raiz) }}" class="mb-3">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <p class="small text-muted mb-1">
-            São grupos diferentes ou a mesma empresa com grafia diferente no CSV? Marque os que devem
-            virar um só (os com nome idêntico já vêm marcados como sugestão) e escolha qual é o canônico.
-        </p>
-        <table class="table table-sm align-middle">
-            <thead><tr><th>Mesclar</th><th>Canônico</th><th>Grupo</th><th>Faturamento</th><th></th></tr></thead>
-            <tbody>
-                {% for grupo_id in revisao.grupos_candidatos %}
-                {% set detalhe = detalhe_grupos[grupo_id] %}
-                <tr>
-                    <td><input type="checkbox" name="grupos_origem" value="{{ grupo_id }}"
-                               {% if grupo_id in sugestoes_por_raiz.get(revisao.raiz, []) %}checked{% endif %}></td>
-                    <td><input type="radio" name="grupo_destino" value="{{ grupo_id }}" required></td>
-                    <td>{{ detalhe.nome }} <span class="text-muted">(id {{ grupo_id }})</span></td>
-                    <td>{{ (detalhe.total_vendas_centavos / 100) | moeda }}</td>
-                    <td>
-                        <details>
-                            <summary class="small">Ver como está na planilha ({{ detalhe.clientes | length }})</summary>
-                            <ul class="small mb-0">
-                                {% for cliente in detalhe.clientes %}
-                                <li>{{ cliente.razao_social }} — {{ cliente.cnpj | cnpj }}</li>
-                                {% endfor %}
-                            </ul>
-                        </details>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        <button type="submit" class="btn btn-sm btn-outline-primary-custom">Mesclar selecionados no canônico</button>
-    </form>
-
-    <form method="post" action="{{ url_for('importacao.revisar_grupo', raiz=revisao.raiz) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label>Grupo para as filiais dessa raiz sem vínculo explícito no CSV
-            <select name="grupo_id" required>
-            <option value="">Selecione</option>
-            {% for grupo_id in revisao.grupos_candidatos %}
-            <option value="{{ grupo_id }}">{{ grupos[grupo_id] }}</option>
-            {% endfor %}
-            </select>
-        </label>
-        <button type="submit" class="btn btn-sm btn-primary-custom">Confirmar</button>
-    </form>
+{% if qtd_raizes_em_varios_grupos %}
+<div class="grupos-aviso mt-4 mb-4">
+    <i class="bi bi-diagram-3" aria-hidden="true"></i>
+    <div>{{ qtd_raizes_em_varios_grupos }} raiz(es) de CNPJ aparecem em mais de um grupo na Curva ABC.
+        <a href="{{ url_for('grupos.grupos') }}#conflitos">Ver quais</a> e, se for erro, corrija no sistema da ID.</div>
 </div>
-{% endfor %}
 {% endif %}
 
 {% macro tabela_pendentes(aliases) %}

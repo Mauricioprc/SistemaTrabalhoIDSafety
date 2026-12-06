@@ -1,6 +1,6 @@
 from app.extensions import db
 from app.models import Cliente, GrupoEconomico
-from app.services.grupos import recalcular_grupos, reajustar_vinculos_grupo
+from app.services.grupos import reajustar_vinculos_grupo
 from app.services.importacao.base import ImportadorBase, ResultadoImportacao
 from app.services.importacao.parsing import campo, cnpj_limpo, parse_centavos_brl, parse_percentual
 
@@ -22,7 +22,7 @@ class CurvaABCGrupoImportador(ImportadorBase):
         grupo = None
         clientes = {c.cnpj: c for c in Cliente.query.filter(Cliente.cnpj.isnot(None))}
         grupos = {g.codigo: g for g in GrupoEconomico.query.all()}
-        classes_csv = {}
+        vistos = set()
         atribuicoes = {}
 
         for numero, linha in enumerate(linhas, 2):
@@ -41,9 +41,9 @@ class CurvaABCGrupoImportador(ImportadorBase):
                             db.session.add(grupo)
                         grupo.nome = nome
                         grupo.classe = campo(linha, 'Classe') or None
-                        classes_csv[grupo] = grupo.classe
-                        # Total do CSV: o total do grupo (com origens mescladas) é recalculado ao final.
-                        grupo.total_proprio_centavos = centavos
+                        vistos.add(codigo)
+                        # Total, classe e percentuais valem exatamente como vêm do CSV.
+                        grupo.total_vendas_centavos = centavos
                         grupo.percentual_individual = parse_percentual(campo(linha, '% Individual'))
                         grupo.percentual_acumulado = parse_percentual(campo(linha, '% Acumulado'))
                         grupo.janela_inicio = self.janela_inicio
@@ -74,28 +74,22 @@ class CurvaABCGrupoImportador(ImportadorBase):
             resultado.sucesso = 0
             return resultado
 
-        db.session.flush()  # grupos novos precisam de id para grupo_abc_id
+        # Grupo que não veio nesta Curva ABC (ex.: renomeado ou juntado no sistema da ID) deixa de
+        # ter faturamento/classe: assim não fica somado em dobro com o grupo novo.
+        for codigo, grupo in grupos.items():
+            if codigo not in vistos:
+                grupo.classe = grupo.total_vendas_centavos = None
+                grupo.percentual_individual = grupo.percentual_acumulado = None
+        # Cliente que ficou fora desta planilha mantém o último grupo (ex.: não comprou nos 12 meses),
+        # a não ser que esse grupo também tenha sumido: aí passa a seguir a raiz do CNPJ.
+        sumidos = {grupo.id for codigo, grupo in grupos.items() if codigo not in vistos and grupo.id is not None}
+        for documento, cliente in clientes.items():
+            if documento not in atribuicoes and cliente.origem_vinculo == 'abc_explicito' and cliente.grupo_id in sumidos:
+                cliente.origem_vinculo = 'individual_sem_grupo'
         for documento, grupo in atribuicoes.items():
             cliente = clientes[documento]
-            # grupo_abc_id guarda o grupo do bloco do CSV; se ele foi mesclado, o
-            # reajuste abaixo leva o cliente ao grupo final (abc_explicito).
-            cliente.grupo_abc_id = grupo.id if grupo else None
             cliente.grupo = grupo
             cliente.origem_vinculo = 'abc_explicito' if grupo else 'individual_sem_grupo'
         db.session.flush()
         reajustar_vinculos_grupo()
-        recalcular_grupos()  # totais com mesclagens + classe e % pela regra do sistema (A 80 / B 95)
-        self._avisar_se_classe_diverge(resultado, classes_csv)
         return resultado
-
-    @staticmethod
-    def _avisar_se_classe_diverge(resultado, classes_csv):
-        """Sem nenhuma mesclagem, a curva recalculada deveria repetir a do CSV. Se não repetir,
-        a convenção de corte do exportador é outra: avisa para conferir, sem esconder a diferença."""
-        if GrupoEconomico.query.filter(GrupoEconomico.mesclado_em_id.isnot(None)).count():
-            return
-        divergentes = [g for g, classe in classes_csv.items() if classe and g.classe != classe]
-        if divergentes:
-            resultado.extra.setdefault('avisos', []).append(
-                f'{len(divergentes)} grupo(s) ficaram com classe ABC diferente da do CSV após o recálculo '
-                f'(ex.: {divergentes[0].nome}). Confira a regra de corte A 80% / B 95%.')

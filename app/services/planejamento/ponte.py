@@ -75,6 +75,6 @@ def ponte(pedidos, ano_base, ano_comp, corte, nivel='grupo', top=20):
             '"Modelo" é o texto do Item normalizado; grafias diferentes do mesmo modelo aparecem como '
             'combinação perdida e nova ao mesmo tempo.',
             'A ponte não explica por que o cliente mudou: só mede quanto de cada efeito.',
-            'O grupo vale como está hoje: uma mesclagem feita depois reagrupa também os anos anteriores.',
+            'O grupo vale como está hoje na Curva ABC: uma correção de grupo feita no sistema da ID reagrupa também os anos anteriores.',
         ],
     }

@@ -28,7 +28,7 @@ def concentracao(pedidos, inicio, fim, nivel='grupo', tops=(3, 5, 10), pontos=(5
     nao_sustenta = [
         'Percentuais são sobre o faturamento de pedidos com cliente identificado; o valor sem cliente '
         'aparece à parte e fica fora do ranking.',
-        'O grupo vale como está hoje (mesclagens reagrupam também o passado).',
+        'O grupo vale como está hoje na Curva ABC (uma correção de grupo reagrupa também o passado).',
         'Segmento é o do cadastro do cliente: o faturamento de um grupo com clientes em segmentos '
         'diferentes se divide entre eles; só segmento validado é fato, o resto é proposta do sistema.',
     ]

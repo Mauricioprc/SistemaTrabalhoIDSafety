@@ -372,3 +372,44 @@ a.text-decoration-none:hover,
     background-color: #e5effe;
     color: #214f8a;
 }
+
+/* --- Grupos econômicos (consulta) --- */
+.grupos-aviso {
+    display: flex; gap: .85rem; align-items: flex-start;
+    padding: 1rem 1.15rem; border-radius: var(--radius);
+    background: var(--bg-accent); color: var(--text-main);
+}
+.grupos-aviso > i { color: var(--accent); font-size: 1.3rem; line-height: 1.2; }
+.grupos-kpi {
+    height: 100%; padding: 1rem 1.15rem; border-radius: var(--radius);
+    border: 1px solid #e6ebe8; background: var(--white); box-shadow: var(--shadow-sm);
+    display: flex; flex-direction: column; gap: .25rem;
+}
+.grupos-kpi span { font-size: .82rem; color: var(--text-muted); }
+.grupos-kpi strong { font-size: 1.6rem; font-weight: 700; color: var(--primary); }
+.grupos-kpi.is-alerta strong { color: var(--text-warning); }
+.grupos-conflitos {
+    padding: .9rem 1.15rem; border-radius: var(--radius);
+    border: 1px solid #f1e2a8; background: #fffbea;
+}
+.grupos-conflitos summary { cursor: pointer; font-weight: 600; }
+.grupos-conflitos summary i { color: var(--text-warning); margin-right: .35rem; }
+.grupos-conflito-linha { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .4rem 0; border-top: 1px solid #f3e9c2; }
+.grupos-raiz { font-family: ui-monospace, monospace; font-size: .85rem; color: var(--text-muted); min-width: 7.5rem; }
+.grupos-chip { padding: .2rem .65rem; border-radius: 999px; background: var(--white); border: 1px solid #e6dcb2; font-size: .85rem; }
+.grupos-busca { display: flex; gap: .5rem; align-items: center; max-width: 560px; position: relative; }
+.grupos-busca > i { position: absolute; left: .85rem; color: var(--text-muted); }
+.grupos-busca .form-control { padding-left: 2.3rem; }
+.grupos-tabela {
+    border: 1px solid #e6ebe8; border-radius: var(--radius); overflow: hidden;
+    background: var(--white); box-shadow: var(--shadow-sm);
+}
+.grupos-tabela .table thead th { background: #f6f8f7; }
+.grupos-fora td { color: var(--text-muted); }
+.grupos-classe {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.75rem; height: 1.75rem; border-radius: 50%; font-weight: 700; font-size: .85rem;
+}
+.grupos-classe-a { background: var(--bg-accent); color: var(--accent); }
+.grupos-classe-b { background: var(--bg-info); color: var(--text-info); }
+.grupos-classe-c { background: #eef0f2; color: var(--text-muted); }

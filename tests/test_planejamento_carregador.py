@@ -3,7 +3,6 @@ from datetime import date
 
 from app.extensions import db as _db
 from app.models import Cliente, GrupoEconomico, IndicadorRetencao, LoteImportacao, PedidoVenda, Segmento
-from app.services.grupos import mesclar_grupos
 from app.services.planejamento.base import carregar_pedidos, carregar_retencao
 from app.services.planejamento.faturamento import faturamento_por_periodo
 from app.services.planejamento.ponte import ponte
@@ -42,13 +41,13 @@ def test_pedidos_ausentes_ficam_fora_e_voltam_em_excluidos(db):
     assert len(carregar_pedidos(incluir_ausentes=True)[0]) == 3
 
 
-def test_grupo_do_pedido_segue_a_mesclagem(db):
-    um, dois = (GrupoEconomico(codigo=c, nome=f'Grupo {c}', total_proprio_centavos=10, total_vendas_centavos=10)
+def test_grupo_do_pedido_e_o_grupo_atual_do_cliente(db):
+    um, dois = (GrupoEconomico(codigo=c, nome=f'Grupo {c}', total_vendas_centavos=10)
                 for c in '12')
     db.session.add_all([um, dois])
     db.session.flush()
-    a = Cliente(razao_social='A', cnpj='11111111000111', grupo_id=um.id, grupo_abc_id=um.id, origem_vinculo='abc_explicito')
-    b = Cliente(razao_social='B', cnpj='22222222000122', grupo_id=dois.id, grupo_abc_id=dois.id, origem_vinculo='abc_explicito')
+    a = Cliente(razao_social='A', cnpj='11111111000111', grupo_id=um.id, origem_vinculo='abc_explicito')
+    b = Cliente(razao_social='B', cnpj='22222222000122', grupo_id=dois.id, origem_vinculo='abc_explicito')
     db.session.add_all([a, b])
     registro = lote(db)
     novo_pedido('1', a, date(2026, 1, 5), 100, registro)
@@ -56,7 +55,7 @@ def test_grupo_do_pedido_segue_a_mesclagem(db):
     db.session.commit()
     assert {p.grupo_id for p in carregar_pedidos()[0]} == {um.id, dois.id}
 
-    mesclar_grupos([dois.id], um.id)
+    b.grupo_id = um.id  # grupo corrigido no sistema da ID e Curva ABC reimportada
     db.session.commit()
     pedidos = carregar_pedidos()[0]
     assert {p.grupo_id for p in pedidos} == {um.id}
