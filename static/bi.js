@@ -66,7 +66,7 @@
         var cores = ['#2bb24c', '#9887ef'];
         var cx = 100, cy = 100, r = 80, w = 24, a0 = -Math.PI / 2, folga = valores.filter(Boolean).length > 1 ? 0.025 : 0;
         if (!total) {
-            el('circle', { cx: cx, cy: cy, r: r - w / 2, fill: 'none', stroke: 'rgba(150,170,220,.15)', 'stroke-width': w }, rosca);
+            el('circle', { cx: cx, cy: cy, r: r - w / 2, fill: 'none', stroke: 'rgba(160,220,180,.10)', 'stroke-width': w }, rosca);
         }
         valores.forEach(function (v, i) {
             if (!v) return;
@@ -81,9 +81,9 @@
             }
             a0 = a1;
         });
-        var t = el('text', { x: 100, y: 98, 'text-anchor': 'middle', 'class': 'rotulo-forte', style: 'font-size:18px;fill:#e8edfb;font-weight:700' }, rosca);
+        var t = el('text', { x: 100, y: 98, 'text-anchor': 'middle', 'class': 'rotulo-forte', style: 'font-size:18px;fill:#e9f1ec;font-weight:700' }, rosca);
         t.textContent = brl(total);
-        var t2 = el('text', { x: 100, y: 117, 'text-anchor': 'middle', style: 'font-size:11px;fill:#6f7da3' }, rosca);
+        var t2 = el('text', { x: 100, y: 117, 'text-anchor': 'middle', style: 'font-size:11px;fill:#6f8577' }, rosca);
         t2.textContent = rosca.dataset.rotulo || '';
     }
 
@@ -100,7 +100,7 @@
         var x = function (i) { return L + i * (W - L - R) / 11; };
         var y = function (v) { return T + (1 - v / max) * (H - T - B); };
         for (var v = 0; v <= max + 1; v += passo) {
-            el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'rgba(150,170,220,.10)' }, svg);
+            el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'rgba(160,220,180,.08)' }, svg);
             el('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, svg).textContent = v ? eixo(v) : '0';
         }
         MESES.forEach(function (m, i) { el('text', { x: x(i), y: H - 8, 'text-anchor': 'middle' }, svg).textContent = m; });
@@ -118,27 +118,27 @@
         if (temPrev && parcial === ultimo) ultimo = parcial - 1;
         if (!temPrev && parcial === ultimo && parcial > 0 && d.atual[parcial - 1] != null) {
             el('path', { d: 'M' + x(parcial - 1) + ',' + y(d.atual[parcial - 1]) + 'L' + x(parcial) + ',' + y(d.atual[parcial]), fill: 'none', stroke: '#2bb24c', 'stroke-width': 1.5, 'stroke-dasharray': '2 4', opacity: 0.8 }, svg);
-            el('circle', { cx: x(parcial), cy: y(d.atual[parcial]), r: 4, fill: '#0b1530', stroke: '#2bb24c', 'stroke-width': 2 }, svg);
+            el('circle', { cx: x(parcial), cy: y(d.atual[parcial]), r: 4, fill: '#0f1d16', stroke: '#2bb24c', 'stroke-width': 2 }, svg);
             ultimo = parcial - 1;
         }
         if (ultimo >= 0) {
             el('path', { d: caminho(cheia) + 'L' + x(ultimo) + ',' + y(0) + 'L' + x(0) + ',' + y(0) + 'Z', fill: gradiente(svg, '#2bb24c', 0.28) }, svg);
         }
-        el('path', { d: caminho(d.anterior), fill: 'none', stroke: '#6f7da3', 'stroke-width': 2, 'stroke-dasharray': '5 4' }, svg);
+        el('path', { d: caminho(d.anterior), fill: 'none', stroke: '#6f8577', 'stroke-width': 2, 'stroke-dasharray': '5 4' }, svg);
         el('path', { d: caminho(cheia), fill: 'none', stroke: '#2bb24c', 'stroke-width': 2.5 }, svg);
         // Previsão dos meses que não fecharam: pontilhado verde a partir do último mês fechado, pontos vazados.
         if (temPrev) {
             var serieP = prev.map(function (v, i) { return (i === ultimo && ultimo >= 0) ? d.atual[i] : v; });
             el('path', { d: caminho(serieP), fill: 'none', stroke: '#2bb24c', 'stroke-width': 2, 'stroke-dasharray': '3 4', opacity: 0.9 }, svg);
             prev.forEach(function (v, i) {
-                if (v != null) el('circle', { cx: x(i), cy: y(v), r: 4, fill: '#0b1530', stroke: '#2bb24c', 'stroke-width': 2 }, svg);
+                if (v != null) el('circle', { cx: x(i), cy: y(v), r: 4, fill: '#0f1d16', stroke: '#2bb24c', 'stroke-width': 2 }, svg);
             });
         }
         if (ultimo >= 0) {
-            el('circle', { cx: x(ultimo), cy: y(d.atual[ultimo]), r: 4, fill: '#2bb24c', stroke: '#0b1530', 'stroke-width': 2 }, svg);
+            el('circle', { cx: x(ultimo), cy: y(d.atual[ultimo]), r: 4, fill: '#2bb24c', stroke: '#0f1d16', 'stroke-width': 2 }, svg);
         }
         var cruz = el('line', { y1: T, y2: H - B, stroke: 'rgba(200,210,255,.35)', opacity: 0 }, svg);
-        var ponto = el('circle', { r: 5, fill: '#2bb24c', stroke: '#0b1530', 'stroke-width': 2, opacity: 0 }, svg);
+        var ponto = el('circle', { r: 5, fill: '#2bb24c', stroke: '#0f1d16', 'stroke-width': 2, opacity: 0 }, svg);
         var alvo = el('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent' }, svg);
         alvo.addEventListener('mousemove', function (e) {
             var caixa = svg.getBoundingClientRect();
