@@ -320,3 +320,26 @@ a { text-decoration: none; }
 .pp-mensagem textarea { font-size: .9rem; line-height: 1.55; min-height: 320px; }
 .pp-solicitante { grid-column: 1 / -1; font-size: .84rem; color: var(--ink-2); margin-top: -4px; overflow-wrap: anywhere; }
 .pp-solicitante i { color: var(--ink-3); }
+
+/* Raízen */
+.rz-faixas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rz-faixas .pp-total .val { color: var(--ink); }
+.rz-tabela td { vertical-align: middle; }
+.rz-tabela .sec { display: block; }
+.rz-kpi-pendente .pp-ponto { color: var(--critico); }
+.rz-kpi-cobrado .pp-ponto { color: var(--atencao); }
+.rz-kpi-pendente .rot, .rz-kpi-cobrado .rot { display: flex; align-items: center; gap: 7px; }
+.rz-detalhe { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.rz-secao h2 { display: flex; align-items: center; gap: 8px; }
+.rz-pendentes h2 .pp-ponto { color: var(--critico); }
+.rz-cobrados h2 .pp-ponto { color: var(--atencao); }
+.rz-pedido { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 0; border-top: 1px solid var(--borda); }
+.rz-pedido .sec { font-size: .78rem; color: var(--ink-3); margin-top: 2px; }
+.rz-pedido-simples { padding: 8px 0; }
+.rz-pdf { color: var(--ink); }
+.rz-pdf i { color: var(--desce); }
+.rz-obs { font-size: .8rem; color: var(--ink-2); margin-top: 4px; }
+.rz-historico summary { cursor: pointer; font-size: .9rem; }
+.rz-contato { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--borda); }
+.rz-contato .sec { font-size: .78rem; color: var(--ink-3); margin-top: 3px; }
+.rz-contato .sec.d-inline { margin: 0; }
