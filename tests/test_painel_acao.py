@@ -168,4 +168,4 @@ def test_telas_de_propostas_sem_whatsapp(client, db):
     for url in ('/cobranca', f'/cliente/{c.id}/propostas'):
         html = client.get(url).get_data(as_text=True)
         assert 'whatsapp' not in html.lower() and 'wa.me' not in html
-    assert 'Mensagem de acompanhamento' in html
+    assert 'Mensagem de acompanhamento' in html and 'Sem e-mail do solicitante' in html

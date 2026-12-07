@@ -44,8 +44,7 @@
         <div class="pp-proposta">
             <div class="text-break">
                 <div class="fw-semibold">Proposta #{{ proposta.numero_proposta }}</div>
-                <div class="sec">{% if proposta.data_criacao_proposta %}{{ proposta.data_criacao_proposta.strftime('%d/%m/%Y') }}{% endif %}
-                    {% if proposta.email_solicit %} · {{ proposta.email_solicit }}{% endif %}</div>
+                <div class="sec">{% if proposta.data_criacao_proposta %}{{ proposta.data_criacao_proposta.strftime('%d/%m/%Y') }}{% endif %}</div>
             </div>
             <span class="bi-st {{ tom_dias(proposta.dias_parado) }}">{{ proposta.dias_parado }} dias</span>
             <b class="pp-valor">{{ proposta.valor | moeda }}</b>
@@ -53,6 +52,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Marcar proposta {{ proposta.numero_proposta }} como OK"><i class="bi bi-check-lg" aria-hidden="true"></i> OK</button>
             </form>
+            <div class="pp-solicitante">{% if proposta.email_solicit %}<i class="bi bi-person" aria-hidden="true"></i> <span class="visually-hidden">Solicitante:</span><a href="mailto:{{ proposta.email_solicit }}">{{ proposta.email_solicit }}</a>{% else %}<span class="text-muted">Sem e-mail do solicitante no relatório</span>{% endif %}</div>
         </div>
         {% else %}
         <p class="bi-nota mb-0">Nenhuma proposta pendente para este cliente.</p>
