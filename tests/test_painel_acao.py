@@ -145,3 +145,27 @@ def test_ordenar_valor_invalido_cai_no_padrao(db):
     clientes = montar_painel([divida_grande, outro], filtro='', q='', ordenar='qualquer-coisa-invalida')
 
     assert [c.id for c in clientes] == [divida_grande.id, outro.id]
+
+
+def test_faixa_0_15_mostra_as_propostas_recentes(db):
+    recente = cria_cliente(db, cnpj='70000000001172')
+    cria_proposta(db, recente, status_cobranca='Pendente', data_criacao_proposta=dias_atras(3), valor=10.0)
+    parado = cria_cliente(db, cnpj='70000000001253')
+    cria_proposta(db, parado, status_cobranca='Pendente', data_criacao_proposta=dias_atras(40), valor=10.0)
+    sem_pendente = cria_cliente(db, cnpj='70000000001334')
+    db.session.commit()
+
+    clientes = montar_painel([recente, parado, sem_pendente], filtro='parada_0_15', q='')
+    assert [c.id for c in clientes] == [recente.id]
+
+
+def test_telas_de_propostas_sem_whatsapp(client, db):
+    c = cria_cliente(db, cnpj='70000000001415', telefone='11999990000')
+    cria_proposta(db, c, status_cobranca='Pendente', data_criacao_proposta=dias_atras(40), valor=10.0)
+    db.session.commit()
+    with client.session_transaction() as sessao:
+        sessao['usuario_id'] = 1
+    for url in ('/cobranca', f'/cliente/{c.id}/propostas'):
+        html = client.get(url).get_data(as_text=True)
+        assert 'whatsapp' not in html.lower() and 'wa.me' not in html
+    assert 'Mensagem de acompanhamento' in html and 'Sem e-mail do solicitante' in html

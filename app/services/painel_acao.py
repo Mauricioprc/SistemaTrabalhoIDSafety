@@ -70,7 +70,11 @@ def montar_painel(clientes, filtro, q, ordenar=None):
         s = q.lower()
         clientes = [c for c in clientes if s in (c.razao_social or '').lower() or s in (c.cnpj or '')]
 
-    parados = [c for c in clientes if c.dias_parado_maximo > CRITICO_DIAS]
+    if filtro == 'parada_0_15':
+        # A faixa 0–15 dias é a das propostas recentes: aparece no resumo, então o filtro precisa mostrá-las.
+        parados = [c for c in clientes if c.valor_pendente > 0 and c.dias_parado_maximo <= CRITICO_DIAS]
+    else:
+        parados = [c for c in clientes if c.dias_parado_maximo > CRITICO_DIAS]
 
     if filtro in CHAVES_FAIXAS_DIAS_PARADO:
         parados = [c for c in parados if _faixa_de_dias_parado(c.dias_parado_maximo) == filtro]
