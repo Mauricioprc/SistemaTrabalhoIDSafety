@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% from '_bi.html' import pct, vazio %}
+{% block title %}Preços{% endblock %}
+
+{% macro idade(dias) -%}
+{%- if dias >= 60 %}{{ (dias / 30.4) | round | int }} meses{% else %}{{ dias }} dias{% endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="bi-topo">
+    <h1>Preços<small>Preço por par, sem IPI{% if pacote %}, em {{ pacote.ano }} contra a tabela da ID · dados até {{ pacote.corte | data_br }}{% endif %}</small></h1>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('precos.tabela') }}"><i class="bi bi-table"></i> Tabela da ID</a>
+</div>
+
+{% if not pacote %}
+{{ vazio() }}
+{% else %}
+{% set k = pacote.kpis %}
+<section class="bi-grade bi-k4">
+    <div class="bi-card bi-kpi"><div class="rot">Abaixo da tabela, em média</div><div class="val">{{ pct(k.desconto) }}</div>
+        <div class="cmp">{{ k.centavos | brl_curto }} faturado contra {{ k.tabela | brl_curto }} de tabela</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Diferença para a tabela</div><div class="val">{{ k.perda | brl_curto }}</div>
+        <div class="cmp">no ano, com a mesma quantidade de pares</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Pares abaixo da lente mais barata</div><div class="val">{{ pct(k.pct_abaixo, 0) }}</div>
+        <div class="cmp">{{ k.abaixo | numero }} de {{ k.pares | numero }} pares</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Sem reajuste há 12 meses ou mais</div><div class="val">{{ k.sem_reajuste | numero }}</div>
+        <div class="cmp">de {{ k.clientes | numero }} clientes e grupos</div></div>
+</section>
+
+<section class="bi-card prc-sim" id="simulador" data-ipi="{{ '%.4f' | format(ipi) }}">
+    <div class="prc-sim-controle">
+        <label for="prc-x" class="fw-semibold">Simular reajuste de</label>
+        <input type="range" id="prc-x" min="0" max="30" step="0.5" value="{{ x | round(1) | string | replace('.0', '') }}">
+        <span class="prc-x-valor"><input type="number" id="prc-x-num" min="0" max="100" step="0.5" value="{{ x | round(1) | string | replace('.0', '') }}" class="form-control form-control-sm"> %</span>
+        <label class="form-check-label ms-3"><input type="checkbox" id="prc-teto" class="form-check-input me-1">sem passar da tabela</label>
+    </div>
+    <div class="prc-sim-resultado">
+        <div><span class="rot">Ganho no ano</span><b id="prc-ganho">—</b><span class="sec" id="prc-ganho-ipi"></span></div>
+        <div><span class="rot">Clientes na conta</span><b id="prc-qtd">—</b><span class="sec">os da lista abaixo (use os filtros)</span></div>
+        <div><span class="rot">Até a tabela</span><b id="prc-tabela">—</b><span class="sec">se todos fossem ao preço de tabela</span></div>
+    </div>
+</section>
+
+<section class="bi-card">
+    <form class="bi-filtros" method="get">
+        <input class="form-control form-control-sm" type="search" name="q" value="{{ busca }}" placeholder="Buscar cliente ou grupo">
+        <select class="form-select form-select-sm" name="alerta">
+            <option value="">Todos</option>
+            {% for chave, rot in ALERTAS.items() %}<option value="{{ chave }}" {{ 'selected' if alerta == chave }}>{{ rot }}</option>{% endfor %}
+        </select>
+        <input type="hidden" name="x" value="{{ x | round(1) | string | replace('.0', '') }}" id="prc-x-form">
+        <button class="btn btn-sm btn-primary" type="submit">Filtrar</button>
+        <span class="ms-auto bi-nota">{{ linhas | length }} clientes e grupos · ordenados pela diferença para a tabela</span>
+    </form>
+    {% if linhas %}
+    <div class="table-responsive">
+    <table class="bi-tabela" id="prc-tabela-clientes">
+        <thead><tr>
+            <th>#</th><th>Cliente ou grupo</th><th class="n">Preço principal</th><th>Outros preços</th><th>Sem mudar</th>
+            <th class="n">Faturado {{ pacote.ano }}</th><th class="n">Diferença</th>
+            <th class="n">Ganho com <span class="prc-x-rot">{{ x | round(1) | string | replace('.0', '') | replace('.', ',') }}</span>%</th><th></th>
+        </tr></thead>
+        <tbody>
+        {% for l in linhas %}
+        {% set p = l.principal %}
+        <tr data-centavos="{{ l.centavos }}" data-perda="{{ l.perda }}">
+            <td class="text-muted">{{ loop.index }}</td>
+            <td class="nome"><a href="{{ url_for('precos.detalhe', entidade=l.entidade) }}">{{ nomes.get(l.entidade, l.entidade) }}</a>
+                <span class="sec">{{ l.pares | numero }} pares</span></td>
+            <td class="n"><b>{{ p.preco | brl_preco }}</b><span class="sec">{{ pct(p.pares / l.pares, 0) }} dos pares</span><span class="sec prc-lente-rot">{{ p.lente }}{% if not p.confirmada %}?{% endif %}</span></td>
+            <td class="prc-outros">{% for o in l.outros[:2] %}<span class="prc-chip" title="{{ o.pares }} pares · {{ o.lente }}{{ '' if o.confirmada else ' (sugerida)' }}">{{ o.preco | brl_preco }}</span>{% endfor %}{% if l.outros | length > 2 %}<span class="prc-mais">+{{ l.outros | length - 2 }}</span>{% endif %}{% if not l.outros %}<span class="text-muted">—</span>{% endif %}</td>
+            <td class="text-nowrap">{{ idade(l.dias_principal) }}</td>
+            <td class="n">{{ l.centavos | brl_curto }}<span class="sec">tabela {{ l.tabela | brl_curto }}</span></td>
+            <td class="n"><b>{{ l.perda | brl_curto }}</b><span class="sec">{{ pct(l.desconto, 0) }} abaixo</span></td>
+            <td class="n prc-ganho-linha">—</td>
+            <td class="prc-alertas">
+                {% if 'abaixo' in l.alertas %}<i class="bi bi-arrow-down-circle" title="{{ ALERTAS.abaixo }}"></i>{% endif %}
+                {% if 'sem_reajuste' in l.alertas %}<i class="bi bi-hourglass-split" title="{{ ALERTAS.sem_reajuste }}"></i>{% endif %}
+                {% if 'desconto_alto' in l.alertas %}<i class="bi bi-percent" title="{{ ALERTAS.desconto_alto }}"></i>{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}<p class="bi-nota mb-0">Nada encontrado com esses filtros.</p>{% endif %}
+    <details class="mt-3"><summary class="bi-nota">Como ler</summary>
+        <ul class="bi-nota mt-2">
+            <li><b>Preço principal</b>: o preço por par mais usado no ano. O "?" indica que a lente é uma sugestão: a combinação mais barata da tabela que fica acima do preço praticado. Confirme a lente na página do cliente para o valor de tabela ficar exato.</li>
+            <li><b>Valor de tabela</b>: os mesmos pares, cada um pelo preço de tabela da sua linha (Prime ou Select) e da lente.</li>
+            <li><b>Diferença</b>: valor de tabela menos o faturado. <b>Abaixo da tabela</b>: a diferença em % do valor de tabela.</li>
+            <li><b>Sem mudar</b>: há quanto tempo o preço principal é o mesmo, contado desde o primeiro pedido importado.</li>
+            <li><b>Ganho com X%</b>: o faturado do ano vezes X%, com a mesma quantidade de pares. Com "sem passar da tabela", o ganho de cada cliente para no valor de tabela.</li>
+        </ul>
+    </details>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='precos.js') }}"></script>{% endblock %}

@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% from '_bi.html' import pct %}
+{% block title %}Preços · {{ nome }}{% endblock %}
+{% set MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] %}
+
+{% block content %}
+<div class="bi-topo">
+    <h1>{{ nome }}<small>Preços por par em {{ pacote.ano }}, sem IPI, contra a tabela da ID</small></h1>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('precos.lista') }}"><i class="bi bi-arrow-left"></i> Preços</a>
+</div>
+
+<section class="bi-grade bi-k4">
+    <div class="bi-card bi-kpi"><div class="rot">Faturado em {{ pacote.ano }}</div><div class="val">{{ l.centavos | brl_curto }}</div>
+        <div class="cmp">{{ l.pares | numero }} pares · {{ l.precos | length }} preço(s)</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Valor de tabela</div><div class="val">{{ l.tabela | brl_curto }}</div>
+        <div class="cmp">{{ l.confirmadas }} de {{ l.precos | length }} lente(s) confirmada(s)</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Diferença para a tabela</div><div class="val">{{ l.perda | brl_curto }}</div>
+        <div class="cmp">{{ pct(l.desconto, 0) }} abaixo da tabela</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Preço principal sem mudar</div>
+        <div class="val">{% if l.dias_principal >= 60 %}{{ (l.dias_principal / 30.4) | round | int }} meses{% else %}{{ l.dias_principal }} dias{% endif %}</div>
+        <div class="cmp">{{ l.principal.preco | brl_preco }} desde {{ l.principal.desde | data_br }}</div></div>
+</section>
+
+{% if l.alertas %}
+<div class="prc-alertas-lista">
+    {% for a in l.alertas %}<span class="bi-chip"><i class="bi bi-exclamation-triangle"></i> {{ ALERTAS[a] }}</span>{% endfor %}
+</div>
+{% endif %}
+
+<section class="bi-card">
+    <h2>Cada preço praticado</h2>
+    <p class="bi-nota">Escolha a lente (e o tratamento) que cada preço representa. Enquanto não confirmar, o sistema usa a sugestão: a combinação mais barata da tabela acima do preço, ou seja, a menor diferença possível.</p>
+    <div class="table-responsive">
+    <table class="bi-tabela">
+        <thead><tr>
+            <th class="n">Preço</th><th class="n">Pares</th><th class="n">Prime / Select</th><th>Desde</th>
+            <th>Lente</th><th class="n">Tabela</th><th class="n">Diferença</th><th class="n">Abaixo</th>
+        </tr></thead>
+        <tbody>
+        {% for p in l.precos %}
+        <tr>
+            <td class="n"><b>{{ p.preco | brl_preco }}</b>{% if loop.first %}<span class="sec">principal</span>{% endif %}</td>
+            <td class="n">{{ p.pares | numero }}<span class="sec">{{ pct(p.pares / l.pares, 0) }}</span></td>
+            <td class="n">{{ p.prime | numero }} / {{ p.select | numero }}</td>
+            <td>{{ p.desde | data_br }}<span class="sec">último {{ p.ultimo | data_br }}</span></td>
+            <td>
+                <form method="post" action="{{ url_for('precos.confirmar_lente', entidade=l.entidade) }}" class="prc-lente">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="preco" value="{{ p.preco }}">
+                    <select name="combo" class="form-select form-select-sm" aria-label="Lente do preço {{ p.preco | brl_preco }}">
+                        <option value="">{{ 'Usar a sugestão' if p.confirmada else 'Sugestão: ' ~ p.lente }}</option>
+                        {% for c in combos %}<option value="{{ c }}" {{ 'selected' if p.confirmada and c == p.lente }}>{{ c }}</option>{% endfor %}
+                    </select>
+                    <button class="btn btn-sm btn-outline-secondary" type="submit">Salvar</button>
+                </form>
+                <span class="sec">{% if p.confirmada %}<i class="bi bi-check-circle text-success"></i> confirmada{% else %}sugerida{% if p.ambiguas %}; também pode ser: {{ p.ambiguas | join(', ') }}{% endif %}{% endif %}</span>
+            </td>
+            <td class="n">{{ p.tabela_unitario | brl_preco }}<span class="sec">por par</span></td>
+            <td class="n">{{ p.perda | brl_curto }}</td>
+            <td class="n">{% if p.desconto is not none and p.desconto < 0 %}<span class="text-muted">acima</span>{% else %}{{ pct(p.desconto, 0) }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</section>
+
+<section class="bi-card mt-3">
+    <h2>Pares por mês e preço</h2>
+    <div class="table-responsive">
+    <table class="bi-tabela">
+        <thead><tr><th class="n">Preço</th>{% for m in meses %}<th class="n">{{ MESES[m - 1] }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for p in l.precos %}
+        <tr><td class="n">{{ p.preco | brl_preco }}</td>
+            {% for m in meses %}<td class="n">{{ p.meses.get(m, 0) | numero if p.meses.get(m) else '·' }}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</section>
+{% endblock %}

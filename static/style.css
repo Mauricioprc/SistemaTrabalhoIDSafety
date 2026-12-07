@@ -264,3 +264,28 @@ a { text-decoration: none; }
 .bi-nota-prev i { color: var(--acento); margin-top: 2px; }
 .imp-remover { font-size: .75rem; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
 .imp-remover:hover { color: var(--critico); }
+
+/* Preços */
+.prc-sim { margin: 16px 0; display: flex; flex-wrap: wrap; gap: 18px 32px; align-items: center; border-color: rgba(43, 178, 76, .35); }
+.prc-sim-controle { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.prc-sim-controle input[type=range] { width: 220px; accent-color: var(--acento); }
+.prc-x-valor { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.prc-x-valor input { width: 76px; }
+.prc-sim-resultado { display: flex; flex-wrap: wrap; gap: 28px; margin-left: auto; }
+.prc-sim-resultado > div { display: flex; flex-direction: column; }
+.prc-sim-resultado .rot { font-size: .78rem; color: var(--ink-2); }
+.prc-sim-resultado b { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.prc-sim-resultado .sec { font-size: .74rem; color: var(--ink-3); }
+#prc-ganho { color: var(--sobe); }
+.prc-chip { display: inline-block; font-size: .74rem; color: var(--ink-2); border: 1px solid var(--borda); border-radius: 8px; padding: 2px 7px; margin: 0 4px 4px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prc-alertas { white-space: nowrap; color: var(--atencao); }
+.prc-alertas i + i { margin-left: 6px; }
+.prc-alertas-lista { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 16px; }
+.prc-alertas-lista i { color: var(--atencao); }
+.prc-lente { display: flex; gap: 6px; align-items: center; min-width: 300px; }
+.prc-lente select { min-width: 220px; }
+.prc-valor { width: 110px; margin-left: auto; text-align: right; }
+.prc-outros { white-space: nowrap; }
+.prc-outros .prc-chip { margin-bottom: 0; }
+.prc-mais { font-size: .74rem; color: var(--ink-3); }
+.prc-lente-rot { max-width: 210px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
