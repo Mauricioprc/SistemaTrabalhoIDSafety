@@ -192,3 +192,25 @@ def test_upload_pdf_com_mesmo_nome_preserva_ambos(app, client, db, tmp_path):
     assert len(pedidos) == 2
     assert [pedido.numero for pedido in pedidos] == ['123', '123']
     assert [client.get(f'/pedido/{pedido.id}/pdf').data for pedido in pedidos] == conteudos
+
+
+# --- menu lateral ---
+
+def test_menu_lateral_tem_raizen_e_marca_ativo(client, db):
+    _login(client)
+    painel = client.get('/').get_data(as_text=True)
+    assert 'href="/raizen"' in painel
+    assert 'Raízen (pedidos pendentes)' in painel
+
+    u = cria_unidade(db, 'Unidade Menu', '')
+    db.session.commit()
+    detalhe = client.get(f'/unidade/{u.id}').get_data(as_text=True)
+    assert 'aria-current="page"' in detalhe.split('href="/raizen"')[1][:40]
+
+
+def test_raizen_sem_cnpj_mostra_traco(client, db):
+    cria_unidade(db, 'Unidade Sem CNPJ', None)
+    db.session.commit()
+    _login(client)
+    corpo = client.get('/raizen').get_data(as_text=True)
+    assert 'CNPJ: None' not in corpo

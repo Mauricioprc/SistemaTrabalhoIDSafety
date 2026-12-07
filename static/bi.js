@@ -3,7 +3,7 @@
     'use strict';
     var NS = 'http://www.w3.org/2000/svg';
     var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-    var CORES = { sobe: '#338ced', desce: '#eb6263' };
+    var CORES = { sobe: '#2bb24c', desce: '#eb6263' };
 
     function el(tag, attrs, pai) {
         var e = document.createElementNS(NS, tag);
@@ -63,7 +63,7 @@
     if (rosca) {
         var valores = JSON.parse(rosca.dataset.valores || '[]');
         var total = valores.reduce(function (a, b) { return a + b; }, 0);
-        var cores = ['#338ced', '#9887ef'];
+        var cores = ['#2bb24c', '#9887ef'];
         var cx = 100, cy = 100, r = 80, w = 24, a0 = -Math.PI / 2, folga = valores.filter(Boolean).length > 1 ? 0.025 : 0;
         if (!total) {
             el('circle', { cx: cx, cy: cy, r: r - w / 2, fill: 'none', stroke: 'rgba(150,170,220,.15)', 'stroke-width': w }, rosca);
@@ -114,20 +114,20 @@
         var parcial = d.mes_parcial ? d.mes_parcial - 1 : -1;
         var cheia = d.atual.map(function (v, i) { return i === parcial ? null : v; });
         if (parcial === ultimo && parcial > 0 && d.atual[parcial - 1] != null) {
-            el('path', { d: 'M' + x(parcial - 1) + ',' + y(d.atual[parcial - 1]) + 'L' + x(parcial) + ',' + y(d.atual[parcial]), fill: 'none', stroke: '#338ced', 'stroke-width': 1.5, 'stroke-dasharray': '2 4', opacity: 0.8 }, svg);
-            el('circle', { cx: x(parcial), cy: y(d.atual[parcial]), r: 4, fill: '#0b1530', stroke: '#338ced', 'stroke-width': 2 }, svg);
+            el('path', { d: 'M' + x(parcial - 1) + ',' + y(d.atual[parcial - 1]) + 'L' + x(parcial) + ',' + y(d.atual[parcial]), fill: 'none', stroke: '#2bb24c', 'stroke-width': 1.5, 'stroke-dasharray': '2 4', opacity: 0.8 }, svg);
+            el('circle', { cx: x(parcial), cy: y(d.atual[parcial]), r: 4, fill: '#0b1530', stroke: '#2bb24c', 'stroke-width': 2 }, svg);
             ultimo = parcial - 1;
         }
         if (ultimo >= 0) {
-            el('path', { d: caminho(cheia) + 'L' + x(ultimo) + ',' + y(0) + 'L' + x(0) + ',' + y(0) + 'Z', fill: gradiente(svg, '#338ced', 0.28) }, svg);
+            el('path', { d: caminho(cheia) + 'L' + x(ultimo) + ',' + y(0) + 'L' + x(0) + ',' + y(0) + 'Z', fill: gradiente(svg, '#2bb24c', 0.28) }, svg);
         }
         el('path', { d: caminho(d.anterior), fill: 'none', stroke: '#6f7da3', 'stroke-width': 2, 'stroke-dasharray': '5 4' }, svg);
-        el('path', { d: caminho(cheia), fill: 'none', stroke: '#338ced', 'stroke-width': 2.5 }, svg);
+        el('path', { d: caminho(cheia), fill: 'none', stroke: '#2bb24c', 'stroke-width': 2.5 }, svg);
         if (ultimo >= 0) {
-            el('circle', { cx: x(ultimo), cy: y(d.atual[ultimo]), r: 4, fill: '#338ced', stroke: '#0b1530', 'stroke-width': 2 }, svg);
+            el('circle', { cx: x(ultimo), cy: y(d.atual[ultimo]), r: 4, fill: '#2bb24c', stroke: '#0b1530', 'stroke-width': 2 }, svg);
         }
         var cruz = el('line', { y1: T, y2: H - B, stroke: 'rgba(200,210,255,.35)', opacity: 0 }, svg);
-        var ponto = el('circle', { r: 5, fill: '#338ced', stroke: '#0b1530', 'stroke-width': 2, opacity: 0 }, svg);
+        var ponto = el('circle', { r: 5, fill: '#2bb24c', stroke: '#0b1530', 'stroke-width': 2, opacity: 0 }, svg);
         var alvo = el('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent' }, svg);
         alvo.addEventListener('mousemove', function (e) {
             var caixa = svg.getBoundingClientRect();
