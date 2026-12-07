@@ -1,16 +1,16 @@
 /* ID Safety BI: tema escuro único para todas as telas.
    Cores de série (gráficos): validadas para fundo escuro. Cores de status: só para estado. */
 :root, [data-bs-theme="dark"] {
-    --bg: #070d1c;
-    --bg-2: #0b1530;
-    --card: rgba(18, 30, 62, .78);
-    --card-solida: #111d3d;
-    --borda: rgba(120, 150, 255, .14);
-    --borda-forte: rgba(120, 150, 255, .28);
-    --ink: #e8edfb;
-    --ink-2: #a3afcd;
-    --ink-3: #6f7da3;
-    --grade: rgba(150, 170, 220, .10);
+    --bg: #0e1013;
+    --bg-2: #15181d;
+    --card: #171a20;
+    --card-solida: #1b1f26;
+    --borda: rgba(255, 255, 255, .07);
+    --borda-forte: rgba(255, 255, 255, .14);
+    --ink: #eceef1;
+    --ink-2: #a7adb7;
+    --ink-3: #757c88;
+    --grade: rgba(255, 255, 255, .07);
     --acento: #2bb24c; --acento-forte: #178a33;
     --s1: #2bb24c; --s2: #e76624; --s3: #2fa9c4; --s4: #d28e05; --s5: #e24d8b; --s7: #9887ef;
     --ok: #0aac23; --atencao: #fbb315; --serio: #f18a59; --critico: #dc3c3d;
@@ -26,11 +26,11 @@
     --bs-body-font-family: Inter, system-ui, "Segoe UI", Roboto, sans-serif;
     --bs-secondary-color: var(--ink-2);
     --bs-tertiary-bg: var(--bg-2);
-    --bs-secondary-bg: #16244a;
+    --bs-secondary-bg: #1f232b;
     --bs-border-color: var(--borda);
     --bs-emphasis-color: #fff;
-    --bs-link-color: #7fd694; --bs-link-color-rgb: 127, 214, 148;
-    --bs-link-hover-color: #b0e8bd; --bs-link-hover-color-rgb: 176, 232, 189;
+    --bs-link-color: #eceef1; --bs-link-color-rgb: 236, 238, 241;
+    --bs-link-hover-color: #2bb24c; --bs-link-hover-color-rgb: 43, 178, 76;
     --bs-primary: var(--acento); --bs-primary-rgb: 43, 178, 76;
     --bs-card-bg: var(--card);
     --bs-heading-color: var(--ink);
@@ -38,14 +38,11 @@
 
 body {
     min-height: 100vh;
-    background:
-        radial-gradient(1200px 700px at 78% -12%, rgba(16, 110, 40, .18), transparent 60%),
-        radial-gradient(900px 600px at -10% 110%, rgba(15, 90, 122, .25), transparent 60%),
-        var(--bg);
-    background-attachment: fixed;
+    background: var(--bg);
     font-size: .94rem;
 }
 a { text-decoration: none; }
+.bi-tabela a:hover, .bi-card a:not(.btn):hover { text-decoration: underline; }
 .skip-link { position: absolute; left: 1rem; top: 1rem; z-index: 1000; background: var(--acento-forte); color: #fff; padding: .4rem .8rem; border-radius: 8px; }
 
 /* ---------------------------------------------------------------- layout */
@@ -54,7 +51,7 @@ a { text-decoration: none; }
 .workspace-sidebar {
     display: flex !important; flex-direction: column; position: sticky; top: 18px; height: calc(100vh - 36px);
     padding: 18px 12px; border-radius: 18px; border: 1px solid var(--borda);
-    background: linear-gradient(180deg, rgba(16, 26, 56, .92), rgba(10, 18, 40, .92)); overflow-y: auto;
+    background: #13161b; overflow-y: auto;
 }
 .workspace-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 14px; color: var(--ink); font-weight: 700; font-size: 1.08rem; }
 .workspace-brand:hover { color: #fff; }
@@ -95,10 +92,10 @@ a { text-decoration: none; }
 .shadow-sm, .shadow { box-shadow: 0 8px 24px rgba(0, 0, 0, .25) !important; }
 .table { --bs-table-bg: transparent; --bs-table-color: var(--ink); --bs-table-border-color: var(--grade); --bs-table-hover-bg: rgba(43, 178, 76, .06); --bs-table-striped-bg: rgba(255, 255, 255, .02); margin-bottom: 0; }
 .table > thead th, .table thead.table-light th { background: transparent !important; color: var(--ink-3); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; border-bottom: 1px solid var(--borda); }
-.form-control, .form-select { background-color: rgba(8, 14, 32, .7); border-color: var(--borda-forte); color: var(--ink); border-radius: 10px; }
-.form-control:focus, .form-select:focus { background-color: rgba(8, 14, 32, .9); color: var(--ink); border-color: var(--acento); box-shadow: 0 0 0 3px rgba(43, 178, 76, .25); }
+.form-control, .form-select { background-color: #0f1216; border-color: var(--borda-forte); color: var(--ink); border-radius: 10px; }
+.form-control:focus, .form-select:focus { background-color: #0c0e12; color: var(--ink); border-color: var(--acento); box-shadow: 0 0 0 3px rgba(43, 178, 76, .25); }
 .form-control::placeholder { color: var(--ink-3); }
-.input-group-text { background: rgba(8, 14, 32, .7); border-color: var(--borda-forte); color: var(--ink-2); }
+.input-group-text { background: #0f1216; border-color: var(--borda-forte); color: var(--ink-2); }
 .alert { border-radius: 12px; border: 1px solid var(--borda); }
 .alert-success { background: rgba(10, 172, 35, .12); color: #a6f0b4; }
 .alert-warning { background: rgba(251, 179, 21, .12); color: #ffd98a; }
@@ -147,7 +144,7 @@ a { text-decoration: none; }
 .bi-r3 { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); }
 .bi-r2-igual { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1199.98px) { .bi-k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bi-r2, .bi-r3, .bi-r2-igual { grid-template-columns: 1fr; } }
-.bi-card { background: var(--card); border: 1px solid var(--borda); border-radius: 16px; padding: 18px; min-width: 0; position: relative; box-shadow: 0 10px 30px rgba(0, 0, 0, .22); }
+.bi-card { background: var(--card); border: 1px solid var(--borda); border-radius: 16px; padding: 18px; min-width: 0; position: relative; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
 .bi-card h2 { font-size: .92rem; font-weight: 600; margin: 0 0 3px; color: var(--ink); }
 .bi-sub { font-size: .78rem; color: var(--ink-3); margin: 0 0 12px; }
 .bi-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
