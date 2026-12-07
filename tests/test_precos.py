@@ -81,7 +81,9 @@ def logado(client, monkeypatch):
 
 def test_tela_precos_lista_e_simulador(logado):
     html = logado.get('/precos?x=7').get_data(as_text=True)
-    assert 'Simular reajuste' in html and 'value="7"' in html
+    assert 'Reajuste geral' in html and 'value="7"' in html
+    assert 'Se fosse tabela' in html and 'data-tabela=' in html and 'data-entidade=' in html
+    assert 'prc-pct-chip' in html and 'prc-volta' in html   # % próprio por linha
     assert 'data-perda=' in html and 'precos.js' in html and 'data-preco="15000"' in html
     assert 'prc-preco-novo' in html and ' pares' not in html
     assert 'volume' not in html.lower()               # a tela não justifica preço por volume
