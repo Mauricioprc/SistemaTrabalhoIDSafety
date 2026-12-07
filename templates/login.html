@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+{% set tema_claro = request.cookies.get('tema') == 'claro' %}
+<html lang="pt-BR" data-bs-theme="{{ 'light' if tema_claro else 'dark' }}"{% if tema_claro %} data-tema="claro"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
