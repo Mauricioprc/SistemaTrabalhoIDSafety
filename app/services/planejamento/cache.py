@@ -23,10 +23,16 @@ def ano_plano():
     return int(current_app.config.get('ANO_PLANEJAMENTO', ANO_PLANEJAMENTO_PADRAO))
 
 
+# Suba quando o formato ou a regra dos números mudar: o cache antigo passa a aparecer como desatualizado
+# (botão "recalcular") em vez de mostrar números calculados pela regra antiga. 2 = ano contra ano com previsão.
+VERSAO_CALCULO = 2
+
+
 def assinatura():
     """Resumo do estado dos dados de que as métricas dependem; muda quando qualquer um muda."""
     q = db.session.query
     partes = (
+        (VERSAO_CALCULO,),
         q(func.count(PedidoVenda.id), func.coalesce(func.sum(PedidoVenda.total_com_ipi_centavos), 0),
           func.count(PedidoVenda.lote_ausencia_id), func.max(PedidoVenda.data_aprovacao)).one(),
         q(func.count(Proposta.id), func.coalesce(func.sum(Proposta.valor), 0)).one(),
