@@ -425,3 +425,6 @@ a { text-decoration: none; }
 .tema-troca .tema-claro-txt { display: none; }
 [data-tema="claro"] .tema-troca .tema-claro-txt { display: inline; }
 [data-tema="claro"] .tema-troca .tema-escuro-txt { display: none; }
+.th-ajuda { cursor: help; border-bottom: 1px dotted var(--ink-3); }
+.th-ajuda i { font-size: .72rem; opacity: .8; }
+svg.js-spark-linha { cursor: crosshair; }

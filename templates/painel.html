@@ -150,7 +150,7 @@
     {% if linhas %}
     <div class="table-responsive">
     <table class="bi-tabela">
-        <thead><tr><th>Cliente</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">{{ ano_ant }}</th><th class="n">{{ rotulo_ano(bi) }}</th><th class="n">Em jogo</th><th>Tendência 24 meses</th></tr></thead>
+        <thead><tr><th>Cliente</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">{{ ano_ant }}</th><th class="n">{{ rotulo_ano(bi) }}</th><th class="n">Em jogo</th><th><span class="th-ajuda" data-tip="Faturamento real de cada mês, com IPI, sem previsão. A ponta direita é o mês em andamento (ainda incompleto). Passe o mouse na linha para ver o valor do mês.">Últimos 24 meses (real) <i class="bi bi-info-circle" aria-hidden="true"></i></span></th></tr></thead>
         <tbody>
         {% for l in linhas[:6] %}
         <tr>
@@ -161,7 +161,7 @@
             <td class="n">{{ l.anterior | brl_curto }}</td>
             <td class="n">{{ valor_ano(l) }}</td>
             <td class="n"><b>{{ l.em_jogo | brl_curto }}</b></td>
-            <td><svg class="js-spark-linha" data-serie="{{ l.serie | tojson | forceescape }}" width="120" height="24" aria-hidden="true"></svg></td>
+            <td><svg class="js-spark-linha" data-serie="{{ l.serie | tojson | forceescape }}" data-pedidos="{{ (l.serie_pedidos or []) | tojson | forceescape }}" data-fim="{{ (bi.corte | string)[:7] }}" width="120" height="24" aria-hidden="true"></svg></td>
         </tr>
         {% endfor %}
         </tbody>

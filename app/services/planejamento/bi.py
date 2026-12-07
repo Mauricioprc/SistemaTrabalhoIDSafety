@@ -215,7 +215,7 @@ def _clientes_e_risco(pedidos, retencao, corte):
                                                    'real': pr['real'], 'previsao': pr['previsao'],
                                                    'taxa': pr['taxa'], 'taxa_propria': pr['taxa_propria'],
                                                    'pedidos': 0, 'ultimo': p.data, 'canal': p.canal,
-                                                   'serie': [0] * 24})
+                                                   'serie': [0] * 24, 'serie_pedidos': [0] * 24})
         if p.grupo_id is not None:
             grupo_do[p.cliente_id] = p.grupo_id
         if p.data > linha['ultimo']:
@@ -225,6 +225,7 @@ def _clientes_e_risco(pedidos, retencao, corte):
         idx = 23 - (fim_idx - _mes_indice(p.data))
         if 0 <= idx < 24:
             linha['serie'][idx] += p.total_centavos
+            linha['serie_pedidos'][idx] += 1
 
     cnpjs, risco = [], []
     grupos = defaultdict(lambda: {'atual': 0, 'anterior': 0, 'real': 0, 'previsao': 0, 'pedidos': 0, 'ultimo': None,
@@ -261,7 +262,8 @@ def _clientes_e_risco(pedidos, retencao, corte):
                 motivo = 'atrasado'
             else:
                 motivo = 'queda'
-            risco.append({**base, 'motivo': motivo, 'em_jogo': em_jogo, 'serie': l['serie']})
+            risco.append({**base, 'motivo': motivo, 'em_jogo': em_jogo, 'serie': l['serie'],
+                          'serie_pedidos': l['serie_pedidos']})
 
     lista_grupos = [{'entidade': k, 'atual': g['atual'], 'anterior': g['anterior'],
                      'variacao': _var(g['atual'], g['anterior']), 'real': g['real'], 'previsao': g['previsao'],
