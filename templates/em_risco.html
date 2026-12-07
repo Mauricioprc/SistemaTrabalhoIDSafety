@@ -43,7 +43,7 @@
     {% if linhas %}
     <div class="table-responsive">
     <table class="bi-tabela">
-        <thead><tr><th>Cliente</th><th>Canal</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">{{ bi.ano - 1 }}</th><th class="n">{{ rotulo_ano(bi) }}</th><th class="n">Variação</th><th class="n">Em jogo</th><th>Tendência 24 meses</th></tr></thead>
+        <thead><tr><th>Cliente</th><th>Canal</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">{{ bi.ano - 1 }}</th><th class="n">{{ rotulo_ano(bi) }}</th><th class="n">Variação</th><th class="n">Em jogo</th><th title="Faturamento real de cada mês, sem previsão. O último ponto é o mês em andamento.">Últimos 24 meses (real)</th></tr></thead>
         <tbody>
         {% for l in linhas %}
         <tr>

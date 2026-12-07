@@ -58,7 +58,7 @@
         el('path', { d: linha, fill: 'none', stroke: cor, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }, svg);
     });
 
-    // Tendência de 24 meses na tabela de risco.
+    // Faturamento real dos últimos 24 meses na tabela de risco (sem previsão).
     document.querySelectorAll('svg.js-spark-linha').forEach(function (svg) {
         var serie = JSON.parse(svg.dataset.serie || '[]');
         if (!serie.length) return;
