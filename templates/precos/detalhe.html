@@ -5,13 +5,13 @@
 
 {% block content %}
 <div class="bi-topo">
-    <h1>{{ nome }}<small>Preços por par em {{ pacote.ano }}, sem IPI, contra a tabela da ID</small></h1>
+    <h1>{{ nome }}<small>Preços por pedido (1 óculos) em {{ pacote.ano }}, sem IPI, contra a tabela da ID</small></h1>
     <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('precos.lista') }}"><i class="bi bi-arrow-left"></i> Preços</a>
 </div>
 
 <section class="bi-grade bi-k4">
     <div class="bi-card bi-kpi"><div class="rot">Faturado em {{ pacote.ano }}</div><div class="val">{{ l.centavos | brl_curto }}</div>
-        <div class="cmp">{{ l.pares | numero }} pares · {{ l.precos | length }} preço(s)</div></div>
+        <div class="cmp">{{ l.pares | numero }} pedidos · {{ l.precos | length }} preço(s)</div></div>
     <div class="bi-card bi-kpi"><div class="rot">Valor de tabela</div><div class="val">{{ l.tabela | brl_curto }}</div>
         <div class="cmp">{{ l.confirmadas }} de {{ l.precos | length }} lente(s) confirmada(s)</div></div>
     <div class="bi-card bi-kpi"><div class="rot">Diferença para a tabela</div><div class="val">{{ l.perda | brl_curto }}</div>
@@ -33,7 +33,7 @@
     <div class="table-responsive">
     <table class="bi-tabela">
         <thead><tr>
-            <th class="n">Preço</th><th class="n">Pares</th><th class="n">Prime / Select</th><th>Desde</th>
+            <th class="n">Preço</th><th class="n">Pedidos</th><th class="n">Prime / Select</th><th>Desde</th>
             <th>Lente</th><th class="n">Tabela</th><th class="n">Diferença</th><th class="n">Abaixo</th>
         </tr></thead>
         <tbody>
@@ -55,7 +55,7 @@
                 </form>
                 <span class="sec">{% if p.confirmada %}<i class="bi bi-check-circle text-success"></i> confirmada{% else %}sugerida{% if p.ambiguas %}; também pode ser: {{ p.ambiguas | join(', ') }}{% endif %}{% endif %}</span>
             </td>
-            <td class="n">{{ p.tabela_unitario | brl_preco }}<span class="sec">por par</span></td>
+            <td class="n">{{ p.tabela_unitario | brl_preco }}<span class="sec">por pedido</span></td>
             <td class="n">{{ p.perda | brl_curto }}</td>
             <td class="n">{% if p.desconto is not none and p.desconto < 0 %}<span class="text-muted">acima</span>{% else %}{{ pct(p.desconto, 0) }}{% endif %}</td>
         </tr>
@@ -66,7 +66,7 @@
 </section>
 
 <section class="bi-card mt-3">
-    <h2>Pares por mês e preço</h2>
+    <h2>Pedidos por mês e preço</h2>
     <div class="table-responsive">
     <table class="bi-tabela">
         <thead><tr><th class="n">Preço</th>{% for m in meses %}<th class="n">{{ MESES[m - 1] }}</th>{% endfor %}</tr></thead>
