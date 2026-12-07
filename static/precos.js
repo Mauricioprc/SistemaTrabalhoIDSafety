@@ -1,4 +1,5 @@
 // Simulador da tela Preços: ganho no ano se o preço subir X%, com o mesmo volume.
+// Cada linha usa o reajuste geral, a menos que tenha um % próprio (guardado no navegador).
 (function () {
     'use strict';
     var faixa = document.getElementById('prc-x');
@@ -9,7 +10,11 @@
     var sim = document.getElementById('simulador');
     var ipi = parseFloat(sim.getAttribute('data-ipi')) || 1;
     var linhas = document.querySelectorAll('#prc-tabela-clientes tbody tr');
+    var CHAVE = 'precos.reajuste_linha';
+    var proprios = {};
+    try { proprios = JSON.parse(localStorage.getItem(CHAVE) || '{}') || {}; } catch (e) { proprios = {}; }
 
+    function guardar() { try { localStorage.setItem(CHAVE, JSON.stringify(proprios)); } catch (e) { /* sem armazenamento */ } }
     function brl(centavos) {
         var r = centavos / 100;
         if (Math.abs(r) >= 1e6) return 'R$ ' + (r / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mi';
@@ -19,18 +24,39 @@
     function precoBrl(centavos) {
         return 'R$ ' + (centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
-    function atualizar(x) {
-        if (isNaN(x) || x < 0) x = 0;
-        if (x > 100) x = 100;
-        var total = 0, ate = 0;
+    function pctTxt(v) { return v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'; }
+    function lerNum(v) { var n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? NaN : Math.min(Math.max(n, 0), 100); }
+    function geral() { var v = lerNum(num.value); return isNaN(v) ? 0 : v; }
+
+    function atualizar() {
+        var g = geral();
+        var total = 0, fatTotal = 0, ate = 0, resta = 0, nProprios = 0;
         linhas.forEach(function (tr) {
+            var ent = tr.getAttribute('data-entidade');
+            var proprio = Object.prototype.hasOwnProperty.call(proprios, ent);
+            var x = proprio ? proprios[ent] : g;
+            if (proprio) nProprios++;
             var fat = parseInt(tr.getAttribute('data-centavos'), 10) || 0;
+            var tab = parseInt(tr.getAttribute('data-tabela'), 10) || 0;
             var perda = parseInt(tr.getAttribute('data-perda'), 10) || 0;
             var ganho = Math.round(fat * x / 100);
             if (teto.checked) ganho = Math.min(ganho, perda);
-            total += ganho;
-            ate += perda;
+            var falta = Math.max(perda - ganho, 0);
+            total += ganho; fatTotal += fat; ate += perda; resta += falta;
+
+            var inp = tr.querySelector('.prc-pct');
+            if (inp && document.activeElement !== inp) inp.value = proprio ? x : '';
+            if (inp) { inp.placeholder = String(g).replace('.', ','); inp.classList.toggle('is-proprio', proprio); }
+            var volta = tr.querySelector('.prc-volta');
+            if (volta) volta.hidden = !proprio;
+            tr.classList.toggle('prc-linha-propria', proprio);
+
+            var rot = 'com ' + pctTxt(x) + ': ';
             tr.querySelector('.prc-ganho-linha').textContent = ganho ? brl(ganho) : '—';
+            tr.querySelector('.prc-fat-novo-linha').textContent = rot + brl(fat + ganho);
+            tr.querySelector('.prc-dif-novo-linha').textContent = falta
+                ? rot + brl(falta) + ' · ' + Math.round(tab ? falta / tab * 100 : 0) + '%'
+                : rot + 'na tabela';
             var preco = parseInt(tr.getAttribute('data-preco'), 10) || 0;
             var precoTab = parseInt(tr.getAttribute('data-preco-tabela'), 10) || 0;
             var novo = Math.round(preco * (1 + x / 100));
@@ -38,20 +64,47 @@
             var cel = tr.querySelector('.prc-preco-novo b');
             if (cel) cel.textContent = precoBrl(novo);
         });
-        var rot = x.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-        document.querySelectorAll('.prc-x-rot').forEach(function (s) { s.textContent = rot; });
+        document.querySelectorAll('.prc-x-rot').forEach(function (s) { s.textContent = g.toLocaleString('pt-BR', { maximumFractionDigits: 1 }); });
+        document.querySelectorAll('.prc-atalho').forEach(function (b) { b.classList.toggle('is-on', parseFloat(b.getAttribute('data-x')) === g); });
         document.getElementById('prc-ganho').textContent = brl(total);
         document.getElementById('prc-ganho-ipi').textContent = brl(Math.round(total * ipi)) + ' com IPI';
-        document.getElementById('prc-qtd').textContent = linhas.length.toLocaleString('pt-BR');
-        document.getElementById('prc-tabela').textContent = brl(ate);
-        if (form) form.value = x;
+        document.getElementById('prc-fat-novo').textContent = brl(fatTotal + total);
+        document.getElementById('prc-fat-atual').textContent = 'hoje ' + brl(fatTotal) + ' · ' + linhas.length.toLocaleString('pt-BR') + ' clientes na conta';
+        document.getElementById('prc-resta').textContent = brl(resta);
+        document.getElementById('prc-tabela').textContent = 'de ' + brl(ate) + ' de diferença hoje';
+        var aviso = document.getElementById('prc-proprios');
+        aviso.hidden = !nProprios;
+        aviso.querySelector('span').textContent = nProprios === 1 ? '1 linha com % próprio.' : nProprios + ' linhas com % próprio.';
+        if (form) form.value = g;
     }
-    faixa.addEventListener('input', function () { num.value = faixa.value; atualizar(parseFloat(faixa.value)); });
+    function definirGeral(v) {
+        num.value = v;
+        faixa.value = Math.min(v, parseFloat(faixa.max));
+        atualizar();
+    }
+    faixa.addEventListener('input', function () { num.value = faixa.value; atualizar(); });
     num.addEventListener('input', function () {
-        var v = parseFloat(String(num.value).replace(',', '.'));
+        var v = lerNum(num.value);
         if (!isNaN(v)) faixa.value = Math.min(v, parseFloat(faixa.max));
-        atualizar(v);
+        atualizar();
     });
-    teto.addEventListener('change', function () { atualizar(parseFloat(num.value)); });
-    atualizar(parseFloat(num.value));
+    teto.addEventListener('change', atualizar);
+    document.querySelectorAll('.prc-atalho').forEach(function (b) {
+        b.addEventListener('click', function () { definirGeral(parseFloat(b.getAttribute('data-x'))); });
+    });
+    document.getElementById('prc-limpar').addEventListener('click', function () { proprios = {}; guardar(); atualizar(); });
+    linhas.forEach(function (tr) {
+        var ent = tr.getAttribute('data-entidade');
+        var inp = tr.querySelector('.prc-pct');
+        var volta = tr.querySelector('.prc-volta');
+        if (!inp) return;
+        inp.addEventListener('input', function () {
+            var v = lerNum(inp.value);
+            if (inp.value === '' || isNaN(v)) delete proprios[ent]; else proprios[ent] = v;
+            guardar(); atualizar();
+        });
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Escape') { delete proprios[ent]; guardar(); inp.blur(); atualizar(); } });
+        volta.addEventListener('click', function () { delete proprios[ent]; guardar(); atualizar(); });
+    });
+    atualizar();
 })();
