@@ -8,7 +8,7 @@
 
 {% block content %}
 <div class="bi-topo">
-    <h1>Preços<small>Preço por par, sem IPI{% if pacote %}, em {{ pacote.ano }} contra a tabela da ID · dados até {{ pacote.corte | data_br }}{% endif %}</small></h1>
+    <h1>Preços<small>Preço por pedido (1 óculos), sem IPI{% if pacote %}, em {{ pacote.ano }} contra a tabela da ID · dados até {{ pacote.corte | data_br }}{% endif %}</small></h1>
     <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('precos.tabela') }}"><i class="bi bi-table"></i> Tabela da ID</a>
 </div>
 
@@ -20,9 +20,9 @@
     <div class="bi-card bi-kpi"><div class="rot">Abaixo da tabela, em média</div><div class="val">{{ pct(k.desconto) }}</div>
         <div class="cmp">{{ k.centavos | brl_curto }} faturado contra {{ k.tabela | brl_curto }} de tabela</div></div>
     <div class="bi-card bi-kpi"><div class="rot">Diferença para a tabela</div><div class="val">{{ k.perda | brl_curto }}</div>
-        <div class="cmp">no ano, com a mesma quantidade de pares</div></div>
-    <div class="bi-card bi-kpi"><div class="rot">Pares abaixo da lente mais barata</div><div class="val">{{ pct(k.pct_abaixo, 0) }}</div>
-        <div class="cmp">{{ k.abaixo | numero }} de {{ k.pares | numero }} pares</div></div>
+        <div class="cmp">no ano, com a mesma quantidade de pedidos</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Pedidos abaixo da lente mais barata</div><div class="val">{{ pct(k.pct_abaixo, 0) }}</div>
+        <div class="cmp">{{ k.abaixo | numero }} de {{ k.pares | numero }} pedidos</div></div>
     <div class="bi-card bi-kpi"><div class="rot">Sem reajuste há 12 meses ou mais</div><div class="val">{{ k.sem_reajuste | numero }}</div>
         <div class="cmp">de {{ k.clientes | numero }} clientes e grupos</div></div>
 </section>
@@ -56,19 +56,20 @@
     <div class="table-responsive">
     <table class="bi-tabela" id="prc-tabela-clientes">
         <thead><tr>
-            <th>#</th><th>Cliente ou grupo</th><th class="n">Preço principal</th><th>Outros preços</th><th>Sem mudar</th>
+            <th>#</th><th>Cliente ou grupo</th><th class="n">Preço principal</th><th class="n">Com <span class="prc-x-rot">{{ x | round(1) | string | replace('.0', '') | replace('.', ',') }}</span>%</th><th>Outros preços</th><th>Sem mudar</th>
             <th class="n">Faturado {{ pacote.ano }}</th><th class="n">Diferença</th>
             <th class="n">Ganho com <span class="prc-x-rot">{{ x | round(1) | string | replace('.0', '') | replace('.', ',') }}</span>%</th><th></th>
         </tr></thead>
         <tbody>
         {% for l in linhas %}
         {% set p = l.principal %}
-        <tr data-centavos="{{ l.centavos }}" data-perda="{{ l.perda }}">
+        <tr data-centavos="{{ l.centavos }}" data-perda="{{ l.perda }}" data-preco="{{ p.preco }}" data-preco-tabela="{{ p.tabela_unitario }}">
             <td class="text-muted">{{ loop.index }}</td>
             <td class="nome"><a href="{{ url_for('precos.detalhe', entidade=l.entidade) }}">{{ nomes.get(l.entidade, l.entidade) }}</a>
-                <span class="sec">{{ l.pares | numero }} pares</span></td>
-            <td class="n"><b>{{ p.preco | brl_preco }}</b><span class="sec">{{ pct(p.pares / l.pares, 0) }} dos pares</span><span class="sec prc-lente-rot">{{ p.lente }}{% if not p.confirmada %}?{% endif %}</span></td>
-            <td class="prc-outros">{% for o in l.outros[:2] %}<span class="prc-chip" title="{{ o.pares }} pares · {{ o.lente }}{{ '' if o.confirmada else ' (sugerida)' }}">{{ o.preco | brl_preco }}</span>{% endfor %}{% if l.outros | length > 2 %}<span class="prc-mais">+{{ l.outros | length - 2 }}</span>{% endif %}{% if not l.outros %}<span class="text-muted">—</span>{% endif %}</td>
+                <span class="sec">{{ l.pares | numero }} pedidos</span></td>
+            <td class="n"><b>{{ p.preco | brl_preco }}</b><span class="sec">{{ pct(p.pares / l.pares, 0) }} dos pedidos</span><span class="sec prc-lente-rot">{{ p.lente }}{% if not p.confirmada %}?{% endif %}</span></td>
+            <td class="n prc-preco-novo"><b>—</b><span class="sec">tabela {{ p.tabela_unitario | brl_preco }}</span></td>
+            <td class="prc-outros">{% for o in l.outros[:2] %}<span class="prc-chip" title="{{ o.pares }} pedidos · {{ o.lente }}{{ '' if o.confirmada else ' (sugerida)' }}">{{ o.preco | brl_preco }}</span>{% endfor %}{% if l.outros | length > 2 %}<span class="prc-mais">+{{ l.outros | length - 2 }}</span>{% endif %}{% if not l.outros %}<span class="text-muted">—</span>{% endif %}</td>
             <td class="text-nowrap">{{ idade(l.dias_principal) }}</td>
             <td class="n">{{ l.centavos | brl_curto }}<span class="sec">tabela {{ l.tabela | brl_curto }}</span></td>
             <td class="n"><b>{{ l.perda | brl_curto }}</b><span class="sec">{{ pct(l.desconto, 0) }} abaixo</span></td>
@@ -86,11 +87,12 @@
     {% else %}<p class="bi-nota mb-0">Nada encontrado com esses filtros.</p>{% endif %}
     <details class="mt-3"><summary class="bi-nota">Como ler</summary>
         <ul class="bi-nota mt-2">
-            <li><b>Preço principal</b>: o preço por par mais usado no ano. O "?" indica que a lente é uma sugestão: a combinação mais barata da tabela que fica acima do preço praticado. Confirme a lente na página do cliente para o valor de tabela ficar exato.</li>
-            <li><b>Valor de tabela</b>: os mesmos pares, cada um pelo preço de tabela da sua linha (Prime ou Select) e da lente.</li>
+            <li><b>Preço principal</b>: o preço por pedido mais usado no ano. O "?" indica que a lente é uma sugestão: a combinação mais barata da tabela que fica acima do preço praticado. Confirme a lente na página do cliente para o valor de tabela ficar exato.</li>
+            <li><b>Valor de tabela</b>: os mesmos pedidos, cada um pelo preço de tabela da sua linha (Prime ou Select) e da lente.</li>
             <li><b>Diferença</b>: valor de tabela menos o faturado. <b>Abaixo da tabela</b>: a diferença em % do valor de tabela.</li>
             <li><b>Sem mudar</b>: há quanto tempo o preço principal é o mesmo, contado desde o primeiro pedido importado.</li>
-            <li><b>Ganho com X%</b>: o faturado do ano vezes X%, com a mesma quantidade de pares. Com "sem passar da tabela", o ganho de cada cliente para no valor de tabela.</li>
+            <li><b>Com X%</b>: o preço principal com o reajuste do simulador. Com "sem passar da tabela", para no preço de tabela da lente.</li>
+            <li><b>Ganho com X%</b>: o faturado do ano vezes X%, com a mesma quantidade de pedidos. Com "sem passar da tabela", o ganho de cada cliente para no valor de tabela.</li>
         </ul>
     </details>
 </section>

@@ -16,6 +16,9 @@
         if (Math.abs(r) >= 1e4) return 'R$ ' + (r / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil';
         return 'R$ ' + r.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
     }
+    function precoBrl(centavos) {
+        return 'R$ ' + (centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
     function atualizar(x) {
         if (isNaN(x) || x < 0) x = 0;
         if (x > 100) x = 100;
@@ -28,6 +31,12 @@
             total += ganho;
             ate += perda;
             tr.querySelector('.prc-ganho-linha').textContent = ganho ? brl(ganho) : '—';
+            var preco = parseInt(tr.getAttribute('data-preco'), 10) || 0;
+            var precoTab = parseInt(tr.getAttribute('data-preco-tabela'), 10) || 0;
+            var novo = Math.round(preco * (1 + x / 100));
+            if (teto.checked && precoTab) novo = Math.min(novo, Math.max(preco, precoTab));
+            var cel = tr.querySelector('.prc-preco-novo b');
+            if (cel) cel.textContent = precoBrl(novo);
         });
         var rot = x.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
         document.querySelectorAll('.prc-x-rot').forEach(function (s) { s.textContent = rot; });

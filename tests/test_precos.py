@@ -82,7 +82,8 @@ def logado(client, monkeypatch):
 def test_tela_precos_lista_e_simulador(logado):
     html = logado.get('/precos?x=7').get_data(as_text=True)
     assert 'Simular reajuste' in html and 'value="7"' in html
-    assert 'data-perda=' in html and 'precos.js' in html
+    assert 'data-perda=' in html and 'precos.js' in html and 'data-preco="15000"' in html
+    assert 'prc-preco-novo' in html and ' pares' not in html
     assert 'volume' not in html.lower()               # a tela não justifica preço por volume
     filtrada = logado.get('/precos?alerta=sem_reajuste').get_data(as_text=True)
     assert filtrada.count('data-perda=') == 1
