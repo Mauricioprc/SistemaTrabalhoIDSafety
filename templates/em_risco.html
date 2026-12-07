@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="bi-topo">
-    <h1>Clientes em risco<small>Por CNPJ{% if bi %} · {{ bi.ano }} contra {{ bi.ano - 1 }} inteiro · dados até {{ bi.corte | data_br }}{% endif %}</small></h1>
+    <h1>Clientes em risco<small>Por CNPJ · valores com IPI{% if bi %} · {{ bi.ano }} contra {{ bi.ano - 1 }} inteiro · dados até {{ bi.corte | data_br }}{% endif %}</small></h1>
     {{ aviso_cache(linha, desatualizado) }}
 </div>
 
