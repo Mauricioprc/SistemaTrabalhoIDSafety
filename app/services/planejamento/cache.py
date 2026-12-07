@@ -25,7 +25,7 @@ def ano_plano():
 
 # Suba quando o formato ou a regra dos números mudar: o cache antigo passa a aparecer como desatualizado
 # (botão "recalcular") em vez de mostrar números calculados pela regra antiga. 2 = ano contra ano com previsão.
-VERSAO_CALCULO = 2
+VERSAO_CALCULO = 3
 
 
 def assinatura():
