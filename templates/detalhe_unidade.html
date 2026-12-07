@@ -3,190 +3,173 @@
 {% block title %}Pedidos da unidade{% endblock %}
 
 {% block content %}
-<a href="{{ url_for('raizen.raizen') }}" class="d-inline-flex gap-2 align-items-center text-decoration-none text-muted small fw-semibold mb-3">
-    <i class="bi bi-arrow-left" aria-hidden="true"></i> Unidades Raízen
-</a>
+{% macro tom_dias(d) -%}{{ 'verde' if d < 15 else 'amarelo' if d < 30 else 'queda' if d < 60 else 'vermelho' }}{%- endmacro %}
+{% set emails_contatos = unidade.contatos_lista | selectattr('email') | map(attribute='email') | unique | list %}
+<a href="{{ url_for('raizen.raizen') }}" class="pp-voltar"><i class="bi bi-arrow-left" aria-hidden="true"></i> Unidades Raízen</a>
 
-<header class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-4">
-    <div class="mw-100 text-break">
-        <h1 class="fw-bold mb-1">{{ unidade.nome }}</h1>
-        <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
-            {% if unidade.cidade %}<span>{{ unidade.cidade }}</span>{% endif %}
-            {% if unidade.cnpj %}
-            <span>{{ unidade.cnpj | cnpj }}</span>
-            <button type="button" class="btn btn-link p-0 text-secondary" aria-label="Copiar CNPJ"
-                    onclick='copiarComFeedback(this, {{ unidade.cnpj | cnpj | tojson }})'>
-                <i class="bi bi-clipboard" aria-hidden="true"></i>
-            </button>
-            {% endif %}
-        </div>
-    </div>
-    <button type="button" class="btn btn-orange-custom" data-bs-toggle="modal" data-bs-target="#modalPedidoIndividual">
-        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Novo pedido
+<div class="bi-topo">
+    <h1 class="text-break">{{ unidade.nome }}
+        <small>{{ unidade.cidade or 'Sem cidade' }}{% if unidade.cnpj %} · {{ unidade.cnpj | cnpj }}
+            <button type="button" class="btn btn-link p-0 ms-1 pp-copiar" aria-label="Copiar CNPJ"
+                    onclick='copiarComFeedback(this, {{ unidade.cnpj | cnpj | tojson }})'><i class="bi bi-clipboard" aria-hidden="true"></i></button>{% endif %}</small></h1>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalPedidoIndividual">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Novo pedido
     </button>
-</header>
+</div>
 
+<section class="bi-grade bi-k3">
+    <div class="bi-card bi-kpi rz-kpi-pendente"><div class="rot"><i class="pp-ponto"></i> Pedidos pendentes</div><div class="val">{{ pendentes | length }}</div>
+        <div class="cmp">{% if pendentes and pendentes[0].data_upload %}o mais antigo é de {{ pendentes[0].data_upload.strftime('%d/%m/%Y') }}{% else %}nada para cobrar{% endif %}</div></div>
+    <div class="bi-card bi-kpi rz-kpi-cobrado"><div class="rot"><i class="pp-ponto"></i> Cobrados, aguardando retorno</div><div class="val">{{ cobrados | length }}</div>
+        <div class="cmp">{{ 'esperando a resposta da unidade' if cobrados else 'nenhum aguardando' }}</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Contatos</div><div class="val">{{ unidade.contatos_lista | length }}</div>
+        <div class="cmp">{{ emails_contatos | length }} com e-mail{% if unidade.telefone %} · {{ unidade.telefone }}{% endif %}</div></div>
+</section>
+
+<div class="pp-detalhe rz-detalhe">
+<div class="d-flex flex-column gap-3">
 {% for chave, titulo, pedidos, vazio in [
     ('pendentes', 'Pedidos pendentes', pendentes, 'Nenhum pedido pendente.'),
     ('cobrados', 'Aguardando retorno', cobrados, 'Nenhum pedido aguardando retorno.')
 ] %}
-<section class="card mb-3" aria-labelledby="titulo-{{ chave }}">
-    <h2 id="titulo-{{ chave }}" class="h6 fw-bold p-3 mb-0 border-bottom rounded-top pedido-secao-{{ chave }}">
-        {% if chave == 'pendentes' %}<i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{% endif %}
-        {% if chave == 'cobrados' %}<i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>{% endif %}
-        {{ titulo }} ({{ pedidos | length }})
-    </h2>
-    <div class="list-group list-group-flush rounded-bottom">
-        {% for pedido in pedidos %}
-        {% set pdf = url_for('raizen.pdf_pedido', id=pedido.id) %}
-        <div class="list-group-item proposta-linha d-flex flex-wrap align-items-center justify-content-between gap-3 p-3">
-            <div class="mw-100 text-break">
-                <a href="{{ pdf }}" class="text-decoration-none fw-semibold"
-                   onclick='abrirPDF({{ pdf | tojson }}); return false;'>
-                    <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i> Pedido nº {{ pedido.numero }}
-                </a>
-                <div class="small text-muted mt-1">
-                    {% if chave == 'cobrados' %}
-                        {% if pedido.data_cobranca %}
-                        Cobrado em <time datetime="{{ pedido.data_cobranca.isoformat() }}">{{ pedido.data_cobranca.strftime('%d/%m/%Y') }}</time>
-                        {% else %}
-                        Data da cobrança não registrada
-                        {% endif %}
-                        {% if pedido.data_upload %}
-                        <span> · Enviado em {{ pedido.data_upload.strftime('%d/%m/%Y') }}</span>
-                        {% endif %}
-                    {% elif pedido.data_upload %}
-                        {{ pedido.data_upload.strftime('%d/%m/%Y') }}
+<section class="bi-card rz-secao rz-{{ chave }}" aria-labelledby="titulo-{{ chave }}">
+    <div class="bi-cab">
+        <div><h2 id="titulo-{{ chave }}"><i class="pp-ponto"></i> {{ titulo }} ({{ pedidos | length }})</h2>
+            <p class="bi-sub">{{ 'Envie a cobrança e marque "Já cobrei"' if chave == 'pendentes' else 'Conclua quando a unidade responder' }}</p></div>
+    </div>
+    {% for pedido in pedidos %}
+    {% set pdf = url_for('raizen.pdf_pedido', id=pedido.id) %}
+    <div class="rz-pedido">
+        <div class="text-break">
+            <a href="{{ pdf }}" class="fw-semibold rz-pdf" onclick='abrirPDF({{ pdf | tojson }}); return false;'>
+                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Pedido nº {{ pedido.numero }}
+            </a>
+            <div class="sec">
+                {% if chave == 'cobrados' %}
+                    {% if pedido.data_cobranca %}
+                    Cobrado em <time datetime="{{ pedido.data_cobranca.isoformat() }}">{{ pedido.data_cobranca.strftime('%d/%m/%Y') }}</time>
+                    {% else %}
+                    Data da cobrança não registrada
                     {% endif %}
-                    {% if pedido.observacao %}<div>{{ pedido.observacao }}</div>{% endif %}
-                </div>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                {% if chave == 'pendentes' %}
-                <form class="d-inline" method="post" action="{{ url_for('raizen.marcar_cobrado', id=pedido.id) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-outline-secondary">Já cobrei</button></form>
+                    {% if pedido.data_upload %}<span> · Enviado em {{ pedido.data_upload.strftime('%d/%m/%Y') }}</span>{% endif %}
+                {% elif pedido.data_upload %}
+                    Enviado em {{ pedido.data_upload.strftime('%d/%m/%Y') }}
                 {% endif %}
-                <form class="d-inline" method="post" action="{{ url_for('raizen.concluir_pedido', id=pedido.id) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-outline-success">Concluir</button></form>
-                <div class="dropdown">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"
-                            aria-label="Mais ações do pedido {{ pedido.numero }}">
-                        <i class="bi bi-three-dots" aria-hidden="true"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalEditarPedido{{ pedido.id }}">Editar observação</button></li>
-                        {% if chave == 'cobrados' %}
-                        <li>
-                            <form action="{{ url_for('raizen.excluir_pedido', id=pedido.id) }}" method="post" onsubmit="return confirm('Excluir este pedido?');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button type="submit" class="dropdown-item text-danger">Excluir pedido</button>
-                            </form>
-                        </li>
-                        {% endif %}
-                    </ul>
-                </div>
+            </div>
+            {% if pedido.observacao %}<div class="rz-obs">{{ pedido.observacao }}</div>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            {% if chave == 'pendentes' %}
+            <form class="d-inline" method="post" action="{{ url_for('raizen.marcar_cobrado', id=pedido.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-send"></i> Já cobrei</button></form>
+            {% endif %}
+            <form class="d-inline" method="post" action="{{ url_for('raizen.concluir_pedido', id=pedido.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-check-lg"></i> Concluir</button></form>
+            <div class="dropdown">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"
+                        aria-label="Mais ações do pedido {{ pedido.numero }}"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalEditarPedido{{ pedido.id }}">Editar observação</button></li>
+                    {% if chave == 'cobrados' %}
+                    <li>
+                        <form action="{{ url_for('raizen.excluir_pedido', id=pedido.id) }}" method="post" onsubmit="return confirm('Excluir este pedido?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="dropdown-item text-danger">Excluir pedido</button>
+                        </form>
+                    </li>
+                    {% endif %}
+                </ul>
             </div>
         </div>
-        {% else %}
-        <p class="small text-muted p-3 mb-0">{{ vazio }}</p>
-        {% endfor %}
     </div>
+    {% else %}
+    <p class="bi-nota mb-0">{{ vazio }}</p>
+    {% endfor %}
 </section>
 {% endfor %}
 
+<details class="bi-card rz-historico">
+    <summary class="fw-semibold">Histórico recente ({{ concluidos | length }})</summary>
+    <ul class="list-unstyled mb-0 mt-2">
+        {% for pedido in concluidos %}
+        {% set pdf = url_for('raizen.pdf_pedido', id=pedido.id) %}
+        <li class="rz-pedido rz-pedido-simples">
+            <a href="{{ pdf }}" class="text-break" onclick='abrirPDF({{ pdf | tojson }}); return false;'>Pedido nº {{ pedido.numero }}</a>
+            {% if pedido.data_upload %}<span class="sec">{{ pedido.data_upload.strftime('%d/%m/%Y') }}</span>{% endif %}
+            {% if pedido.observacao %}<div class="rz-obs">{{ pedido.observacao }}</div>{% endif %}
+        </li>
+        {% else %}
+        <li class="bi-nota py-2">Nenhum pedido concluído.</li>
+        {% endfor %}
+    </ul>
+</details>
+</div>
+
+<div class="d-flex flex-column gap-3">
 {% if pendentes or cobrados %}
 {% set referencias = [] %}
 {% for pedido in pendentes + cobrados %}
     {% set _ = referencias.append('• Pedido nº ' ~ pedido.numero ~ (' (enviado em ' ~ pedido.data_upload.strftime('%d/%m/%Y') ~ ')' if pedido.data_upload else '')) %}
 {% endfor %}
-<details class="card mb-3 p-3">
-    <summary class="fw-semibold">Mensagem de acompanhamento</summary>
+{% set mensagem = 'Olá! Tudo bem?\n\nEstou acompanhando os pedidos abaixo da unidade ' ~ unidade.nome ~ ':\n\n' ~ (referencias | join('\n')) ~ '\n\nPoderiam confirmar o número da proposta correspondente a cada pedido ou nos informar se já houve algum retorno? Assim podemos dar andamento.\n\nObrigado!' %}
+{% set assunto = 'Pedidos em aberto - ' ~ unidade.nome %}
+<section class="bi-card pp-mensagem" aria-labelledby="titulo-mensagem">
+    <div class="bi-cab"><div><h2 id="titulo-mensagem">Mensagem de acompanhamento</h2><p class="bi-sub">Edite o texto e abra no Gmail ou copie</p></div></div>
+    <div class="pp-para"><span>Para</span>{{ emails_contatos | join(', ') or 'cadastre um contato com e-mail' }}</div>
     <label for="mensagem-pedidos" class="visually-hidden">Mensagem editável</label>
-    <textarea class="form-control my-3" id="mensagem-pedidos" rows="7">{{ 'Olá! Tudo bem?\n\nEstou acompanhando os pedidos abaixo da unidade ' ~ unidade.nome ~ ':\n\n' ~ (referencias | join('\n')) ~ '\n\nPoderiam confirmar o número da proposta correspondente a cada pedido ou nos informar se já houve algum retorno? Assim podemos dar andamento.\n\nObrigado!' }}</textarea>
-    <button type="button" class="btn btn-sm btn-outline-secondary align-self-start" id="copiar-mensagem-pedidos">Copiar mensagem</button>
+    <textarea class="form-control" id="mensagem-pedidos" rows="12">{{ mensagem }}</textarea>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        <a id="abrir-gmail-pedidos" class="btn btn-primary" target="_blank" rel="noopener"
+           data-email="{{ emails_contatos | join(', ') }}" data-assunto="{{ assunto }}"
+           href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ emails_contatos | join(', ') | urlencode }}&amp;su={{ assunto | urlencode }}&amp;body={{ mensagem | urlencode }}"><i class="bi bi-envelope"></i> Abrir no Gmail</a>
+        <button type="button" class="btn btn-outline-secondary" id="copiar-mensagem-pedidos"><i class="bi bi-clipboard"></i> Copiar mensagem</button>
+    </div>
     <p class="small text-muted mt-2 mb-0" id="status-mensagem-pedidos" role="status" hidden></p>
-</details>
+</section>
 {% endif %}
 
-<details class="small mb-3">
-    <summary class="fw-semibold text-muted py-1">Histórico recente ({{ concluidos | length }})</summary>
-    <ul class="list-unstyled mb-0 mt-1">
-        {% for pedido in concluidos %}
-        {% set pdf = url_for('raizen.pdf_pedido', id=pedido.id) %}
-        <li class="border-bottom py-2">
-            <div class="d-flex flex-wrap justify-content-between gap-2">
-                <a href="{{ pdf }}" class="link-secondary text-break"
-                   onclick='abrirPDF({{ pdf | tojson }}); return false;'>Pedido nº {{ pedido.numero }}</a>
-                {% if pedido.data_upload %}<span class="text-muted">{{ pedido.data_upload.strftime('%d/%m/%Y') }}</span>{% endif %}
-            </div>
-            {% if pedido.observacao %}<div class="text-muted text-break mt-1">{{ pedido.observacao }}</div>{% endif %}
-        </li>
-        {% else %}
-        <li class="text-muted py-2">Nenhum pedido concluído.</li>
-        {% endfor %}
-    </ul>
-</details>
-
-<details class="mb-4">
-    <summary class="fw-semibold text-muted mb-2">Contatos da unidade</summary>
-        <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px; overflow: hidden;">
-            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-                <h6 class="fw-bold text-dark m-0">
-                    Contatos cadastrados
-                </h6>
-                <div class="d-flex gap-1">
-                    <button class="btn btn-sm btn-outline-secondary fw-bold rounded-pill" onclick="copiarTodosEmails()" title="Copiar todos os e-mails para envio em massa">
-                        <i class="bi bi-envelope-check-fill me-1"></i> Copiar Todos
-                    </button>
-                    <button class="btn btn-sm btn-light text-primary-custom fw-bold rounded-pill" data-bs-toggle="modal" data-bs-target="#modalNovoContato" aria-label="Novo contato">
-                        <i class="bi bi-plus-lg"></i>
-                    </button>
-                </div>
-            </div>
-            
-            <div class="card-body p-0" style="max-height: 350px; overflow-y: auto;">
-                <div class="list-group list-group-flush">
-                    {% for contato in unidade.contatos_lista %}
-                    <div class="list-group-item border-light py-3 position-relative group-action">
-                        <div class="d-flex justify-content-between">
-                            <div>
-                                <div class="fw-bold text-dark">{{ contato.nome }}</div>
-                                <div class="small text-muted">{{ contato.cargo or '' }}</div>
-                            </div>
-                            <div class="dropdown">
-                                <button class="btn btn-link text-muted p-0" type="button" data-bs-toggle="dropdown" aria-label="Ações do contato {{ contato.nome }}"><i class="bi bi-three-dots"></i></button>
-                                <ul class="dropdown-menu dropdown-menu-end border-0 shadow">
-                                    <li><a class="dropdown-item small" href="#" data-bs-toggle="modal" data-bs-target="#modalEditarContato{{ contato.id }}">Editar</a></li>
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li>
-                                        <form action="/excluir_contato/{{ contato.id }}" method="POST" onsubmit="return confirm('Excluir?');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                            <button class="dropdown-item small text-danger">Excluir</button>
-                                        </form>
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-                        <div class="mt-2 small text-muted">
-                            <div class="d-flex align-items-center mb-1"><i class="bi bi-whatsapp text-success me-2"></i> {{ contato.telefone or '--' }}</div>
-                            <div class="d-flex align-items-center"><i class="bi bi-envelope text-primary me-2"></i> {{ contato.email or '--' }}</div>
-                        </div>
-                    </div>
-                    {% else %}
-                    <div class="p-4 text-center text-muted small">Sem contatos cadastrados.</div>
-                    {% endfor %}
-                </div>
-            </div>
+<section class="bi-card" aria-labelledby="titulo-contatos">
+    <div class="bi-cab">
+        <div><h2 id="titulo-contatos">Contatos da unidade</h2><p class="bi-sub">Quem recebe a cobrança</p></div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-secondary" onclick="copiarTodosEmails()" title="Copiar todos os e-mails"><i class="bi bi-envelope-check"></i> Copiar e-mails</button>
+            <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalNovoContato" aria-label="Novo contato"><i class="bi bi-plus-lg"></i></button>
         </div>
-
-</details>
+    </div>
+    {% for contato in unidade.contatos_lista %}
+    <div class="rz-contato">
+        <div class="text-break">
+            <div class="fw-semibold">{{ contato.nome }}{% if contato.cargo %} <span class="sec d-inline">· {{ contato.cargo }}</span>{% endif %}</div>
+            <div class="sec"><i class="bi bi-envelope" aria-hidden="true"></i> {% if contato.email %}<a href="mailto:{{ contato.email }}">{{ contato.email }}</a>{% else %}sem e-mail{% endif %}
+                <span class="ms-2"><i class="bi bi-telephone" aria-hidden="true"></i> {{ contato.telefone or 'sem telefone' }}</span></div>
+        </div>
+        <div class="dropdown">
+            <button class="btn btn-sm btn-link text-muted p-0" type="button" data-bs-toggle="dropdown" aria-label="Ações do contato {{ contato.nome }}"><i class="bi bi-three-dots"></i></button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><a class="dropdown-item small" href="#" data-bs-toggle="modal" data-bs-target="#modalEditarContato{{ contato.id }}">Editar</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <form action="/excluir_contato/{{ contato.id }}" method="POST" onsubmit="return confirm('Excluir?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="dropdown-item small text-danger">Excluir</button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+    {% else %}
+    <p class="bi-nota mb-0">Sem contatos cadastrados.</p>
+    {% endfor %}
+</section>
+</div>
+</div>
 
 <div class="modal fade" id="modalVerPDF" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered" style="height: 90vh;">
         <div class="modal-content h-100 border-0 shadow-lg">
             <div class="modal-header py-2 bg-dark text-white">
                 <h6 class="modal-title fw-bold small">Visualizador de Arquivo</h6>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-0 bg-light">
                 <iframe id="iframePDF" src="" width="100%" height="100%" style="border: none;"></iframe>
@@ -198,9 +181,9 @@
 <div class="modal fade" id="modalNovoContato" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-primary-custom text-white">
+            <div class="modal-header">
                 <h5 class="modal-title fw-bold">Novo Contato</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form action="/adicionar_contato/{{ unidade.id }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -212,7 +195,7 @@
                         <div class="col-6 mb-3"><label class="fw-bold small">E-mail</label><input type="email" name="email" class="form-control"></div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light"><button type="submit" class="btn btn-primary-custom w-100">Salvar</button></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary w-100">Salvar</button></div>
             </form>
         </div>
     </div>
@@ -221,9 +204,9 @@
 <div class="modal fade" id="modalPedidoIndividual" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-orange-custom text-white">
+            <div class="modal-header">
                 <h5 class="modal-title fw-bold">Novo Pedido</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form action="/lancar_pedido" method="POST" enctype="multipart/form-data">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -233,7 +216,7 @@
                     <div class="mb-3"><label class="fw-bold small">Arquivo PDF</label><input type="file" name="arquivo" class="form-control" accept=".pdf" required></div>
                     <div class="mb-3"><label class="fw-bold small">Observação</label><textarea name="observacao" class="form-control" rows="2"></textarea></div>
                 </div>
-                <div class="modal-footer bg-light"><button type="submit" class="btn btn-orange-custom text-white w-100">Lançar</button></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary w-100">Lançar</button></div>
             </form>
         </div>
     </div>
@@ -243,7 +226,7 @@
 <div class="modal fade" id="modalEditarContato{{ contato.id }}" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content shadow border-0">
-            <div class="modal-header bg-light"><h6 class="modal-title fw-bold">Editar Contato</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header"><h6 class="modal-title fw-bold">Editar Contato</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <form action="/editar_contato/{{ contato.id }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body">
@@ -252,7 +235,7 @@
                     <div class="mb-2"><input type="text" name="telefone" class="form-control" value="{{ contato.telefone }}"></div>
                     <div class="mb-2"><input type="email" name="email" class="form-control" value="{{ contato.email }}"></div>
                 </div>
-                <div class="modal-footer p-2 bg-light"><button type="submit" class="btn btn-primary-custom w-100 btn-sm">Salvar</button></div>
+                <div class="modal-footer p-2"><button type="submit" class="btn btn-primary w-100 btn-sm">Salvar</button></div>
             </form>
         </div>
     </div>
@@ -263,13 +246,13 @@
 <div class="modal fade" id="modalEditarPedido{{ pedido.id }}" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content shadow border-0">
-            <div class="modal-header bg-light"><h6 class="modal-title fw-bold">Editar Observação</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header"><h6 class="modal-title fw-bold">Editar Observação</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <form action="/editar_pedido_obs/{{ pedido.id }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body">
                     <textarea name="observacao" class="form-control" rows="3">{{ pedido.observacao }}</textarea>
                 </div>
-                <div class="modal-footer p-2 bg-light"><button type="submit" class="btn btn-primary-custom w-100 btn-sm">Salvar</button></div>
+                <div class="modal-footer p-2"><button type="submit" class="btn btn-primary w-100 btn-sm">Salvar</button></div>
             </form>
         </div>
     </div>
@@ -281,6 +264,12 @@
 {% block scripts %}
 <script>
     {% if pendentes or cobrados %}
+    const msgPedidos = document.getElementById('mensagem-pedidos');
+    const gmailPedidos = document.getElementById('abrir-gmail-pedidos');
+    msgPedidos.addEventListener('input', () => {
+        gmailPedidos.search = new URLSearchParams({view: 'cm', fs: '1', to: gmailPedidos.dataset.email,
+                                                   su: gmailPedidos.dataset.assunto, body: msgPedidos.value}).toString();
+    });
     document.getElementById('copiar-mensagem-pedidos').addEventListener('click', async () => {
         const mensagem = document.getElementById('mensagem-pedidos');
         const status = document.getElementById('status-mensagem-pedidos');

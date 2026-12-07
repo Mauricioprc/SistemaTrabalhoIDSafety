@@ -1,285 +1,150 @@
 {% extends 'base.html' %}
 
+{% block title %}Raízen · pedidos pendentes{% endblock %}
+
 {% block content %}
-
-<div class="d-flex justify-content-between align-items-center mb-5">
-    <div>
-        <h1 class="fw-bold text-primary-custom" style="letter-spacing: -0.5px;">Unidades Raízen</h1>
-        <p class="text-muted">Gerenciamento centralizado de unidades e pedidos.</p>
-    </div>
+{% set sem_pendencia = contagens_filtro.total - contagens_filtro.pedidos - contagens_filtro.cobrados %}
+<div class="bi-topo">
+    <h1>Raízen<small>Pedidos das unidades que precisam de cobrança ou aguardam retorno</small></h1>
     <div class="d-flex gap-2">
-        <button class="btn btn-outline-primary-custom btn-lg shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNovaUnidade">
-            <i class="bi bi-plus-circle me-2"></i>Cadastrar Unidade
-        </button>
-        <button class="btn btn-orange-custom btn-lg text-white shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNovoPedido">
-            <i class="bi bi-cloud-upload-fill me-2"></i>Lançar Pedido
-        </button>
+        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalNovaUnidade"><i class="bi bi-plus-lg"></i> Cadastrar unidade</button>
+        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#modalNovoPedido"><i class="bi bi-file-earmark-arrow-up"></i> Lançar pedido</button>
     </div>
 </div>
 
-<div class="card border shadow-sm mb-4" style="border-radius: 12px;">
-    <div class="card-body p-2">
-        <form action="/raizen" method="GET" class="row g-0 align-items-center">
+<section class="pp-faixas rz-faixas" aria-label="Filtrar unidades">
+    <a class="bi-card pp-total {{ 'is-on' if not filtro }}" href="{{ url_for('raizen.raizen', q=q) }}" {% if not filtro %}aria-current="true"{% endif %}>
+        <span class="rot">Unidades</span><span class="val">{{ contagens_filtro.total }}</span>
+        <span class="cmp">{{ sem_pendencia }} sem pedido em aberto</span>
+    </a>
+    <a class="bi-card pp-faixa pp-vermelho {{ 'is-on' if filtro == 'pedidos' }}" href="{{ url_for('raizen.raizen', q=q, filtro='pedidos') }}" {% if filtro == 'pedidos' %}aria-current="true"{% endif %}>
+        <span class="rot"><i class="pp-ponto"></i>Pedidos pendentes</span><span class="val">{{ contagens_filtro.pedidos }}</span>
+        <span class="cmp">unidades com pedido para cobrar</span>
+    </a>
+    <a class="bi-card pp-faixa pp-amarelo {{ 'is-on' if filtro == 'cobrados' }}" href="{{ url_for('raizen.raizen', q=q, filtro='cobrados') }}" {% if filtro == 'cobrados' %}aria-current="true"{% endif %}>
+        <span class="rot"><i class="pp-ponto"></i>Cobrados, sem retorno</span><span class="val">{{ contagens_filtro.cobrados }}</span>
+        <span class="cmp">unidades esperando resposta</span>
+    </a>
+</section>
+
+<section class="bi-card">
+    <div class="bi-filtros">
+        <form action="/raizen" method="GET" role="search" class="d-flex gap-2">
             <input type="hidden" name="filtro" value="{{ filtro }}">
-            <div class="col-md-10">
-                <div class="input-group input-group-lg">
-                    <span class="input-group-text bg-white border-0 ps-4 text-muted">
-                        <i class="bi bi-search"></i>
-                    </span>
-                    <input type="text" name="q" class="form-control border-0 ps-3 fw-medium"
-                           placeholder="Busque por Nome, Cidade ou CNPJ..."
-                           value="{{ q }}" style="box-shadow: none;">
-                </div>
-            </div>
-            <div class="col-md-2 p-2">
-                <div class="d-grid gap-2">
-                    <button type="submit" class="btn btn-primary-custom fw-bold" style="border-radius: 8px;">Buscar</button>
-                    {% if q %}
-                        <a href="{{ url_for('raizen.raizen', filtro=filtro) }}" class="btn btn-light text-muted btn-sm">Limpar</a>
-                    {% endif %}
-                </div>
-            </div>
+            <input type="search" name="q" class="form-control form-control-sm" aria-label="Nome, cidade ou CNPJ" placeholder="Nome, cidade ou CNPJ" value="{{ q }}">
+            <button type="submit" class="btn btn-sm btn-primary">Buscar</button>
+            {% if q %}<a href="{{ url_for('raizen.raizen', filtro=filtro) }}" class="btn btn-sm btn-outline-secondary">Limpar</a>{% endif %}
         </form>
-    </div>
-</div>
-
-<!-- FILTRO DE PENDÊNCIA (foco em PEDIDOS: o que precisa ser enviado agora x o que já foi cobrado e aguarda retorno) -->
-<div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-5">
-    <div class="d-flex gap-2 flex-wrap">
-        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if not filtro else 'btn-outline-secondary' }}"
-           href="{{ url_for('raizen.raizen', q=q) }}">
-            Todas <span class="badge badge-light border ms-1">{{ contagens_filtro.total }}</span>
-        </a>
-        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-danger' if filtro == 'pedidos' else 'btn-outline-danger' }}"
-           href="{{ url_for('raizen.raizen', q=q, filtro='pedidos') }}">
-            <i class="bi bi-exclamation-triangle-fill me-1"></i> Pedidos pendentes <span class="badge badge-light border ms-1">{{ contagens_filtro.pedidos }}</span>
-        </a>
-        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-info text-dark' if filtro == 'cobrados' else 'btn-outline-info' }}"
-           href="{{ url_for('raizen.raizen', q=q, filtro='cobrados') }}">
-            <i class="bi bi-clock-history me-1"></i> Cobrados, sem retorno <span class="badge badge-light border ms-1">{{ contagens_filtro.cobrados }}</span>
-        </a>
+        <span class="ms-auto bi-nota">{{ unidades | length }} unidade{{ 's' if unidades | length != 1 }} · primeiro as que precisam de cobrança</span>
     </div>
 
-</div>
-
-<div class="row g-4">
-    {% for unidade in unidades %}
-    
-    {% set tem_pendencia = unidade.tem_pedido_pendente %}
-    {% set tem_cobrado = unidade.tem_pedido_cobrado %}
-    {% set cliente = unidade.cliente_vinculado %}
-
-    {# Status do card = status do PEDIDO (o foco da tela). Proposta não entra
-       na cor/ícone principal — fica só como selo discreto, se houver. #}
-    {% if tem_pendencia %}
-        {% set border_color = '#dc3545' %}
-        {% set status_icon = 'bi-exclamation-triangle-fill' %}
-        {% set icon_class = 'bg-danger text-white' %}
-        {% set status_text = 'Pedido pendente — precisa cobrar' %}
-        {% set text_class = 'text-danger' %}
-    {% elif tem_cobrado %}
-        {% set border_color = '#0dcaf0' %}  {# Azul #}
-        {% set status_icon = 'bi-clock-history' %}
-        {% set icon_class = 'bg-info text-dark bg-opacity-25' %}
-        {% set status_text = 'Cobrado — aguardando retorno' %}
-        {% set text_class = 'text-info' %}
+    {% if unidades %}
+    <div class="table-responsive">
+    <table class="bi-tabela rz-tabela">
+        <thead><tr><th>Unidade</th><th>CNPJ</th><th>Situação</th><th>Último pedido</th><th class="n">Propostas</th><th></th></tr></thead>
+        <tbody>
+        {% for unidade in unidades %}
+        {% set cliente = unidade.cliente_vinculado %}
+        {% set ultimo = (unidade.pedidos | sort(attribute='data_upload') | last) if unidade.pedidos else none %}
+        <tr>
+            <td class="nome"><a class="pp-link" href="/unidade/{{ unidade.id }}">{{ unidade.nome }}</a>
+                <span class="sec">{{ unidade.cidade or 'Sem cidade' }}{% if unidade.telefone %} · {{ unidade.telefone }}{% endif %}</span></td>
+            <td class="text-nowrap">{% if unidade.cnpj %}{{ unidade.cnpj | cnpj }}
+                <button type="button" class="btn btn-link p-0 ms-1 pp-copiar" aria-label="Copiar CNPJ"
+                        onclick='copiarComFeedback(this, {{ unidade.cnpj | cnpj | tojson }})'><i class="bi bi-clipboard"></i></button>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+            <td>{% if unidade.tem_pedido_pendente %}<span class="bi-st vermelho">Precisa cobrar</span>
+                {% elif unidade.tem_pedido_cobrado %}<span class="bi-st amarelo">Aguardando retorno</span>
+                {% else %}<span class="bi-st verde">Em dia</span>{% endif %}</td>
+            <td>{% if ultimo %}{{ ultimo.data_upload.strftime('%d/%m/%Y') }}<span class="sec">{{ ultimo.status }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+            <td class="n">{% if cliente and cliente.qtd_pendentes %}<a href="{{ url_for('clientes.propostas_cliente', id=cliente.id) }}">{{ cliente.qtd_pendentes }}</a>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+            <td class="text-end text-nowrap">
+                <button class="btn btn-sm btn-outline-secondary" onclick="preencherModalPedido('{{ unidade.id }}')"
+                        data-bs-toggle="modal" data-bs-target="#modalNovoPedido"><i class="bi bi-plus-lg"></i> Pedido</button>
+                <div class="dropdown d-inline-block">
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais ações de {{ unidade.nome }}"><i class="bi bi-three-dots"></i></button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalEditarUnidade{{ unidade.id }}"><i class="bi bi-pencil me-2"></i> Editar</button></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><form action="/excluir_unidade/{{ unidade.id }}" method="POST" onsubmit="return confirm('Confirmar exclusão?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i> Excluir</button></form></li>
+                    </ul>
+                </div>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
     {% else %}
-        {% set border_color = 'var(--borda)' %}  {# Cinza Padrão #}
-        {% set status_icon = 'bi-building-fill' %}
-        {% set icon_class = 'bg-light text-primary-custom' %}
-        {% set status_text = 'Sem pedido pendente' %}
-        {% set text_class = 'text-muted' %}
+    <div class="text-center py-4">
+        <p class="bi-nota mb-2">Nenhuma unidade encontrada{% if filtro %} com esse filtro{{ ' e a busca "' ~ q ~ '"' if q else '' }}{% endif %}.</p>
+        {% if filtro %}<a href="{{ url_for('raizen.raizen', q=q) }}" class="btn btn-sm btn-outline-secondary">Limpar filtro</a>{% endif %}
+    </div>
     {% endif %}
-    
-    <div class="col-md-6 col-lg-4">
-        <div class="card h-100 shadow-sm hover-lift" 
-             style="border-radius: 12px; border: 1px solid {{ border_color }}; {{ 'box-shadow: 0 4px 12px rgba(0,0,0, 0.1) !important;' if tem_pendencia or tem_cobrado else '' }}">
-            
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start mb-3">
-                    <div class="icon-circle {{ icon_class }} border" style="width: 45px; height: 45px; border-radius: 10px;">
-                        <i class="{{ status_icon }} fs-5"></i>
-                    </div>
-                    
-                    <div class="dropdown" style="position: relative; z-index: 2;">
-                        <button class="btn btn-link text-muted p-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border">
-                            <li>
-                                <button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalEditarUnidade{{ unidade.id }}">
-                                    <i class="bi bi-pencil me-2 text-primary"></i> Editar
-                                </button>
-                            </li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li>
-                                <form action="/excluir_unidade/{{ unidade.id }}" method="POST" onsubmit="return confirm('Confirmar exclusão?');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <button type="submit" class="dropdown-item text-danger">
-                                        <i class="bi bi-trash me-2"></i> Excluir
-                                    </button>
-                                </form>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
+</section>
 
-                <h5 class="fw-bold mb-1 text-truncate">
-                    <a href="/unidade/{{ unidade.id }}" class="text-decoration-none text-primary-custom stretched-link">
-                        {{ unidade.nome }}
-                    </a>
-                </h5>
-                
-                <p class="{{ text_class }} fw-bold small mb-3">
-                    {{ status_text }}
-                </p>
-
-                <div class="bg-light p-3 rounded-3 mb-3 border">
-                    <div class="d-flex align-items-center mb-2">
-                        <i class="bi bi-geo-alt-fill text-danger me-2"></i>
-                        <span class="fw-medium text-dark small">{{ unidade.cidade }}</span>
-                    </div>
-                    <div class="mb-3 mt-1">
-                                             
-                        <span class="badge bg-light text-secondary border d-inline-flex align-items-center">
-                            CNPJ: {{ (unidade.cnpj | cnpj) if unidade.cnpj else '—' }}
-                            <button class="btn btn-link p-0 ms-2 text-secondary" 
-                                    onclick="event.preventDefault(); copiarCNPJ('{{ unidade.cnpj }}')" 
-                                    title="Copiar"
-                                    style="position: relative; z-index: 2;">
-                                <i class="bi bi-clipboard"></i>
-                            </button>
-                        </span>
-                    </div>
-                    <div class="d-flex align-items-center">
-                        <i class="bi bi-telephone-fill text-success me-2"></i>
-                        <span class="text-muted small">{{ unidade.telefone or 'Sem telefone' }}</span>
-                    </div>
-                </div>
-
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.7rem;">Último Pedido</span>
-                    {% if unidade.pedidos %}
-                        {% set ultimo = unidade.pedidos[-1] %}
-                        {% if ultimo.status == 'Pendente' %}
-                            <span class="badge bg-danger shadow-sm fw-normal">Pendente · {{ ultimo.data_upload.strftime('%d/%m') }}</span>
-                        {% elif ultimo.status == 'Cobrado' %}
-                            <span class="badge bg-info text-dark shadow-sm fw-normal">Cobrado · {{ ultimo.data_upload.strftime('%d/%m') }}</span>
-                        {% else %}
-                            <span class="badge bg-white text-dark border shadow-sm fw-normal">Concluído · {{ ultimo.data_upload.strftime('%d/%m') }}</span>
-                        {% endif %}
-                    {% else %}
-                        <span class="text-muted small">-</span>
-                    {% endif %}
-                </div>
-
-                {% if cliente and cliente.qtd_pendentes %}
-                <div class="mt-2 text-end">
-                    <span class="badge bg-light text-muted border fw-normal" style="font-size: 0.7rem;">
-                        <i class="bi bi-cash-coin me-1"></i>{{ cliente.qtd_pendentes }} proposta(s) pendente(s)
-                    </span>
-                </div>
-                {% endif %}
+{% for unidade in unidades %}
+<div class="modal fade" id="modalEditarUnidade{{ unidade.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Editar unidade</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            
-            <div class="card-footer bg-white border-top-0 pt-0 pb-3">
-                <button class="btn btn-outline-primary-custom w-100 btn-sm fw-bold" 
-                        onclick="preencherModalPedido('{{ unidade.id }}')" 
-                        data-bs-toggle="modal" 
-                        data-bs-target="#modalNovoPedido"
-                        style="position: relative; z-index: 2;">
-                    <i class="bi bi-plus-lg me-1"></i> Novo Pedido
-                </button>
-            </div>
+            <form action="/editar_unidade/{{ unidade.id }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4">
+                    <div class="mb-3"><label class="small text-muted">Nome da unidade</label>
+                        <input type="text" name="nome" class="form-control fw-bold" value="{{ unidade.nome }}" required></div>
+                    <div class="row">
+                        <div class="col-6 mb-3"><label class="small text-muted">Cidade</label><input type="text" name="cidade" class="form-control" value="{{ unidade.cidade }}"></div>
+                        <div class="col-6 mb-3"><label class="small text-muted">CNPJ</label><input type="text" name="cnpj" class="form-control" value="{{ unidade.cnpj or '' }}"></div>
+                    </div>
+                    <div class="row">
+                        <div class="col-6 mb-3"><label class="small text-muted">Contato principal</label><input type="text" name="contato" class="form-control" value="{{ unidade.contato or '' }}"></div>
+                        <div class="col-6 mb-3"><label class="small text-muted">Telefone</label><input type="text" name="telefone" class="form-control" value="{{ unidade.telefone or '' }}"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
+                    <button type="submit" class="btn btn-primary">Salvar</button>
+                </div>
+            </form>
         </div>
     </div>
-    
-    <div class="modal fade" id="modalEditarUnidade{{ unidade.id }}" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content border-0 shadow-lg">
-                <div class="modal-header bg-light border-bottom">
-                    <h5 class="modal-title fw-bold text-dark">Editar Unidade</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <form action="/editar_unidade/{{ unidade.id }}" method="POST">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <div class="modal-body p-4">
-                        <div class="mb-3">
-                            <label class="fw-bold small text-muted">NOME DA UNIDADE</label>
-                            <input type="text" name="nome" class="form-control fw-bold" value="{{ unidade.nome }}" required>
-                        </div>
-                        <div class="row">
-                            <div class="col-6 mb-3">
-                                <label class="fw-bold text-muted small">CIDADE</label>
-                                <input type="text" name="cidade" class="form-control" value="{{ unidade.cidade }}">
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="fw-bold text-muted small">CNPJ</label>
-                                <input type="text" name="cnpj" class="form-control" value="{{ unidade.cnpj }}">
-                            </div>
-                        </div>
-                        <hr>
-                        <div class="row">
-                            <div class="col-6 mb-3">
-                                <label class="text-muted small">Contato Principal</label>
-                                <input type="text" name="contato" class="form-control" value="{{ unidade.contato or '' }}">
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="text-muted small">Telefone</label>
-                                <input type="text" name="telefone" class="form-control" value="{{ unidade.telefone or '' }}">
-                            </div>
-                        </div>
-                    </div>
-                    <div class="modal-footer bg-light border-top">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
-                        <button type="submit" class="btn btn-primary-custom">Salvar</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    {% else %}
-    <div class="col-12 text-center py-5">
-        <i class="bi bi-search fs-2 d-block mb-2 text-muted opacity-50"></i>
-        <h4 class="fw-bold text-muted">Nenhuma unidade encontrada</h4>
-        {% if filtro %}
-        <p class="text-muted small mb-0">Nenhuma unidade bate com o filtro selecionado{{ ' e a busca "' ~ q ~ '"' if q else '' }}.</p>
-        <a href="{{ url_for('raizen.raizen', q=q) }}" class="btn btn-sm btn-outline-secondary mt-2">Limpar filtro</a>
-        {% endif %}
-    </div>
-    {% endfor %}
 </div>
+{% endfor %}
 
 {% include 'modais_gerais_raizen.html' ignore missing %} 
 <div class="modal fade" id="modalNovaUnidade" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-primary-custom text-white">
+        <div class="modal-content">
+            <div class="modal-header">
                 <h5 class="modal-title fw-bold">Nova Unidade</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form action="/criar_unidade" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3">
-                        <label class="fw-bold mb-1 text-dark">Nome da Unidade *</label>
+                        <label class="fw-bold mb-1">Nome da Unidade *</label>
                         <input type="text" name="nome" class="form-control" placeholder="Ex: Raízen Piracicaba" required>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
-                            <label class="fw-bold mb-1 text-dark">Cidade / UF</label>
+                            <label class="fw-bold mb-1">Cidade / UF</label>
                             <input type="text" name="cidade" class="form-control" placeholder="Ex: Piracicaba/SP">
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label class="fw-bold mb-1 text-dark">CNPJ</label>
+                            <label class="fw-bold mb-1">CNPJ</label>
                             <input type="text" name="cnpj" class="form-control" placeholder="Apenas números">
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary-custom px-4">Salvar</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary px-4">Salvar</button>
                 </div>
             </form>
         </div>
@@ -288,16 +153,16 @@
 
 <div class="modal fade" id="modalNovoPedido" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-orange-custom text-white">
+        <div class="modal-content">
+            <div class="modal-header">
                 <h5 class="modal-title fw-bold">Lançar Pedido</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form action="/lancar_pedido" method="POST" enctype="multipart/form-data">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3">
-                        <label class="fw-bold mb-1 text-dark">Unidade Responsável *</label>
+                        <label class="fw-bold mb-1">Unidade Responsável *</label>
                         <select name="unidade_id" id="selectUnidadePedido" class="form-select" required>
                             <option value="" disabled selected>Selecione...</option>
                             {% for u in unidades_para_modal %}
@@ -306,17 +171,17 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="fw-bold mb-1 text-dark">Arquivo PDF *</label>
+                        <label class="fw-bold mb-1">Arquivo PDF *</label>
                         <input type="file" name="arquivo" class="form-control" accept=".pdf" required>
                     </div>
                     <div class="mb-3">
-                        <label class="fw-bold mb-1 text-dark">Observações</label>
+                        <label class="fw-bold mb-1">Observações</label>
                         <textarea name="observacao" class="form-control" rows="3"></textarea>
                     </div>
                 </div>
-                <div class="modal-footer bg-light border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-orange-custom text-white px-4">Enviar</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary px-4">Enviar</button>
                 </div>
             </form>
         </div>
@@ -329,23 +194,7 @@
 <script>
     function preencherModalPedido(idUnidade) {
         const select = document.getElementById('selectUnidadePedido');
-        if(select) select.value = idUnidade;
-    }
-</script>
-<script>
-    function preencherModalPedido(idUnidade) {
-        const select = document.getElementById('selectUnidadePedido');
-        if(select) select.value = idUnidade;
-    }
-
-    // NOVA FUNÇÃO PARA COPIAR
-    function copiarCNPJ(texto) {
-        navigator.clipboard.writeText(texto).then(function() {
-            // Cria um alerta temporário ou usa o padrão
-            alert("CNPJ Copiado: " + texto); 
-        }, function(err) {
-            console.error('Erro ao copiar: ', err);
-        });
+        if (select) select.value = idUnidade;
     }
 </script>
 {% endblock %}
