@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-bs-theme="dark">
+{% set tema_claro = request.cookies.get('tema') == 'claro' %}
+<html lang="pt-BR" data-bs-theme="{{ 'light' if tema_claro else 'dark' }}"{% if tema_claro %} data-tema="claro"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -57,6 +58,8 @@
             </nav>
             <nav class="workspace-nav workspace-utilities" aria-label="Sistema">
                 <a class="workspace-link" href="{{ url_for('auditoria.auditoria') }}"><i class="bi bi-journal-text" aria-hidden="true"></i>Auditoria</a>
+                <button type="button" class="workspace-link tema-troca" id="tema-troca" title="Trocar entre tema escuro e claro">
+                    <i class="bi bi-circle-half" aria-hidden="true"></i><span class="tema-escuro-txt">Tema claro</span><span class="tema-claro-txt">Tema escuro</span></button>
                 <a class="workspace-link" href="{{ url_for('auth.trocar_senha') }}"><i class="bi bi-key" aria-hidden="true"></i>Senha</a>
                 <form method="post" data-download action="{{ url_for('dashboard.backup') }}" onsubmit="return confirm('Baixar uma cópia completa do banco (dados de clientes)?')">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link"><i class="bi bi-download" aria-hidden="true"></i>Backup</button></form>
@@ -88,6 +91,12 @@
                 setTimeout(function() { icone.className = original; }, 1000);
             });
         }
+        // Tema claro/escuro: fica guardado neste navegador (cookie) e vale para todas as telas.
+        document.getElementById('tema-troca').addEventListener('click', function () {
+            var claro = document.documentElement.getAttribute('data-tema') !== 'claro';
+            document.cookie = 'tema=' + (claro ? 'claro' : 'escuro') + '; path=/; max-age=31536000; SameSite=Lax';
+            window.location.reload();
+        });
         // Dica flutuante dos gráficos: qualquer elemento com data-tip mostra o texto ao passar o mouse.
         (function () {
             var tip = document.getElementById('bi-tip');

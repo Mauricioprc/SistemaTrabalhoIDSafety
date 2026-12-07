@@ -60,7 +60,7 @@
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
             <div class="d-flex align-items-center gap-3" style="min-width: 0;">
                 <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 fw-bold fs-4"
-                     style="width: 56px; height: 56px; background: rgba(91,140,255,.15); color: var(--ink);">
+                     style="width: 56px; height: 56px; background: rgba(43, 178, 76, .15); color: var(--ink);">
                     {{ cliente.razao_social[0] | upper }}
                 </div>
                 <div style="min-width: 0;">
@@ -543,7 +543,7 @@
 <style>
     .editable-area:focus {
         outline: 2px solid var(--acento);
-        background-color: rgba(8, 14, 32, .9);
+        background-color: var(--campo);
         color: var(--ink) !important;
         cursor: text;
     }
@@ -560,7 +560,7 @@
        só que em formato pill (nav-pills) pra ficar leve ao lado do título. */
     #abasCliente .nav-link {
         color: var(--ink-2);
-        background: rgba(255, 255, 255, .05);
+        background: var(--tinta-1);
         border-radius: 50px;
         padding: 0.5rem 1rem;
     }
@@ -569,7 +569,7 @@
     }
     #abasCliente .nav-link.active {
         background: rgba(43, 178, 76, .25);
-        color: #fff;
+        color: var(--forte);
     }
 </style>
 

@@ -111,7 +111,7 @@
         <div><div class="bi-grande">{{ pct(c.top3, 0) }}</div><div class="bi-nota">do faturamento vem dos 3 maiores grupos{% if c.top1 is not none %}; o maior sozinho faz {{ pct(c.top1) }}{% endif %}.</div></div>
         {% if c.faixas %}
         <div class="bi-pilha" role="img" aria-label="Divisão do faturamento por faixa de grupos">
-            {% for v, cor, rot in [(c.faixas[0], 'var(--s1)', 'Maior grupo'), (c.faixas[1], 'var(--s7)', '2º e 3º'), (c.faixas[2], 'var(--s3)', 'Até 80%'), (c.faixas[3], '#3a4566', 'Demais')] %}
+            {% for v, cor, rot in [(c.faixas[0], 'var(--s1)', 'Maior grupo'), (c.faixas[1], 'var(--s7)', '2º e 3º'), (c.faixas[2], 'var(--s3)', 'Até 80%'), (c.faixas[3], 'var(--graf-demais)', 'Demais')] %}
             {% if v %}<span style="width:{{ (v / c.total * 100) | round(2) }}%;background:{{ cor }}" data-tip="{{ rot }}: {{ v | brl_curto }}"></span>{% endif %}
             {% endfor %}
         </div>
