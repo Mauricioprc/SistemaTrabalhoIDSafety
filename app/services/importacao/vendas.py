@@ -254,3 +254,32 @@ def importar_vendas(arquivo, inicio, fim, usuario):
         db.session.rollback()
         raise
     return lote, False
+
+
+def resumo_do_ano(ano):
+    """Quantos pedidos (e quanto) um ano tem no sistema, contando também os marcados como ausentes."""
+    inicio, fim = date(ano, 1, 1), date(ano, 12, 31)
+    qtd, centavos = (db.session.query(func.count(PedidoVenda.id), func.coalesce(func.sum(PedidoVenda.total_com_ipi_centavos), 0))
+                     .filter(PedidoVenda.data_aprovacao.between(inicio, fim)).one())
+    lotes = LoteImportacao.query.filter(LoteImportacao.status == 'publicado',
+                                        LoteImportacao.cobertura_inicio <= fim,
+                                        LoteImportacao.cobertura_fim >= inicio).all()
+    return {'ano': ano, 'pedidos': qtd, 'centavos': centavos, 'lotes': lotes}
+
+
+def remover_ano(ano):
+    """Apaga todos os pedidos aprovados do ano (com os itens) e marca como 'removido' os lotes que só
+    cobriam aquele ano, para o mesmo arquivo poder ser importado de novo. Não mexe nos outros anos nem
+    nos clientes. Devolve o resumo do que foi apagado; quem chama faz o commit."""
+    resumo = resumo_do_ano(ano)
+    inicio, fim = date(ano, 1, 1), date(ano, 12, 31)
+    ids = [i for (i,) in db.session.query(PedidoVenda.id).filter(PedidoVenda.data_aprovacao.between(inicio, fim))]
+    for pedido in PedidoVenda.query.filter(PedidoVenda.id.in_(ids)).all() if ids else []:
+        db.session.delete(pedido)   # os itens vão junto (cascade)
+    removidos = []
+    for lote in resumo['lotes']:
+        if inicio <= lote.cobertura_inicio and lote.cobertura_fim <= fim:
+            lote.status = 'removido'
+            removidos.append(lote.id)
+    db.session.flush()
+    return {'ano': ano, 'pedidos': resumo['pedidos'], 'centavos': resumo['centavos'], 'lotes_removidos': removidos}

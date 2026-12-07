@@ -14,7 +14,7 @@ from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.nps import NPSImportador
 from app.services.importacao.retencao import RetencaoImportador
-from app.services.importacao.vendas import anos_carregados, cobertura_por_ano, importar_vendas
+from app.services.importacao.vendas import anos_carregados, cobertura_por_ano, importar_vendas, remover_ano, resumo_do_ano
 from app.services.planejamento.cache import atualizar_apos_importacao
 from app.services.priorizacao import recalcular_todos
 
@@ -186,6 +186,33 @@ def importar_pedidos_venda():
     if duplicado:
         flash('Este arquivo já foi publicado. Exibindo o lote original.', 'info')
     return redirect(url_for('importacao.lote_vendas', lote_id=lote.id))
+
+
+@bp.get('/importacao/vendas/ano/<int:ano>/remover')
+def confirmar_remocao_ano(ano):
+    """Tela de confirmação: mostra o que será apagado antes de apagar."""
+    _autorizar_vendas()
+    resumo = resumo_do_ano(ano)
+    if not resumo['pedidos']:
+        flash(f'Não há pedidos de {ano} no sistema.', 'info')
+        return redirect(url_for('importacao.importacao'))
+    return render_template('remover_ano.html', resumo=resumo)
+
+
+@bp.post('/importacao/vendas/ano/<int:ano>/remover')
+def remover_ano_vendas(ano):
+    _autorizar_vendas()
+    if request.form.get('confirmacao', '').strip() != str(ano):
+        flash(f'Para remover, digite {ano} no campo de confirmação.', 'warning')
+        return redirect(url_for('importacao.confirmar_remocao_ano', ano=ano))
+    resultado = remover_ano(ano)
+    registrar('remocao_vendas_ano', entidade='lote_importacao', entidade_id=','.join(map(str, resultado['lotes_removidos'])) or None,
+              resumo=f'Pedidos de {ano} removidos ({resultado["pedidos"]} pedidos)', antes=resultado)
+    db.session.commit()
+    _avisar_planejamento()
+    flash(f'Pedidos de {ano} removidos: {resultado["pedidos"]} pedidos. Para trazer de volta, importe o arquivo de {ano} de novo.',
+          'success')
+    return redirect(url_for('importacao.importacao'))
 
 
 @bp.get('/importacao/vendas/lotes/<int:lote_id>')

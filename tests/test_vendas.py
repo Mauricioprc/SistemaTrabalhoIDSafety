@@ -200,3 +200,39 @@ def test_cliente_de_venda_fica_fora_ate_validacao(db):
     assert cliente_novo(cliente)
     assert cliente_sem_comprar(cliente)
     assert calcular_score(cliente).score > 0
+
+
+def test_remover_ano_apaga_so_aquele_ano_e_deixa_reimportar(client, db):
+    from app.models import PedidoVendaItem, RegistroAcao
+
+    with client.session_transaction() as sessao:
+        sessao['usuario_id'] = 1
+    conteudo_2025 = (cabecalho('500', data='20/06/2025'), item('500/1'))
+    for linhas, nome in ((conteudo_2025, '2025.csv'), ((cabecalho('600', data='15/03/2026'), item('600/1')), '2026.csv')):
+        client.post('/importacao/vendas', data={'arquivo': (arquivo(*linhas).stream, nome)})
+
+    assert 'Remover' in client.get('/importacao').get_data(as_text=True)
+    tela = client.get('/importacao/vendas/ano/2025/remover').get_data(as_text=True)
+    assert 'todos os 1 pedidos de 2025' in tela and '2025.csv' in tela
+
+    # Sem digitar o ano, nada é apagado.
+    client.post('/importacao/vendas/ano/2025/remover', data={'confirmacao': ''})
+    assert PedidoVenda.query.count() == 2
+
+    client.post('/importacao/vendas/ano/2025/remover', data={'confirmacao': '2025'})
+    assert [p.numero_externo for p in PedidoVenda.query] == ['600']
+    assert PedidoVendaItem.query.count() == 1
+    status = {l.nome_arquivo: l.status for l in LoteImportacao.query}
+    assert status == {'2025.csv': 'removido', '2026.csv': 'publicado'}
+    assert RegistroAcao.query.filter_by(acao='remocao_vendas_ano').count() == 1
+
+    # O mesmo arquivo pode ser importado de novo (não é tratado como "já publicado").
+    client.post('/importacao/vendas', data={'arquivo': (arquivo(*conteudo_2025).stream, '2025.csv')})
+    assert {p.numero_externo for p in PedidoVenda.query} == {'500', '600'}
+
+
+def test_remover_ano_sem_pedidos_volta_para_importacao(client, db):
+    with client.session_transaction() as sessao:
+        sessao['usuario_id'] = 1
+    resposta = client.get('/importacao/vendas/ano/2019/remover')
+    assert resposta.status_code == 302 and resposta.headers['Location'].endswith('/importacao')
