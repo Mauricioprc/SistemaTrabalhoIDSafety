@@ -47,11 +47,9 @@
             var chip = tr.querySelector('.prc-pct-chip');
             if (chip) {
                 chip.textContent = '+' + pctTxt(x);
-                chip.classList.toggle('is-proprio', proprio);
             }
             var volta = tr.querySelector('.prc-volta');
             if (volta) volta.hidden = !proprio;
-            tr.classList.toggle('prc-linha-propria', proprio);
 
             var rot = 'com ' + pctTxt(x) + ': ';
             tr.querySelector('.prc-ganho-linha').textContent = ganho ? brl(ganho) : '—';

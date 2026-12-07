@@ -277,7 +277,7 @@ a { text-decoration: none; }
 .prc-atalho:hover { color: var(--ink); }
 .prc-atalho.is-on { background: rgba(43, 178, 76, .15); border-color: rgba(43, 178, 76, .6); color: var(--ink); }
 .prc-teto { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); margin: 0; cursor: pointer; }
-.prc-proprios { font-size: .78rem; color: var(--atencao); display: flex; align-items: center; gap: 6px; }
+.prc-proprios { font-size: .78rem; color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
 .prc-proprios .btn-link { font-size: .78rem; }
 .prc-sim-resultado { display: flex; flex-wrap: wrap; gap: 8px 28px; flex: 0 1 auto; }
 .prc-tile { display: flex; flex-direction: column; }
@@ -288,11 +288,9 @@ a { text-decoration: none; }
 .prc-pct-linha { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: 1px 0; }
 .prc-pct-chip { background: transparent; border: 0; padding: 0; font-size: .74rem; color: var(--ink-3); font-variant-numeric: tabular-nums; border-bottom: 1px dotted var(--ink-3); line-height: 1.2; }
 .prc-pct-chip:hover { color: var(--ink); border-bottom-color: var(--ink); }
-.prc-pct-chip.is-proprio { color: var(--atencao); border-bottom-color: var(--atencao); font-weight: 600; }
 .prc-pct { width: 52px; background: var(--card-solida); border: 1px solid var(--acento); border-radius: 5px; color: var(--ink); text-align: right; padding: 0 4px; font-size: .76rem; outline: none; }
-.prc-volta { background: transparent; border: 0; color: var(--atencao); padding: 0 0 0 3px; font-size: .74rem; line-height: 1; }
+.prc-volta { background: transparent; border: 0; color: var(--ink-3); padding: 0 0 0 3px; font-size: .74rem; line-height: 1; }
 .prc-volta:hover { color: var(--ink); }
-.prc-linha-propria td:first-child { box-shadow: inset 3px 0 0 var(--atencao); }
 .prc-tab-pct { display: block; font-size: .76rem; color: var(--ink); }
 .prc-chip { display: inline-block; font-size: .74rem; color: var(--ink-2); border: 1px solid var(--borda); border-radius: 8px; padding: 2px 7px; margin: 0 4px 4px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .prc-alertas { color: var(--atencao); width: 28px; line-height: 1.5; }
