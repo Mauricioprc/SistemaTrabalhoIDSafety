@@ -21,7 +21,7 @@
     {% endif %}
     {% if desatualizado %}<span class="badge badge-soft-warning">DESATUALIZADO</span>
     <span>Os dados mudaram depois deste cálculo.</span>{% endif %}
-    <form method="post" action="{{ url_for('planejamento.recalcular') }}" class="d-inline">
+    <form method="post" data-carregando="Recalculando os números…" action="{{ url_for('planejamento.recalcular') }}" class="d-inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-sm btn-outline-primary-custom py-0">Recalcular agora</button></form>
 </div>

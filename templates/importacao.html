@@ -42,7 +42,7 @@
         {% if fonte.alerta %}<p class="imp-alerta"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ fonte.alerta }}</p>{% endif %}
         {% if fonte.detalhes %}<details class="imp-detalhes"><summary>Ver detalhes</summary><ul>{% for linha in fonte.detalhes %}<li>{{ linha }}</li>{% endfor %}</ul></details>{% endif %}
     </div>
-    <form class="imp-envio" action="{{ url_for(fonte.endpoint, **fonte.endpoint_args) }}" method="POST" enctype="multipart/form-data">
+    <form class="imp-envio" data-carregando="Importando o arquivo… pode levar alguns minutos." action="{{ url_for(fonte.endpoint, **fonte.endpoint_args) }}" method="POST" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="imp-arquivo">
             <input type="file" name="{{ fonte.campo_arquivo }}" accept="{{ fonte.aceita }}" required>

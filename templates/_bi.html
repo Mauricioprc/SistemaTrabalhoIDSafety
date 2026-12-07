@@ -27,7 +27,7 @@
 
 {% macro aviso_cache(linha, desatualizado) %}
 {% if linha and desatualizado %}
-<form method="post" action="{{ url_for('planejamento.recalcular') }}" class="d-inline">
+<form method="post" data-carregando="Recalculando os números…" action="{{ url_for('planejamento.recalcular') }}" class="d-inline">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="bi-selo is-alerta" type="submit" title="Os dados mudaram desde o último cálculo">
         <i class="bi bi-arrow-repeat"></i> Dados mudaram: recalcular
