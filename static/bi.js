@@ -58,13 +58,36 @@
         el('path', { d: linha, fill: 'none', stroke: cor, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }, svg);
     });
 
-    // Tendência de 24 meses na tabela de risco.
+    // Faturamento real dos últimos 24 meses na tabela de risco (sem previsão).
     document.querySelectorAll('svg.js-spark-linha').forEach(function (svg) {
         var serie = JSON.parse(svg.dataset.serie || '[]');
         if (!serie.length) return;
+        var pedidos = JSON.parse(svg.dataset.pedidos || '[]');
+        var fim = (svg.dataset.fim || '').split('-');
+        var anoFim = parseInt(fim[0], 10), mesFim = parseInt(fim[1], 10);
+        var n = serie.length;
         var mx = Math.max.apply(null, serie) || 1;
-        var pts = serie.map(function (v, i) { return (i * 118 / (serie.length - 1) + 1) + ',' + (21 - v / mx * 18); });
+        function px(i) { return i * 118 / (n - 1) + 1; }
+        function py(v) { return 21 - v / mx * 18; }
+        var pts = serie.map(function (v, i) { return px(i) + ',' + py(v); });
         el('polyline', { points: pts.join(' '), fill: 'none', stroke: V.desce, 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, svg);
+        if (isNaN(anoFim) || isNaN(mesFim)) return;
+        var ponto = el('circle', { r: 3, fill: V.desce, stroke: V.fundo, 'stroke-width': 1.5, opacity: 0 }, svg);
+        var alvo = el('rect', { x: 0, y: 0, width: 120, height: 24, fill: 'transparent' }, svg);
+        svg.removeAttribute('aria-hidden');
+        alvo.addEventListener('mousemove', function (e) {
+            var caixa = svg.getBoundingClientRect();
+            var i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - caixa.left) * 120 / caixa.width - 1) / (118 / (n - 1)))));
+            var atras = n - 1 - i;
+            var m = mesFim - 1 - atras, a = anoFim;
+            while (m < 0) { m += 12; a -= 1; }
+            ponto.setAttribute('cx', px(i)); ponto.setAttribute('cy', py(serie[i])); ponto.setAttribute('opacity', 1);
+            var txt = MESES[m] + '/' + a + ': ' + (serie[i] ? brl(serie[i]) : 'sem compra');
+            if (pedidos.length && serie[i]) txt += ' (' + (pedidos[i] || 0).toLocaleString('pt-BR') + (pedidos[i] === 1 ? ' pedido)' : ' pedidos)');
+            if (i === n - 1) txt += '\n(mês em andamento)';
+            alvo.setAttribute('data-tip', txt);
+        });
+        alvo.addEventListener('mouseleave', function () { ponto.setAttribute('opacity', 0); });
     });
 
     // Rosca das linhas de produto.
