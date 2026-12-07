@@ -38,6 +38,14 @@ def numero(valor):
     return '—' if valor is None else f'{valor:,}'.replace(',', '.')
 
 
+@bp.app_template_filter('dia_mes')
+def dia_mes(texto):
+    if not texto:
+        return '—'
+    d = date.fromisoformat(texto) if isinstance(texto, str) else texto
+    return d.strftime('%d/%m')
+
+
 @bp.app_template_filter('data_br')
 def data_br(texto):
     if not texto:

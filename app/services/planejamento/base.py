@@ -103,6 +103,14 @@ def janela_12_meses(corte, anterior=False):
     return corte_no_ano(corte, fim.year - 1) + timedelta(days=1), fim
 
 
+def janela_ano(corte, anterior=False):
+    """(início, fim) do ano do corte, de 1º de janeiro até o dia do corte; `anterior=True` dá o mesmo
+    período do ano anterior (ex.: corte 03/12/2026 -> 01/01/2026 a 03/12/2026 e 01/01/2025 a 03/12/2025).
+    Comparar o ano parcial com o ano anterior inteiro faria todo mundo parecer que caiu."""
+    ano = corte.year - (1 if anterior else 0)
+    return date(ano, 1, 1), corte_no_ano(corte, ano)
+
+
 def agregar_entidades(pedidos, inicio, fim, nivel='grupo', incluir_sem_cliente=False):
     """{entidade: {'centavos','pares','pedidos'}} dos pedidos do intervalo. Pedido sem cliente
     só entra com incluir_sem_cliente (como a entidade ('S', None))."""

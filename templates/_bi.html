@@ -43,3 +43,28 @@
     <a class="btn btn-primary" href="{{ url_for('importacao.importacao') }}">Importar relatórios</a>
 </div>
 {% endmacro %}
+
+{# Ano contra ano com previsão: rótulo da coluna do ano atual, valor com a parte prevista e a nota da regra. #}
+{% macro rotulo_ano(bi) -%}
+{{ bi.ano }}{% if (bi.periodo or {}).get('primeiro_mes_previsto') %} <span class="bi-prev-tag">real + previsão</span>{% endif %}
+{%- endmacro %}
+
+{% macro valor_ano(l, forte=false) -%}
+{%- if forte %}<b>{{ l.atual | brl_curto }}</b>{% else %}{{ l.atual | brl_curto }}{% endif -%}
+{%- if l.previsao %}<span class="bi-prev" title="{{ l.real | brl_curto }} faturado + {{ l.previsao | brl_curto }} previsto{% if l.taxa is defined and l.taxa is not none %} (crescimento {{ pct(l.taxa) }}{{ ' do próprio cliente' if l.taxa_propria else ' geral' }}){% endif %}">{{ l.previsao | brl_curto }} prev.</span>{% endif -%}
+{%- endmacro %}
+
+{% macro nota_previsao(bi) %}
+{% set per = bi.periodo or {} %}
+{% if per.get('primeiro_mes_previsto') %}
+{% set meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'] %}
+{% set fechados = per.meses_fechados %}
+<div class="bi-nota-prev">
+    <i class="bi bi-magic"></i>
+    <span><b>{{ bi.ano }} contra {{ bi.ano - 1 }} inteiro.</b>
+    {% if fechados %}{% if fechados == 11 %}Dezembro ainda não fechou{% else %}Os meses de {{ meses[fechados] }} a dezembro ainda não fecharam{% endif %}: entra uma previsão igual ao mesmo mês de {{ bi.ano - 1 }} vezes o crescimento de {{ 'janeiro' if fechados == 1 else 'janeiro a ' ~ meses[fechados - 1] }} contra o mesmo período de {{ bi.ano - 1 }}.
+    Cada cliente usa o próprio crescimento; quem comprou menos de {{ bi.regras_risco.base_minima | brl_curto }} nesse período usa o geral ({{ pct(per.get('taxa_geral')) }}). Quem está com termômetro preto não recebe previsão. No mês em andamento vale o maior entre o já faturado e a previsão.
+    {% else %}Nenhum mês de {{ bi.ano }} fechou ainda: a previsão usa o ano de {{ bi.ano - 1 }} sem crescimento e o número ainda não diz muita coisa.{% endif %}</span>
+</div>
+{% endif %}
+{% endmacro %}
