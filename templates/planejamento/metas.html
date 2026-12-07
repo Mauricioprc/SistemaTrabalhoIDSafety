@@ -104,12 +104,12 @@
     const metas = {{ grafico.metas | tojson }};
     const base = {{ grafico.base | tojson }};
     Chart.defaults.color = '#a3afcd';
-    Chart.defaults.borderColor = 'rgba(255,255,255,.07)';
+    Chart.defaults.borderColor = 'rgba(160,220,180,.08)';
     const serie = (d) => Array.from({length: 12}, (_, i) => (d[i + 1] || 0) / 100);
     new Chart(document.getElementById('graficoMetas'), {
         type: 'line',
         data: {labels: {{ MESES | tojson }}, datasets: [
-            {label: 'Base {{ plano.ano_base }}', data: serie(base), borderColor: '#757c88', borderDash: [5, 4], tension: 0.2},
+            {label: 'Base {{ plano.ano_base }}', data: serie(base), borderColor: '#6f8577', borderDash: [5, 4], tension: 0.2},
             {label: 'Conservador', data: serie(metas.conservador), borderColor: '#2fa9c4', tension: 0.2},
             {label: 'Realista', data: serie(metas.realista), borderColor: '#2bb24c', tension: 0.2},
             {label: 'Agressivo', data: serie(metas.agressivo), borderColor: '#9887ef', borderDash: [2, 2], tension: 0.2}]},
