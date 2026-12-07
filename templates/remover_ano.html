@@ -17,7 +17,7 @@
     <p class="imp-alerta"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
         Não dá para desfazer pelo sistema. Para trazer de volta, importe o arquivo de {{ resumo.ano }} de novo
         (ou restaure um backup).</p>
-    <form method="post" action="{{ url_for('importacao.remover_ano_vendas', ano=resumo.ano) }}" class="d-flex flex-wrap gap-2 align-items-end mt-3">
+    <form method="post" data-carregando="Removendo os pedidos de {{ resumo.ano }}…" action="{{ url_for('importacao.remover_ano_vendas', ano=resumo.ano) }}" class="d-flex flex-wrap gap-2 align-items-end mt-3">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="form-label mb-0">Para confirmar, digite <b>{{ resumo.ano }}</b>
             <input class="form-control mt-1" name="confirmacao" inputmode="numeric" autocomplete="off" required style="max-width: 160px">

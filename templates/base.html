@@ -58,7 +58,7 @@
             <nav class="workspace-nav workspace-utilities" aria-label="Sistema">
                 <a class="workspace-link" href="{{ url_for('auditoria.auditoria') }}"><i class="bi bi-journal-text" aria-hidden="true"></i>Auditoria</a>
                 <a class="workspace-link" href="{{ url_for('auth.trocar_senha') }}"><i class="bi bi-key" aria-hidden="true"></i>Senha</a>
-                <form method="post" action="{{ url_for('dashboard.backup') }}" onsubmit="return confirm('Baixar uma cópia completa do banco (dados de clientes)?')">
+                <form method="post" data-download action="{{ url_for('dashboard.backup') }}" onsubmit="return confirm('Baixar uma cópia completa do banco (dados de clientes)?')">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link"><i class="bi bi-download" aria-hidden="true"></i>Backup</button></form>
                 <form method="post" action="{{ url_for('auth.logout') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sair</button></form>
@@ -101,6 +101,7 @@
             });
         })();
     </script>
+    <script src="{{ url_for('static', filename='carregando.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

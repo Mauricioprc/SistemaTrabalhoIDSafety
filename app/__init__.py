@@ -101,6 +101,8 @@ def create_app(config_overrides=None):
         app.config.update(config_overrides)
 
     app.before_request(validar_csrf)
+    from app.anti_duplo import bloquear_reenvio
+    app.before_request(bloquear_reenvio)
     app.jinja_env.globals['csrf_token'] = csrf_token
 
     @app.cli.command('mover-pdfs-pedidos')

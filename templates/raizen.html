@@ -158,7 +158,7 @@
                 <h5 class="modal-title fw-bold">Lançar Pedido</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form action="/lancar_pedido" method="POST" enctype="multipart/form-data">
+            <form action="/lancar_pedido" method="POST" enctype="multipart/form-data" data-carregando="Enviando o pedido…">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <div class="mb-3">

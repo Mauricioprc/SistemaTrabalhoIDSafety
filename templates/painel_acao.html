@@ -83,7 +83,7 @@
                 <h2 id="titulo-importacao" class="modal-title fs-5 fw-bold">Importar propostas</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
             </div>
-            <form action="/cobranca" method="POST" enctype="multipart/form-data">
+            <form action="/cobranca" method="POST" enctype="multipart/form-data" data-carregando="Importando as propostas…">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4">
                     <p class="bi-nota mb-3">Selecione a planilha de propostas do sistema da ID para atualizar os valores pendentes.</p>
