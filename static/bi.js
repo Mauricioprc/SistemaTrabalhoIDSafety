@@ -150,14 +150,14 @@
             if (mostrado != null) { ponto.setAttribute('cx', x(i)); ponto.setAttribute('cy', y(mostrado)); ponto.setAttribute('opacity', 1); }
             else ponto.setAttribute('opacity', 0);
             var txt = MESES[i] + '\n' + d.ano + ': ' + (a != null ? brl(a) + ' (' + d.pedidos_atual[i].toLocaleString('pt-BR') + ' pedidos)' : '—')
-                + '\n' + (d.ano - 1) + ': ' + brl(b);
+                + '\n' + (d.ano - 1) + ': ' + brl(b) + ' (' + (d.pedidos_anterior[i] || 0).toLocaleString('pt-BR') + ' pedidos)';
             if (a != null && b) {
                 var vr = (a / b - 1) * 100;
                 txt += '\nVariação: ' + (vr >= 0 ? '+' : '') + vr.toFixed(1).replace('.', ',') + '%';
             }
             if (pv != null) {
                 txt = MESES[i] + '\n' + d.ano + ' previsão: ' + brl(pv) + (a ? '\n(já faturado: ' + brl(a) + ')' : '')
-                    + '\n' + (d.ano - 1) + ': ' + brl(b);
+                    + '\n' + (d.ano - 1) + ': ' + brl(b) + ' (' + (d.pedidos_anterior[i] || 0).toLocaleString('pt-BR') + ' pedidos)';
             } else if (d.mes_parcial && i === d.mes_parcial - 1) txt += '\n(mês em andamento)';
             alvo.setAttribute('data-tip', txt);
         });
