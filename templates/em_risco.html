@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% from '_bi.html' import rotulo_ano, valor_ano, nota_previsao %}
 {% from '_bi.html' import variacao, pct, termometro, motivo, nome_entidade, aviso_cache, vazio %}
 {% block title %}Em risco{% endblock %}
 
 {% block content %}
 <div class="bi-topo">
-    <h1>Clientes em risco<small>Por CNPJ · últimos 12 meses contra os 12 anteriores{% if bi %} · dados até {{ bi.corte | data_br }}{% endif %}</small></h1>
+    <h1>Clientes em risco<small>Por CNPJ{% if bi %} · {{ bi.ano }} contra {{ bi.ano - 1 }} inteiro · dados até {{ bi.corte | data_br }}{% endif %}</small></h1>
     {{ aviso_cache(linha, desatualizado) }}
 </div>
 
@@ -12,6 +13,7 @@
 {{ vazio() }}
 {% else %}
 {% set r = bi.risco %}
+{{ nota_previsao(bi) }}
 <section class="bi-grade bi-k4">
     <div class="bi-card bi-kpi"><div class="rot">Em jogo</div><div class="val">{{ r.em_jogo | brl_curto }}</div><div class="cmp">{{ r.total | numero }} clientes com algum sinal</div></div>
     {% for m in ['parou', 'atrasado', 'queda'] %}
@@ -41,7 +43,7 @@
     {% if linhas %}
     <div class="table-responsive">
     <table class="bi-tabela">
-        <thead><tr><th>Cliente</th><th>Canal</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">12 meses antes</th><th class="n">Últimos 12 meses</th><th class="n">Variação</th><th class="n">Em jogo</th><th>Tendência 24 meses</th></tr></thead>
+        <thead><tr><th>Cliente</th><th>Canal</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">{{ bi.ano - 1 }}</th><th class="n">{{ rotulo_ano(bi) }}</th><th class="n">Variação</th><th class="n">Em jogo</th><th>Tendência 24 meses</th></tr></thead>
         <tbody>
         {% for l in linhas %}
         <tr>
@@ -51,7 +53,7 @@
             <td>{{ termometro(l.termometro, TERMOMETROS) }}</td>
             <td>{{ l.ultimo | data_br }}<span class="sec">há {{ l.dias }} dias</span></td>
             <td class="n">{{ l.anterior | brl_curto }}</td>
-            <td class="n">{{ l.atual | brl_curto }}</td>
+            <td class="n">{{ valor_ano(l) }}</td>
             <td class="n">{{ variacao(l.variacao) }}</td>
             <td class="n"><b>{{ l.em_jogo | brl_curto }}</b></td>
             <td><svg class="js-spark-linha" data-serie="{{ l.serie | tojson | forceescape }}" width="120" height="24" aria-hidden="true"></svg></td>
@@ -63,10 +65,10 @@
     {% else %}<p class="bi-nota mb-0">Nenhum cliente com esses filtros.</p>{% endif %}
     <details class="mt-3"><summary class="bi-nota">Como esta lista é montada</summary>
         <ul class="bi-nota mt-2 mb-0">
-            <li><b>Parou de comprar</b>: termômetro preto na retenção, ou nenhuma compra nos últimos 12 meses depois de comprar nos 12 anteriores.</li>
+            <li><b>Parou de comprar</b>: termômetro preto na retenção, ou nenhuma compra em {{ bi.ano }} (projeção zero) depois de comprar em {{ bi.ano - 1 }}.</li>
             <li><b>Atrasado</b>: termômetro vermelho (passou do ritmo habitual de compra, mas ainda não chegou ao dobro).</li>
-            <li><b>Comprando menos</b>: caiu {{ pct(bi.regras_risco.queda_minima, 0) }} ou mais contra os 12 meses anteriores, para quem comprava pelo menos {{ bi.regras_risco.base_minima | brl_curto }}. O termômetro não pega esse caso.</li>
-            <li><b>Em jogo</b>: quanto o cliente deixou de comprar (12 meses antes menos últimos 12). Para atrasado sem queda ainda, é o que ele comprou nos últimos 12 meses.</li>
+            <li><b>Comprando menos</b>: caiu {{ pct(bi.regras_risco.queda_minima, 0) }} ou mais na projeção de {{ bi.ano }} contra {{ bi.ano - 1 }} inteiro, para quem comprava pelo menos {{ bi.regras_risco.base_minima | brl_curto }}. O termômetro não pega esse caso.</li>
+            <li><b>Em jogo</b>: quanto o cliente deixou de comprar ({{ bi.ano - 1 }} inteiro menos a projeção de {{ bi.ano }}). Para atrasado sem queda ainda, é o que ele comprou em {{ bi.ano }}.</li>
         </ul>
     </details>
 </section>

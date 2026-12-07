@@ -240,8 +240,8 @@
 {% from '_bi.html' import variacao, motivo %}
 {% set n = numeros.linha %}
 <section class="bi-grade bi-k4">
-    <div class="bi-card bi-kpi"><div class="rot">Últimos 12 meses</div><div class="val">{{ n.atual | brl_curto }}</div><div class="cmp">{{ variacao(n.variacao) }} vs 12 meses antes ({{ n.anterior | brl_curto }})</div></div>
-    <div class="bi-card bi-kpi"><div class="rot">Pedidos em 12 meses</div><div class="val">{{ n.pedidos | numero }}</div><div class="cmp">ticket {{ ((n.atual / n.pedidos) | round | int) | brl_curto if n.pedidos else '—' }}</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">{{ numeros.ano }}{{ ' (real + previsão)' if n.previsao }}</div><div class="val">{{ n.atual | brl_curto }}</div><div class="cmp">{{ variacao(n.variacao) }} vs {{ numeros.ano - 1 }} inteiro ({{ n.anterior | brl_curto }})</div>{% if n.previsao %}<div class="bi-prev">{{ n.real | brl_curto }} faturado + {{ n.previsao | brl_curto }} previsto ({{ '%.1f' | format(n.taxa * 100) | replace('.', ',') }}%{{ ' do cliente' if n.taxa_propria else ' geral' }})</div>{% endif %}</div>
+    <div class="bi-card bi-kpi"><div class="rot">Pedidos em {{ numeros.ano }}</div><div class="val">{{ n.pedidos | numero }}</div><div class="cmp">ticket {{ ((n.atual / n.pedidos) | round | int) | brl_curto if n.pedidos else '—' }}</div></div>
     <div class="bi-card bi-kpi"><div class="rot">Último pedido</div><div class="val">{{ n.ultimo | data_br }}</div><div class="cmp">há {{ n.dias }} dias (dados até {{ numeros.corte | data_br }})</div></div>
     <div class="bi-card bi-kpi"><div class="rot">Situação</div><div class="val" style="font-size:1.1rem;margin-top:12px">
         {% if numeros.risco %}{{ motivo(numeros.risco.motivo, {'parou': 'Parou de comprar', 'atrasado': 'Atrasado', 'queda': 'Comprando menos'}) }}{% else %}<span class="bi-st verde">Sem alerta</span>{% endif %}</div>

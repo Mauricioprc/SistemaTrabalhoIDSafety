@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% from '_bi.html' import rotulo_ano, valor_ano, nota_previsao %}
 {% from '_bi.html' import variacao, pct, termometro, nome_entidade, aviso_cache, vazio %}
 {% block title %}Clientes e grupos{% endblock %}
 
 {% block content %}
 <div class="bi-topo">
-    <h1>Clientes e grupos<small>Faturamento com IPI · últimos 12 meses contra os 12 anteriores{% if bi %} · dados até {{ bi.corte | data_br }}{% endif %}</small></h1>
+    <h1>Clientes e grupos<small>Faturamento com IPI{% if bi %} · {{ bi.ano }} contra {{ bi.ano - 1 }} inteiro · dados até {{ bi.corte | data_br }}{% endif %}</small></h1>
     <nav class="bi-seg" aria-label="Nível">
         <a href="{{ url_for('clientes.lista') }}" class="{{ 'is-on' if nivel == 'grupo' }}">Por grupo</a>
         <a href="{{ url_for('clientes.lista', nivel='cnpj') }}" class="{{ 'is-on' if nivel == 'cnpj' and not grupo }}">Por CNPJ</a>
@@ -15,6 +16,7 @@
 {% if not bi %}
 {{ vazio() }}
 {% else %}
+{{ nota_previsao(bi) }}
 <section class="bi-card">
     {% if grupo %}
     <p class="mb-3"><a href="{{ url_for('clientes.lista') }}"><i class="bi bi-arrow-left"></i> Todos os grupos</a>
@@ -34,7 +36,7 @@
             {% for chave, rot in ORDENS.items() %}<option value="{{ chave }}" {{ 'selected' if ordem == chave }}>Ordenar: {{ rot }}</option>{% endfor %}
         </select>
         <button class="btn btn-sm btn-primary" type="submit">Aplicar</button>
-        <span class="ms-auto bi-nota">{{ resumo.qtd | numero }} {{ 'CNPJs' if nivel == 'cnpj' else 'grupos' }} · {{ resumo.atual | brl_curto }} nos últimos 12 meses ({{ variacao((resumo.atual - resumo.anterior) / resumo.anterior if resumo.anterior else none) }})</span>
+        <span class="ms-auto bi-nota">{{ resumo.qtd | numero }} {{ 'CNPJs' if nivel == 'cnpj' else 'grupos' }} · {{ resumo.atual | brl_curto }} em {{ bi.ano }}, real + previsão ({{ variacao((resumo.atual - resumo.anterior) / resumo.anterior if resumo.anterior else none) }})</span>
     </form>
     {% if linhas %}
     <div class="table-responsive">
@@ -42,8 +44,8 @@
         <thead><tr>
             <th>#</th><th>{{ 'Cliente' if nivel == 'cnpj' else 'Grupo econômico' }}</th>
             {% if nivel == 'cnpj' %}<th>Canal</th>{% else %}<th class="n">CNPJs</th>{% endif %}
-            <th class="n">Últimos 12 meses</th><th class="n">% do total</th><th class="n">12 meses antes</th><th class="n">Variação</th>
-            <th class="n">Pedidos 12m</th><th>Último pedido</th>{% if nivel == 'cnpj' %}<th>Termômetro</th>{% endif %}
+            <th class="n">{{ rotulo_ano(bi) }}</th><th class="n">% do total</th><th class="n">{{ bi.ano - 1 }}</th><th class="n">Variação</th>
+            <th class="n">Pedidos {{ bi.ano }}</th><th>Último pedido</th>{% if nivel == 'cnpj' %}<th>Termômetro</th>{% endif %}
         </tr></thead>
         <tbody>
         {% for l in linhas[:500] %}
@@ -51,7 +53,7 @@
             <td class="text-muted">{{ loop.index }}</td>
             <td class="nome">{{ nome_entidade(l.entidade, nomes) }}{% if nivel == 'cnpj' and l.grupo and not grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
             {% if nivel == 'cnpj' %}<td>{{ l.canal or '—' }}</td>{% else %}<td class="n">{{ l.clientes }}</td>{% endif %}
-            <td class="n"><b>{{ l.atual | brl_curto }}</b></td>
+            <td class="n">{{ valor_ano(l, forte=true) }}</td>
             <td class="n">{{ pct(l.percentual) }}</td>
             <td class="n">{{ l.anterior | brl_curto }}</td>
             <td class="n">{{ variacao(l.variacao) }}</td>

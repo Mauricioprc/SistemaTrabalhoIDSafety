@@ -84,7 +84,7 @@
         var t = el('text', { x: 100, y: 98, 'text-anchor': 'middle', 'class': 'rotulo-forte', style: 'font-size:18px;fill:#e8edfb;font-weight:700' }, rosca);
         t.textContent = brl(total);
         var t2 = el('text', { x: 100, y: 117, 'text-anchor': 'middle', style: 'font-size:11px;fill:#6f7da3' }, rosca);
-        t2.textContent = '12 meses';
+        t2.textContent = rosca.dataset.rotulo || '';
     }
 
     // Faturamento mês a mês: ano atual (linha cheia) x anterior (tracejada), com dica ao passar o mouse.
@@ -93,7 +93,8 @@
     if (svg && fonte) {
         var d = JSON.parse(fonte.textContent);
         var W = 760, H = 270, L = 56, R = 14, T = 14, B = 28;
-        var todos = d.atual.concat(d.anterior).filter(function (v) { return v != null; });
+        var prev = d.previsao || [];
+        var todos = d.atual.concat(d.anterior, prev).filter(function (v) { return v != null; });
         var passo = passoBonito(Math.max.apply(null, todos.concat([1])));
         var max = Math.ceil(Math.max.apply(null, todos.concat([1])) / passo) * passo;
         var x = function (i) { return L + i * (W - L - R) / 11; };
@@ -113,7 +114,9 @@
         // Mês em andamento: fica fora da linha cheia e aparece só como ponto vazado com traço.
         var parcial = d.mes_parcial ? d.mes_parcial - 1 : -1;
         var cheia = d.atual.map(function (v, i) { return i === parcial ? null : v; });
-        if (parcial === ultimo && parcial > 0 && d.atual[parcial - 1] != null) {
+        var temPrev = prev.some(function (v) { return v != null; });
+        if (temPrev && parcial === ultimo) ultimo = parcial - 1;
+        if (!temPrev && parcial === ultimo && parcial > 0 && d.atual[parcial - 1] != null) {
             el('path', { d: 'M' + x(parcial - 1) + ',' + y(d.atual[parcial - 1]) + 'L' + x(parcial) + ',' + y(d.atual[parcial]), fill: 'none', stroke: '#2bb24c', 'stroke-width': 1.5, 'stroke-dasharray': '2 4', opacity: 0.8 }, svg);
             el('circle', { cx: x(parcial), cy: y(d.atual[parcial]), r: 4, fill: '#0b1530', stroke: '#2bb24c', 'stroke-width': 2 }, svg);
             ultimo = parcial - 1;
@@ -123,6 +126,14 @@
         }
         el('path', { d: caminho(d.anterior), fill: 'none', stroke: '#6f7da3', 'stroke-width': 2, 'stroke-dasharray': '5 4' }, svg);
         el('path', { d: caminho(cheia), fill: 'none', stroke: '#2bb24c', 'stroke-width': 2.5 }, svg);
+        // Previsão dos meses que não fecharam: pontilhado verde a partir do último mês fechado, pontos vazados.
+        if (temPrev) {
+            var serieP = prev.map(function (v, i) { return (i === ultimo && ultimo >= 0) ? d.atual[i] : v; });
+            el('path', { d: caminho(serieP), fill: 'none', stroke: '#2bb24c', 'stroke-width': 2, 'stroke-dasharray': '3 4', opacity: 0.9 }, svg);
+            prev.forEach(function (v, i) {
+                if (v != null) el('circle', { cx: x(i), cy: y(v), r: 4, fill: '#0b1530', stroke: '#2bb24c', 'stroke-width': 2 }, svg);
+            });
+        }
         if (ultimo >= 0) {
             el('circle', { cx: x(ultimo), cy: y(d.atual[ultimo]), r: 4, fill: '#2bb24c', stroke: '#0b1530', 'stroke-width': 2 }, svg);
         }
@@ -134,8 +145,9 @@
             var px = (e.clientX - caixa.left) * W / caixa.width;
             var i = Math.max(0, Math.min(11, Math.round((px - L) / ((W - L - R) / 11))));
             cruz.setAttribute('x1', x(i)); cruz.setAttribute('x2', x(i)); cruz.setAttribute('opacity', 1);
-            var a = d.atual[i], b = d.anterior[i];
-            if (a != null) { ponto.setAttribute('cx', x(i)); ponto.setAttribute('cy', y(a)); ponto.setAttribute('opacity', 1); }
+            var a = d.atual[i], b = d.anterior[i], pv = prev[i];
+            var mostrado = pv != null ? pv : a;
+            if (mostrado != null) { ponto.setAttribute('cx', x(i)); ponto.setAttribute('cy', y(mostrado)); ponto.setAttribute('opacity', 1); }
             else ponto.setAttribute('opacity', 0);
             var txt = MESES[i] + '\n' + d.ano + ': ' + (a != null ? brl(a) + ' (' + d.pedidos_atual[i].toLocaleString('pt-BR') + ' pedidos)' : '—')
                 + '\n' + (d.ano - 1) + ': ' + brl(b);
@@ -143,7 +155,10 @@
                 var vr = (a / b - 1) * 100;
                 txt += '\nVariação: ' + (vr >= 0 ? '+' : '') + vr.toFixed(1).replace('.', ',') + '%';
             }
-            if (d.mes_parcial && i === d.mes_parcial - 1) txt += '\n(mês em andamento)';
+            if (pv != null) {
+                txt = MESES[i] + '\n' + d.ano + ' previsão: ' + brl(pv) + (a ? '\n(já faturado: ' + brl(a) + ')' : '')
+                    + '\n' + (d.ano - 1) + ': ' + brl(b);
+            } else if (d.mes_parcial && i === d.mes_parcial - 1) txt += '\n(mês em andamento)';
             alvo.setAttribute('data-tip', txt);
         });
         alvo.addEventListener('mouseleave', function () { cruz.setAttribute('opacity', 0); ponto.setAttribute('opacity', 0); });

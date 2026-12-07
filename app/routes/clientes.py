@@ -45,12 +45,15 @@ def _resolver_voltar():
     return url_for('clientes.lista'), 'Voltar para Clientes e grupos'
 
 
-ORDENS = {'atual': 'Últimos 12 meses', 'anterior': '12 meses antes', 'variacao': 'Variação', 'dias': 'Dias sem comprar'}
+def ordens(bi):
+    ano = (bi or {}).get('ano')
+    return {'atual': str(ano) if ano else 'Ano atual', 'anterior': str(ano - 1) if ano else 'Ano anterior',
+            'variacao': 'Variação', 'dias': 'Dias sem comprar'}
 
 
 @bp.route('/clientes')
 def lista():
-    """Clientes e grupos: ranking por faturamento (12 meses x 12 anteriores), por grupo econômico ou
+    """Clientes e grupos: ranking por faturamento (ano x mesmo período do ano anterior), por grupo econômico ou
     por CNPJ, a partir das métricas calculadas na importação."""
     from app.permissoes import exigir
     from app.routes.dashboard import CANAIS, TERMOMETROS
@@ -82,7 +85,7 @@ def lista():
     resumo = {'qtd': len(linhas), 'atual': sum(l['atual'] for l in linhas), 'anterior': sum(l['anterior'] for l in linhas)}
     return render_template('clientes_bi.html', bi=bi, linha=linha, desatualizado=desatualizado, linhas=linhas,
                            nomes=nomes, nivel=nivel, busca=busca, canal=canal, grupo=grupo, ordem=ordem,
-                           resumo=resumo, CANAIS=CANAIS[1:], TERMOMETROS=TERMOMETROS, ORDENS=ORDENS)
+                           resumo=resumo, CANAIS=CANAIS[1:], TERMOMETROS=TERMOMETROS, ORDENS=ordens(bi))
 
 
 @bp.route('/cliente/<int:id>/propostas')
@@ -120,7 +123,7 @@ def _emails_distintos(campos):
 
 
 def _numeros_do_cliente(cliente_id):
-    """Linha do cliente no painel (12 meses x 12 anteriores, último pedido, risco), se já calculada."""
+    """Linha do cliente no painel (ano x mesmo período do ano anterior, último pedido, risco), se já calculada."""
     from app.services.planejamento import cache
 
     linha, _ = cache.ler()
@@ -128,7 +131,7 @@ def _numeros_do_cliente(cliente_id):
     chave = f'C:{cliente_id}'
     dados = next((l for l in (bi.get('clientes') or {}).get('cnpj', []) if l['entidade'] == chave), None)
     risco = next((l for l in (bi.get('risco') or {}).get('linhas', []) if l['entidade'] == chave), None)
-    return {'linha': dados, 'risco': risco, 'corte': bi.get('corte')} if dados else None
+    return {'linha': dados, 'risco': risco, 'corte': bi.get('corte'), 'ano': bi.get('ano')} if dados else None
 
 
 @bp.route('/cliente/<int:id>')

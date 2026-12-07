@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_bi.html' import rotulo_ano, valor_ano, nota_previsao %}
 {% from '_bi.html' import variacao, pct, termometro, motivo, nome_entidade, aviso_cache, vazio %}
 {% block title %}Painel{% endblock %}
 
@@ -22,17 +23,19 @@
 {% else %}
 {% set k = s.kpis %}
 {% set ano_ant = bi.ano - 1 %}
+{{ nota_previsao(bi) }}
 <section class="bi-grade bi-k4" aria-label="Indicadores">
     {% for chave, rotulo, valor, comp in [
-        ('faturamento', 'Faturamento no ano', k.faturamento.valor | brl_curto, 'vs mesmo período de ' ~ ano_ant),
-        ('pedidos', 'Pedidos no ano', k.pedidos.valor | numero, 'vs mesmo período de ' ~ ano_ant),
-        ('ticket', 'Ticket médio por pedido', k.ticket.valor | brl_curto, 'vs mesmo período de ' ~ ano_ant),
-        ('clientes', 'Clientes que compraram', k.clientes.valor | numero, '12 meses vs 12 anteriores'),
+        ('faturamento', 'Faturamento ' ~ bi.ano, k.faturamento.valor | brl_curto, 'vs ' ~ ano_ant ~ ' inteiro'),
+        ('pedidos', 'Pedidos ' ~ bi.ano, k.pedidos.valor | numero, 'vs ' ~ ano_ant ~ ' inteiro'),
+        ('ticket', 'Ticket médio por pedido', k.ticket.valor | brl_curto, 'vs ' ~ ano_ant ~ ' inteiro'),
+        ('clientes', 'Clientes que compraram até ' ~ (bi.corte | dia_mes), k.clientes.valor | numero, 'vs mesmo período de ' ~ ano_ant),
     ] %}
     <div class="bi-card bi-kpi">
         <div class="rot">{{ rotulo }}</div>
         <div class="val">{{ valor }}</div>
         <div class="cmp">{{ variacao(k[chave].variacao) }} {{ comp }}</div>
+        {% if k[chave].previsao %}<div class="bi-prev">{{ (k[chave].real | brl_curto) if chave == 'faturamento' else (k[chave].real | numero) }} real + {{ (k[chave].previsao | brl_curto) if chave == 'faturamento' else (k[chave].previsao | numero) }} previsto</div>{% endif %}
         <svg class="js-spark" data-serie="{{ k[chave].serie | tojson | forceescape }}"
              data-cor="{{ 'desce' if (k[chave].variacao or 0) < 0 else 'sobe' }}" viewBox="0 0 200 46"
              preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -43,8 +46,8 @@
 <section class="bi-grade bi-r2">
     <div class="bi-card">
         <div class="bi-cab">
-            <div><h2>Faturamento mês a mês</h2><p class="bi-sub">{{ bi.ano }} contra {{ ano_ant }}, mesmo mês{% if s.mensal.mes_parcial %} · o último mês ainda está em andamento{% endif %}</p></div>
-            <div class="bi-legenda"><span><i style="background:var(--s1)"></i>{{ bi.ano }}</span><span><i style="background:var(--ink-3)"></i>{{ ano_ant }}</span></div>
+            <div><h2>Faturamento mês a mês</h2><p class="bi-sub">{{ bi.ano }} contra {{ ano_ant }}, mês a mês{% if s.mensal.previsao and s.mensal.previsao[11] is not none %} · pontilhado verde = previsão ({{ pct(s.mensal.taxa) }} sobre {{ ano_ant }}){% endif %}</p></div>
+            <div class="bi-legenda"><span><i style="background:var(--s1)"></i>{{ bi.ano }}</span>{% if s.mensal.previsao and s.mensal.previsao[11] is not none %}<span><i style="background:transparent;border:1.5px dashed var(--s1)"></i>Previsão</span>{% endif %}<span><i style="background:var(--ink-3)"></i>{{ ano_ant }}</span></div>
         </div>
         <svg id="grafico-mensal" class="bi-svg" viewBox="0 0 760 270" style="width:100%;height:270px" role="img"
              aria-label="Faturamento mensal de {{ bi.ano }} e {{ ano_ant }}"></svg>
@@ -52,17 +55,17 @@
             <table class="bi-tabela mt-2"><thead><tr><th>Mês</th><th class="n">{{ bi.ano }}</th><th class="n">{{ ano_ant }}</th><th class="n">Variação</th><th class="n">Pedidos {{ bi.ano }}</th></tr></thead>
             <tbody>{% for m in range(12) %}{% set a = s.mensal.atual[m] %}{% set b = s.mensal.anterior[m] %}
                 <tr><td>{{ ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][m] }}</td>
-                    <td class="n">{{ a | brl_curto if a is not none else '—' }}</td><td class="n">{{ b | brl_curto }}</td>
-                    <td class="n">{{ variacao((a - b) / b if a is not none and b else none) }}</td>
+                    {% set pv = (s.mensal.previsao or [none] * 12)[m] %}<td class="n">{% if pv is not none %}{{ pv | brl_curto }}<span class="bi-prev">previsão{{ ' · ' ~ (a | brl_curto) ~ ' faturado' if a }}</span>{% else %}{{ a | brl_curto if a is not none else '—' }}{% endif %}</td><td class="n">{{ b | brl_curto }}</td>
+                    {% set av = pv if pv is not none else a %}<td class="n">{{ variacao((av - b) / b if av is not none and b else none) }}</td>
                     <td class="n">{{ s.mensal.pedidos_atual[m] | numero }}</td></tr>{% endfor %}
             </tbody></table>
         </details>
     </div>
     <div class="bi-card">
-        <div class="bi-cab"><div><h2>Faturamento por linha</h2><p class="bi-sub">Últimos 12 meses, pelos itens dos pedidos</p></div><span class="bi-chip">12 meses</span></div>
+        <div class="bi-cab"><div><h2>Faturamento por linha</h2><p class="bi-sub">{{ bi.ano }} real + previsão, pelos itens dos pedidos</p></div><span class="bi-chip">{{ bi.ano }}</span></div>
         {% set cores = ['var(--s1)', 'var(--s7)'] %}
         <div class="bi-rosca">
-            <svg id="rosca-linhas" viewBox="0 0 200 200" aria-hidden="true"
+            <svg id="rosca-linhas" data-rotulo="{{ bi.ano }} real + previsão" viewBox="0 0 200 200" aria-hidden="true"
                  data-valores="{{ s.linhas_produto | map(attribute='centavos') | list | tojson | forceescape }}"></svg>
             <div class="bi-rosca-lista">
                 {% for l in s.linhas_produto %}
@@ -88,23 +91,23 @@
 
 <section class="bi-grade bi-r3">
     <div class="bi-card">
-        <div class="bi-cab"><div><h2>Maiores grupos econômicos</h2><p class="bi-sub">Participação nos últimos 12 meses e variação contra os 12 anteriores</p></div>
+        <div class="bi-cab"><div><h2>Maiores grupos econômicos</h2><p class="bi-sub">Participação em {{ bi.ano }} (real + previsão) e variação contra {{ ano_ant }} inteiro</p></div>
             <a class="bi-chip" href="{{ url_for('clientes.lista') }}">Ver todos</a></div>
         <div class="bi-barras">
             {% set topo = (s.top[0].percentual if s.top else 1) or 1 %}
             {% for g in s.top %}
-            <div class="lin" data-tip="{{ nomes.get(g.entidade, g.entidade) }}&#10;{{ g.centavos | brl_curto }} em 12 meses">
+            <div class="lin" data-tip="{{ nomes.get(g.entidade, g.entidade) }}&#10;{{ g.centavos | brl_curto }} em {{ bi.ano }}">
                 <span class="nm">{{ nome_entidade(g.entidade, nomes) }}</span>
                 <span class="trilho"><span class="enche" style="width:{{ (g.percentual / topo * 100) | round(1) }}%"></span></span>
                 <span class="v">{{ pct(g.percentual) }}</span><span class="d">{{ variacao(g.variacao) }}</span>
             </div>
-            {% else %}<p class="bi-nota">Sem faturamento nos últimos 12 meses.</p>
+            {% else %}<p class="bi-nota">Sem faturamento em {{ bi.ano }}.</p>
             {% endfor %}
         </div>
     </div>
     {% set c = s.concentracao %}
     <div class="bi-card d-flex flex-column gap-3">
-        <div><h2>Concentração</h2><p class="bi-sub mb-0">Quanto dependemos de poucos grupos (12 meses)</p></div>
+        <div><h2>Concentração</h2><p class="bi-sub mb-0">Quanto dependemos de poucos grupos ({{ bi.ano }})</p></div>
         <div><div class="bi-grande">{{ pct(c.top3, 0) }}</div><div class="bi-nota">do faturamento vem dos 3 maiores grupos{% if c.top1 is not none %}; o maior sozinho faz {{ pct(c.top1) }}{% endif %}.</div></div>
         {% if c.faixas %}
         <div class="bi-pilha" role="img" aria-label="Divisão do faturamento por faixa de grupos">
@@ -147,7 +150,7 @@
     {% if linhas %}
     <div class="table-responsive">
     <table class="bi-tabela">
-        <thead><tr><th>Cliente</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">12 meses antes</th><th class="n">Últimos 12 meses</th><th class="n">Em jogo</th><th>Tendência 24 meses</th></tr></thead>
+        <thead><tr><th>Cliente</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">{{ ano_ant }}</th><th class="n">{{ rotulo_ano(bi) }}</th><th class="n">Em jogo</th><th>Tendência 24 meses</th></tr></thead>
         <tbody>
         {% for l in linhas[:6] %}
         <tr>
@@ -156,7 +159,7 @@
             <td>{{ termometro(l.termometro, TERMOMETROS) }}</td>
             <td>{{ l.ultimo | data_br }}<span class="sec">há {{ l.dias }} dias</span></td>
             <td class="n">{{ l.anterior | brl_curto }}</td>
-            <td class="n">{{ l.atual | brl_curto }}</td>
+            <td class="n">{{ valor_ano(l) }}</td>
             <td class="n"><b>{{ l.em_jogo | brl_curto }}</b></td>
             <td><svg class="js-spark-linha" data-serie="{{ l.serie | tojson | forceescape }}" width="120" height="24" aria-hidden="true"></svg></td>
         </tr>
