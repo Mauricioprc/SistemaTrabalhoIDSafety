@@ -26,10 +26,11 @@
         {% if fonte.chave == 'vendas' %}
             {% if anos %}
             <table class="imp-anos">
-                <thead><tr><th>Ano no sistema</th><th>Pedidos</th><th>Faturamento</th><th>Último pedido</th><th>Importado</th></tr></thead>
+                <thead><tr><th>Ano no sistema</th><th>Pedidos</th><th>Faturamento</th><th>Último pedido</th><th>Importado</th><th></th></tr></thead>
                 <tbody>{% for a in anos %}
                 <tr><td><b>{{ a.ano }}</b></td><td>{{ a.pedidos | numero }}</td><td>{{ a.centavos | brl_curto }}</td>
-                    <td>{{ a.ultimo.strftime('%d/%m/%Y') }}</td><td>{{ a.importado_em.strftime('%d/%m/%Y') if a.importado_em else '—' }}</td></tr>
+                    <td>{{ a.ultimo.strftime('%d/%m/%Y') }}</td><td>{{ a.importado_em.strftime('%d/%m/%Y') if a.importado_em else '—' }}</td>
+                    <td class="text-end"><a class="imp-remover" href="{{ url_for('importacao.confirmar_remocao_ano', ano=a.ano) }}" title="Remover os pedidos de {{ a.ano }}"><i class="bi bi-trash3" aria-hidden="true"></i> Remover</a></td></tr>
                 {% endfor %}</tbody>
             </table>
             {% else %}<p class="imp-ultima">Nenhum ano importado ainda.</p>{% endif %}

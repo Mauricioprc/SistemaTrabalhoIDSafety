@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}Tabela de preços da ID{% endblock %}
+{% macro valor(c) %}{{ '%.2f' | format(c / 100) | replace('.', ',') }}{% endmacro %}
+
+{% block content %}
+<div class="bi-topo">
+    <h1>Tabela de preços da ID<small>Indústrias, sem IPI, por par. É a base do "valor de tabela" da tela Preços.</small></h1>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('precos.lista') }}"><i class="bi bi-arrow-left"></i> Preços</a>
+</div>
+
+<form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <section class="bi-grade bi-r2-igual">
+        <div class="bi-card">
+            <h2>Lentes</h2>
+            <table class="bi-tabela">
+                <thead><tr><th>Lente</th><th class="n">Select (R$)</th><th class="n">Prime (R$)</th></tr></thead>
+                <tbody>
+                {% for nome, linhas in por_lente.items() %}
+                <tr><td class="nome">{{ nome }}</td>
+                    {% for ln in ['SELECT', 'PRIME'] %}{% set r = linhas.get(ln) %}
+                    <td class="n">{% if r %}<input class="form-control form-control-sm prc-valor" name="p{{ r.id }}" value="{{ valor(r.centavos) }}" inputmode="decimal" aria-label="{{ nome }} {{ ln }}">{% else %}—{% endif %}</td>
+                    {% endfor %}</tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="bi-card">
+            <h2>Tratamentos <small class="bi-nota fw-normal">somados à lente</small></h2>
+            <table class="bi-tabela">
+                <thead><tr><th>Tratamento</th><th class="n">Valor (R$)</th></tr></thead>
+                <tbody>
+                {% for r in tratamentos %}
+                <tr><td class="nome">{{ r.nome }}</td>
+                    <td class="n"><input class="form-control form-control-sm prc-valor" name="p{{ r.id }}" value="{{ valor(r.centavos) }}" inputmode="decimal" aria-label="{{ r.nome }}"></td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <div class="mt-3 d-flex gap-2 align-items-center">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-save"></i> Salvar tabela</button>
+        <span class="bi-nota">Mudar a tabela muda o valor de tabela e a diferença de todos os clientes. Fica registrado na auditoria.</span>
+    </div>
+</form>
+{% endblock %}

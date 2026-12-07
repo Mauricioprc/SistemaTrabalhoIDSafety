@@ -450,3 +450,10 @@ def test_projecao_sem_previsao_para_quem_parou():
     regs = [(date(2025, m, 5), 'x', 100000) for m in range(1, 13)] + [(date(2026, 1, 5), 'x', 100000)]
     linhas, _ = projetar(regs, date(2026, 11, 30), sem_previsao={'x'})
     assert linhas['x']['previsao'] == 0 and linhas['x']['projetado'] == 100000
+
+
+def test_cache_de_versao_antiga_aparece_desatualizado(app, dados, monkeypatch):
+    cache.recalcular()
+    assert cache.ler()[1] is False
+    monkeypatch.setattr(cache, 'VERSAO_CALCULO', cache.VERSAO_CALCULO + 1)
+    assert cache.ler()[1] is True

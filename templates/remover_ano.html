@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<a href="{{ url_for('importacao.importacao') }}"><i class="bi bi-arrow-left"></i> Voltar à importação</a>
+<div class="bi-topo mt-3">
+    <h1>Remover os pedidos de {{ resumo.ano }}<small>Pedidos aprovados importados do sistema da ID</small></h1>
+</div>
+
+<section class="bi-card" style="max-width: 720px">
+    <p class="mb-3">Isto apaga do sistema <b>todos os {{ resumo.pedidos | numero }} pedidos de {{ resumo.ano }}</b>
+        ({{ resumo.centavos | brl_curto }} com IPI), com os itens. Os outros anos, os clientes e as demais importações
+        não mudam. O painel é recalculado em seguida.</p>
+    {% if resumo.lotes %}
+    <p class="bi-nota mb-2">Arquivos importados que cobrem {{ resumo.ano }}:</p>
+    <ul class="bi-nota">{% for l in resumo.lotes %}<li>{{ l.nome_arquivo }} · importado em {{ l.importado_em.strftime('%d/%m/%Y') }} por {{ l.importado_por }}</li>{% endfor %}</ul>
+    {% endif %}
+    <p class="imp-alerta"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        Não dá para desfazer pelo sistema. Para trazer de volta, importe o arquivo de {{ resumo.ano }} de novo
+        (ou restaure um backup).</p>
+    <form method="post" action="{{ url_for('importacao.remover_ano_vendas', ano=resumo.ano) }}" class="d-flex flex-wrap gap-2 align-items-end mt-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label mb-0">Para confirmar, digite <b>{{ resumo.ano }}</b>
+            <input class="form-control mt-1" name="confirmacao" inputmode="numeric" autocomplete="off" required style="max-width: 160px">
+        </label>
+        <button class="btn btn-danger" type="submit"><i class="bi bi-trash3"></i> Remover {{ resumo.ano }}</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('importacao.importacao') }}">Cancelar</a>
+    </form>
+</section>
+{% endblock %}
