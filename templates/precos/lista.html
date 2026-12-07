@@ -29,9 +29,9 @@
 
 <section class="bi-card prc-sim" id="simulador" data-ipi="{{ '%.4f' | format(ipi) }}">
     <div class="prc-sim-controle">
-        <div class="prc-sim-tit"><i class="bi bi-sliders"></i> Reajuste geral <span class="bi-nota">vale para todas as linhas, menos as que têm % próprio</span></div>
         <div class="prc-sim-linha">
-            <label class="prc-x-grande" for="prc-x-num"><input type="number" id="prc-x-num" min="0" max="100" step="0.5" value="{{ x | round(1) | string | replace('.0', '') }}"><span>%</span></label>
+            <label class="prc-sim-tit" for="prc-x-num"><i class="bi bi-sliders"></i> Reajuste geral</label>
+            <span class="prc-x-caixa"><input type="number" id="prc-x-num" min="0" max="100" step="0.5" value="{{ x | round(1) | string | replace('.0', '') }}">%</span>
             <input type="range" id="prc-x" min="0" max="30" step="0.5" value="{{ x | round(1) | string | replace('.0', '') }}" aria-label="Reajuste geral">
         </div>
         <div class="prc-sim-linha">
@@ -63,7 +63,7 @@
     <table class="bi-tabela" id="prc-tabela-clientes">
         <thead><tr>
             <th>Cliente ou grupo</th><th class="n">Preço principal</th><th class="n">Reajuste</th><th>Outros preços</th>
-            <th class="n">Faturado {{ pacote.ano }}</th><th class="n">Diferença</th><th class="n">Se fosse tabela</th>
+            <th class="n">Faturado {{ pacote.ano }}</th><th class="n">Se fosse tabela</th>
             <th class="n">Ganho no ano</th><th></th>
         </tr></thead>
         <tbody>
@@ -74,11 +74,11 @@
                 <span class="sec">{{ l.pares | numero }} pedidos · preço há {{ idade(l.dias_principal) }}</span></td>
             <td class="n"><b>{{ p.preco | brl_preco }}</b><span class="sec">{{ pct(p.pares / l.pares, 0) }} dos pedidos</span><span class="sec prc-lente-rot">{{ p.lente }}{% if not p.confirmada %}?{% endif %}</span></td>
             <td class="n prc-preco-novo">
-                <div class="prc-pct-linha"><input type="number" class="prc-pct" min="0" max="100" step="0.5" aria-label="Reajuste desta linha" title="Reajuste só desta linha"><span>%</span><button type="button" class="prc-volta" title="Voltar ao reajuste geral" hidden><i class="bi bi-arrow-counterclockwise"></i></button></div>
-                <b>—</b><span class="sec">tabela {{ p.tabela_unitario | brl_preco }}</span></td>
+                <b>—</b>
+                <span class="prc-pct-linha"><button type="button" class="prc-pct-chip" title="Mudar o reajuste só desta linha"></button><input type="number" class="prc-pct" min="0" max="100" step="0.5" aria-label="Reajuste desta linha" hidden><button type="button" class="prc-volta" title="Voltar ao reajuste geral" hidden><i class="bi bi-arrow-counterclockwise"></i></button></span>
+                <span class="sec">tabela {{ p.tabela_unitario | brl_preco }}</span></td>
             <td class="prc-outros">{% for o in l.outros[:1] %}<span class="prc-chip" title="{{ o.pares }} pedidos · {{ o.lente }}{{ '' if o.confirmada else ' (sugerida)' }}">{{ o.preco | brl_preco }}</span>{% endfor %}{% if l.outros | length > 1 %}<span class="prc-mais">+{{ l.outros | length - 1 }}</span>{% endif %}{% if not l.outros %}<span class="text-muted">—</span>{% endif %}</td>
             <td class="n">{{ l.centavos | brl_curto }}<span class="sec prc-fat-novo-linha">—</span></td>
-            <td class="n"><b>{{ l.perda | brl_curto }}</b> <small>{{ pct(l.desconto, 0) }}</small><span class="sec prc-dif-novo-linha">—</span></td>
             <td class="n">{{ l.tabela | brl_curto }}<span class="prc-tab-pct">{% if l.centavos and l.tabela > l.centavos %}+{{ pct(l.tabela / l.centavos - 1, 0) }} para chegar{% else %}já na tabela{% endif %}</span></td>
             <td class="n prc-ganho-linha">—</td>
             <td class="prc-alertas">
@@ -98,9 +98,8 @@
             <li><b>Valor de tabela</b>: os mesmos pedidos, cada um pelo preço de tabela da sua linha (Prime ou Select) e da lente.</li>
             <li><b>Diferença</b>: valor de tabela menos o faturado. <b>Abaixo da tabela</b>: a diferença em % do valor de tabela.</li>
             <li><b>Preço há</b> (abaixo do nome): há quanto tempo o preço principal é o mesmo, contado desde o primeiro pedido importado.</li>
-            <li><b>Reajuste</b>: cada linha usa o reajuste geral do quadro acima. Para simular outro % só para um cliente, digite na caixa da linha; o botão <i class="bi bi-arrow-counterclockwise"></i> volta ao geral. O % próprio fica guardado neste navegador. Abaixo, o preço principal com o reajuste (com "sem passar da tabela", para no preço de tabela da lente).</li>
+            <li><b>Reajuste</b>: cada linha usa o reajuste geral do quadro acima. Para simular outro % só para um cliente, clique no % da linha e digite; o botão <i class="bi bi-arrow-counterclockwise"></i> volta ao geral. O % próprio fica guardado neste navegador. Abaixo, o preço principal com o reajuste (com "sem passar da tabela", para no preço de tabela da lente).</li>
             <li><b>Faturado</b>: abaixo, quanto seria o faturado do ano com o reajuste da linha, com a mesma quantidade de pedidos.</li>
-            <li><b>Diferença</b>: abaixo, quanto ainda faltaria para a tabela depois do reajuste.</li>
             <li><b>Se fosse tabela</b>: o faturado do ano se todos os pedidos fossem ao preço de tabela, e quanto de reajuste seria preciso para chegar nele.</li>
             <li><b>Ganho no ano</b>: o faturado vezes o reajuste da linha. Os totais do quadro somam o ganho de cada linha com o seu próprio %.</li>
         </ul>

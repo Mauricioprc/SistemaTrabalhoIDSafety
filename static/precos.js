@@ -44,9 +44,11 @@
             var falta = Math.max(perda - ganho, 0);
             total += ganho; fatTotal += fat; ate += perda; resta += falta;
 
-            var inp = tr.querySelector('.prc-pct');
-            if (inp && document.activeElement !== inp) inp.value = proprio ? x : '';
-            if (inp) { inp.placeholder = String(g).replace('.', ','); inp.classList.toggle('is-proprio', proprio); }
+            var chip = tr.querySelector('.prc-pct-chip');
+            if (chip) {
+                chip.textContent = '+' + pctTxt(x);
+                chip.classList.toggle('is-proprio', proprio);
+            }
             var volta = tr.querySelector('.prc-volta');
             if (volta) volta.hidden = !proprio;
             tr.classList.toggle('prc-linha-propria', proprio);
@@ -54,9 +56,6 @@
             var rot = 'com ' + pctTxt(x) + ': ';
             tr.querySelector('.prc-ganho-linha').textContent = ganho ? brl(ganho) : '—';
             tr.querySelector('.prc-fat-novo-linha').textContent = rot + brl(fat + ganho);
-            tr.querySelector('.prc-dif-novo-linha').textContent = falta
-                ? rot + brl(falta) + ' · ' + Math.round(tab ? falta / tab * 100 : 0) + '%'
-                : rot + 'na tabela';
             var preco = parseInt(tr.getAttribute('data-preco'), 10) || 0;
             var precoTab = parseInt(tr.getAttribute('data-preco-tabela'), 10) || 0;
             var novo = Math.round(preco * (1 + x / 100));
@@ -95,15 +94,28 @@
     document.getElementById('prc-limpar').addEventListener('click', function () { proprios = {}; guardar(); atualizar(); });
     linhas.forEach(function (tr) {
         var ent = tr.getAttribute('data-entidade');
+        var chip = tr.querySelector('.prc-pct-chip');
         var inp = tr.querySelector('.prc-pct');
         var volta = tr.querySelector('.prc-volta');
-        if (!inp) return;
-        inp.addEventListener('input', function () {
-            var v = lerNum(inp.value);
-            if (inp.value === '' || isNaN(v)) delete proprios[ent]; else proprios[ent] = v;
-            guardar(); atualizar();
+        if (!chip) return;
+        function fechar(salvar) {
+            if (salvar) {
+                var v = lerNum(inp.value);
+                if (inp.value === '' || isNaN(v) || v === geral()) delete proprios[ent]; else proprios[ent] = v;
+                guardar();
+            }
+            inp.hidden = true; chip.hidden = false;
+            atualizar();
+        }
+        chip.addEventListener('click', function () {
+            inp.value = Object.prototype.hasOwnProperty.call(proprios, ent) ? proprios[ent] : geral();
+            chip.hidden = true; inp.hidden = false; inp.focus(); inp.select();
         });
-        inp.addEventListener('keydown', function (e) { if (e.key === 'Escape') { delete proprios[ent]; guardar(); inp.blur(); atualizar(); } });
+        inp.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); fechar(true); }
+            if (e.key === 'Escape') fechar(false);
+        });
+        inp.addEventListener('blur', function () { if (!inp.hidden) fechar(true); });
         volta.addEventListener('click', function () { delete proprios[ent]; guardar(); atualizar(); });
     });
     atualizar();

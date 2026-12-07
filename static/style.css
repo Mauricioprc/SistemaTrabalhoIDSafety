@@ -264,35 +264,33 @@ a { text-decoration: none; }
 .imp-remover:hover { color: var(--critico); }
 
 /* Preços */
-.prc-sim { margin: 16px 0; display: flex; flex-wrap: wrap; gap: 20px 32px; align-items: stretch; border-color: rgba(43, 178, 76, .35); background: linear-gradient(135deg, rgba(43, 178, 76, .08), transparent 60%), var(--card); }
-.prc-sim-controle { display: flex; flex-direction: column; gap: 12px; min-width: 320px; flex: 1 1 360px; }
-.prc-sim-tit { font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.prc-sim-tit i { color: var(--acento); }
-.prc-sim-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-.prc-sim-linha input[type=range] { flex: 1 1 200px; accent-color: var(--acento); }
-.prc-x-grande { display: inline-flex; align-items: baseline; gap: 2px; background: var(--card-solida); border: 1px solid rgba(43, 178, 76, .45); border-radius: 12px; padding: 4px 12px; margin: 0; cursor: text; }
-.prc-x-grande input { width: 74px; background: transparent; border: 0; color: var(--ink); font-size: 2rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; outline: none; padding: 0; }
-.prc-x-grande span { font-size: 1.3rem; font-weight: 600; color: var(--ink-2); }
-.prc-atalhos { display: flex; gap: 6px; }
-.prc-atalho { background: transparent; color: var(--ink-2); border: 1px solid var(--borda); border-radius: 999px; padding: 3px 12px; font-size: .82rem; font-variant-numeric: tabular-nums; }
-.prc-atalho:hover { color: var(--ink); border-color: rgba(43, 178, 76, .5); }
-.prc-atalho.is-on { background: rgba(43, 178, 76, .18); border-color: var(--acento); color: var(--ink); }
-.prc-teto { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; color: var(--ink-2); margin: 0; cursor: pointer; }
-.prc-proprios { font-size: .82rem; color: var(--atencao); display: flex; align-items: center; gap: 6px; }
-.prc-proprios .btn-link { font-size: .82rem; }
-.prc-sim-resultado { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 12px; flex: 2 1 480px; }
-.prc-tile { display: flex; flex-direction: column; justify-content: center; background: var(--card-solida); border: 1px solid var(--borda); border-radius: 12px; padding: 12px 16px; }
-.prc-tile .rot { font-size: .78rem; color: var(--ink-2); }
-.prc-tile b { font-size: 1.45rem; font-variant-numeric: tabular-nums; }
-.prc-tile .sec { font-size: .74rem; color: var(--ink-3); }
-.prc-tile-ganho { border-color: rgba(43, 178, 76, .45); }
+.prc-sim { margin: 16px 0; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 14px 18px; border-color: rgba(43, 178, 76, .3); }
+.prc-sim-controle { display: flex; flex-direction: column; gap: 8px; flex: 1 1 380px; }
+.prc-sim-tit { font-weight: 600; margin: 0; white-space: nowrap; }
+.prc-sim-tit i { color: var(--acento); margin-right: 4px; }
+.prc-sim-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.prc-sim-linha input[type=range] { flex: 1 1 160px; accent-color: var(--acento); }
+.prc-x-caixa { display: inline-flex; align-items: center; gap: 2px; background: var(--card-solida); border: 1px solid var(--borda); border-radius: 8px; padding: 2px 8px; font-weight: 600; color: var(--ink-2); }
+.prc-x-caixa input { width: 46px; background: transparent; border: 0; color: var(--ink); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; outline: none; padding: 0; }
+.prc-atalhos { display: flex; gap: 4px; }
+.prc-atalho { background: transparent; color: var(--ink-3); border: 1px solid var(--borda); border-radius: 999px; padding: 1px 9px; font-size: .76rem; font-variant-numeric: tabular-nums; }
+.prc-atalho:hover { color: var(--ink); }
+.prc-atalho.is-on { background: rgba(43, 178, 76, .15); border-color: rgba(43, 178, 76, .6); color: var(--ink); }
+.prc-teto { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); margin: 0; cursor: pointer; }
+.prc-proprios { font-size: .78rem; color: var(--atencao); display: flex; align-items: center; gap: 6px; }
+.prc-proprios .btn-link { font-size: .78rem; }
+.prc-sim-resultado { display: flex; flex-wrap: wrap; gap: 8px 28px; flex: 0 1 auto; }
+.prc-tile { display: flex; flex-direction: column; }
+.prc-tile .rot { font-size: .74rem; color: var(--ink-2); }
+.prc-tile b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.prc-tile .sec { font-size: .72rem; color: var(--ink-3); }
 #prc-ganho { color: var(--sobe); }
-.prc-pct-linha { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-bottom: 3px; font-size: .78rem; color: var(--ink-3); }
-.prc-pct { width: 54px; background: transparent; border: 1px dashed var(--borda); border-radius: 6px; color: var(--ink); text-align: right; padding: 1px 5px; font-size: .8rem; font-variant-numeric: tabular-nums; }
-.prc-pct::placeholder { color: var(--ink-3); }
-.prc-pct:focus { outline: none; border: 1px solid var(--acento); }
-.prc-pct.is-proprio { border: 1px solid var(--atencao); color: var(--atencao); font-weight: 600; }
-.prc-volta { background: transparent; border: 0; color: var(--atencao); padding: 0 2px; line-height: 1; }
+.prc-pct-linha { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: 1px 0; }
+.prc-pct-chip { background: transparent; border: 0; padding: 0; font-size: .74rem; color: var(--ink-3); font-variant-numeric: tabular-nums; border-bottom: 1px dotted var(--ink-3); line-height: 1.2; }
+.prc-pct-chip:hover { color: var(--ink); border-bottom-color: var(--ink); }
+.prc-pct-chip.is-proprio { color: var(--atencao); border-bottom-color: var(--atencao); font-weight: 600; }
+.prc-pct { width: 52px; background: var(--card-solida); border: 1px solid var(--acento); border-radius: 5px; color: var(--ink); text-align: right; padding: 0 4px; font-size: .76rem; outline: none; }
+.prc-volta { background: transparent; border: 0; color: var(--atencao); padding: 0 0 0 3px; font-size: .74rem; line-height: 1; }
 .prc-volta:hover { color: var(--ink); }
 .prc-linha-propria td:first-child { box-shadow: inset 3px 0 0 var(--atencao); }
 .prc-tab-pct { display: block; font-size: .76rem; color: var(--ink); }
