@@ -84,7 +84,7 @@
         {% set status_text = 'Cobrado — aguardando retorno' %}
         {% set text_class = 'text-info' %}
     {% else %}
-        {% set border_color = '#e0e0e0' %}  {# Cinza Padrão #}
+        {% set border_color = 'var(--borda)' %}  {# Cinza Padrão #}
         {% set status_icon = 'bi-building-fill' %}
         {% set icon_class = 'bg-light text-primary-custom' %}
         {% set status_text = 'Sem pedido pendente' %}
@@ -142,7 +142,7 @@
                     <div class="mb-3 mt-1">
                                              
                         <span class="badge bg-light text-secondary border d-inline-flex align-items-center">
-                            CNPJ: {{ unidade.cnpj | cnpj }}
+                            CNPJ: {{ (unidade.cnpj | cnpj) if unidade.cnpj else '—' }}
                             <button class="btn btn-link p-0 ms-2 text-secondary" 
                                     onclick="event.preventDefault(); copiarCNPJ('{{ unidade.cnpj }}')" 
                                     title="Copiar"

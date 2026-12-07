@@ -110,8 +110,8 @@
         type: 'line',
         data: {labels: {{ MESES | tojson }}, datasets: [
             {label: 'Base {{ plano.ano_base }}', data: serie(base), borderColor: '#6f7da3', borderDash: [5, 4], tension: 0.2},
-            {label: 'Conservador', data: serie(metas.conservador), borderColor: '#00a888', tension: 0.2},
-            {label: 'Realista', data: serie(metas.realista), borderColor: '#338ced', tension: 0.2},
+            {label: 'Conservador', data: serie(metas.conservador), borderColor: '#2fa9c4', tension: 0.2},
+            {label: 'Realista', data: serie(metas.realista), borderColor: '#2bb24c', tension: 0.2},
             {label: 'Agressivo', data: serie(metas.agressivo), borderColor: '#9887ef', borderDash: [2, 2], tension: 0.2}]},
         options: {scales: {y: {ticks: {callback: v => 'R$ ' + (v / 1000).toLocaleString('pt-BR') + ' mil'}}}}
     });
