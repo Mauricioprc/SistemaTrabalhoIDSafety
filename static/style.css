@@ -287,3 +287,34 @@ a { text-decoration: none; }
 .prc-outros .prc-chip { margin-bottom: 0; }
 .prc-mais { font-size: .74rem; color: var(--ink-3); }
 .prc-lente-rot { max-width: 210px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Propostas pendentes */
+.pp-faixas { display: grid; grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+@media (max-width: 1199.98px) { .pp-faixas { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pp-total { grid-column: 1 / -1; } }
+.pp-faixas .bi-card { display: flex; flex-direction: column; gap: 4px; color: var(--ink); text-decoration: none; transition: border-color .15s, background .15s; }
+.pp-faixas .bi-card:hover { border-color: var(--borda-forte); }
+.pp-faixas .bi-card.is-on { border-color: var(--acento); background: rgba(43, 178, 76, .08); }
+.pp-faixas .rot { font-size: .82rem; color: var(--ink-2); display: flex; align-items: center; gap: 7px; }
+.pp-faixas .val { font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.pp-total .val { font-size: 1.6rem; color: var(--acento); }
+.pp-faixas .cmp { font-size: .76rem; color: var(--ink-3); }
+.pp-ponto { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: currentColor; }
+.pp-barra { display: block; height: 4px; border-radius: 4px; background: var(--grade); margin-top: 6px; overflow: hidden; }
+.pp-barra i { display: block; height: 100%; border-radius: 4px; background: currentColor; }
+.pp-verde .pp-ponto, .pp-verde .pp-barra { color: var(--ok); }
+.pp-amarelo .pp-ponto, .pp-amarelo .pp-barra { color: var(--atencao); }
+.pp-queda .pp-ponto, .pp-queda .pp-barra { color: var(--serio); }
+.pp-vermelho .pp-ponto, .pp-vermelho .pp-barra { color: var(--critico); }
+.pp-tabela .pp-link { color: var(--ink); font-weight: 600; }
+.pp-voltar { display: inline-flex; gap: 6px; align-items: center; font-size: .82rem; color: var(--ink-2); margin-bottom: 10px; }
+.pp-copiar { color: var(--ink-3); font-size: .8rem; vertical-align: baseline; }
+.bi-k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pp-val-texto { font-size: 1rem !important; word-break: break-all; }
+.pp-detalhe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); gap: 16px; align-items: start; }
+@media (max-width: 1199.98px) { .pp-detalhe, .bi-k3 { grid-template-columns: 1fr; } }
+.pp-proposta { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--borda); }
+.pp-proposta .sec { font-size: .76rem; color: var(--ink-3); }
+.pp-valor { font-variant-numeric: tabular-nums; min-width: 92px; text-align: right; }
+.pp-para { font-size: .8rem; color: var(--ink-2); margin-bottom: 10px; word-break: break-all; }
+.pp-para span { color: var(--ink-3); margin-right: 6px; text-transform: uppercase; font-size: .7rem; letter-spacing: .06em; }
+.pp-mensagem textarea { font-size: .9rem; line-height: 1.55; min-height: 320px; }

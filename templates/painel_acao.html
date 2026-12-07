@@ -1,110 +1,92 @@
 {% extends 'base.html' %}
 
-{% block title %}Propostas paradas{% endblock %}
+{% block title %}Propostas pendentes{% endblock %}
+
+{% set TOM = {'parada_0_15': 'verde', 'parada_15_30': 'amarelo', 'parada_30_60': 'queda', 'parada_60_mais': 'vermelho'} %}
+{% macro tom_dias(d) -%}{{ 'verde' if d < 15 else 'amarelo' if d < 30 else 'queda' if d < 60 else 'vermelho' }}{%- endmacro %}
 
 {% block content %}
-
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-    <div>
-        <h1 class="fw-bold text-primary-custom">Propostas paradas</h1>
-        <p class="text-muted mb-0">Acompanhe propostas pendentes e retome o contato com os clientes.</p>
-    </div>
-    <button class="btn btn-primary-custom shadow-sm" data-bs-toggle="modal" data-bs-target="#modalUpload">
-        <i class="bi bi-file-earmark-spreadsheet me-2"></i> Importar planilha
+{% set qtd_clientes = resumo_paradas.faixas | sum(attribute='qtd') %}
+<div class="bi-topo">
+    <h1>Propostas pendentes<small>Cotações que o cliente ainda não aprovou · valor das propostas</small></h1>
+    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalUpload">
+        <i class="bi bi-file-earmark-arrow-up"></i> Importar planilha
     </button>
 </div>
 
-<section class="propostas-resumo mb-4" aria-labelledby="total-pendente">
-    <div class="small" id="total-pendente">Valor total pendente</div>
-    <div class="propostas-valor">{{ resumo_paradas.total_pendente | moeda }}</div>
-</section>
-
-<nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Filtrar por tempo de espera">
-    <a href="{{ url_for('cobranca.cobranca', q=q, ordenar=ordenar) }}"
-       class="btn btn-sm {{ 'btn-primary-custom' if not filtro else 'btn-outline-secondary' }}"
-       {% if not filtro %}aria-current="true"{% endif %}>Todas</a>
+<section class="pp-faixas" aria-label="Valor pendente por tempo de espera">
+    <a class="bi-card pp-total {{ 'is-on' if not filtro }}" href="{{ url_for('cobranca.cobranca', q=q, ordenar=ordenar) }}"
+       {% if not filtro %}aria-current="true"{% endif %}>
+        <span class="rot">Total pendente</span>
+        <span class="val">{{ resumo_paradas.total_pendente | moeda }}</span>
+        <span class="cmp">{{ qtd_clientes }} clientes com proposta em aberto</span>
+    </a>
     {% for faixa in resumo_paradas.faixas %}
-    <a href="{{ url_for('cobranca.cobranca', filtro=faixa.chave, q=q, ordenar=ordenar) }}"
-       class="btn btn-sm {{ 'btn-primary-custom' if filtro == faixa.chave else 'btn-outline-secondary' }}"
+    {% set parte = (faixa.valor / resumo_paradas.total_pendente) if resumo_paradas.total_pendente else 0 %}
+    <a class="bi-card pp-faixa pp-{{ TOM[faixa.chave] }} {{ 'is-on' if filtro == faixa.chave }}"
+       href="{{ url_for('cobranca.cobranca', filtro=faixa.chave, q=q, ordenar=ordenar) }}"
        {% if filtro == faixa.chave %}aria-current="true"{% endif %}>
-        {{ faixa.rotulo }} <span class="badge badge-light">{{ faixa.qtd }}</span>
+        <span class="rot"><i class="pp-ponto"></i>{{ faixa.rotulo }}</span>
+        <span class="val">{{ faixa.valor | moeda }}</span>
+        <span class="cmp">{{ faixa.qtd }} cliente{{ 's' if faixa.qtd != 1 }} · {{ (parte * 100) | round | int }}% do total</span>
+        <span class="pp-barra"><i style="width: {{ (parte * 100) | round(1) }}%"></i></span>
     </a>
     {% endfor %}
-</nav>
+</section>
 
-<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <div class="d-flex gap-2 flex-wrap align-items-center">
-        <span class="small text-muted fw-bold">Ordenar por:</span>
-        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if not ordenar else 'btn-outline-secondary' }}"
-           href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q) }}">Padrão</a>
-        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if ordenar == 'dias' else 'btn-outline-secondary' }}"
-           href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q, ordenar='dias') }}">
-            <i class="bi bi-hourglass-split me-1"></i> Mais antigas
-        </a>
-        <a class="btn btn-sm rounded-pill fw-bold px-3 {{ 'btn-primary-custom' if ordenar == 'valor' else 'btn-outline-secondary' }}"
-           href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q, ordenar='valor') }}">
-            <i class="bi bi-cash-stack me-1"></i> Maior valor
-        </a>
+<section class="bi-card">
+    <div class="bi-filtros">
+        <form method="get" role="search" class="d-flex gap-2">
+            <input type="hidden" name="filtro" value="{{ filtro }}">
+            <input type="hidden" name="ordenar" value="{{ ordenar }}">
+            <input type="search" name="q" class="form-control form-control-sm" aria-label="Cliente ou CNPJ" placeholder="Buscar cliente ou CNPJ" value="{{ q }}">
+            <button class="btn btn-sm btn-primary" type="submit">Buscar</button>
+        </form>
+        <nav class="bi-seg" aria-label="Ordenar">
+            <a class="{{ 'is-on' if not ordenar }}" href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q) }}">Prioridade</a>
+            <a class="{{ 'is-on' if ordenar == 'dias' }}" href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q, ordenar='dias') }}">Mais antigas</a>
+            <a class="{{ 'is-on' if ordenar == 'valor' }}" href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q, ordenar='valor') }}">Maior valor</a>
+        </nav>
+        <span class="ms-auto bi-nota">{{ clientes | length }} cliente{{ 's' if clientes | length != 1 }}{% if not filtro %} parados há mais de 15 dias (as recentes estão no card 0–15 dias){% endif %}{% if not ordenar %} · prioridade = valor × dias parado{% endif %}</span>
     </div>
-    <form method="GET" role="search" class="d-flex gap-2">
-        <input type="hidden" name="filtro" value="{{ filtro }}">
-        <input type="hidden" name="ordenar" value="{{ ordenar }}">
-        <input type="search" name="q" class="form-control form-control-sm" aria-label="Cliente ou CNPJ" placeholder="Cliente ou CNPJ" value="{{ q }}">
-        <button class="btn btn-sm btn-outline-primary-custom" type="submit">Buscar</button>
-    </form>
-</div>
 
-<!-- LISTA -->
-<div class="card border-0 shadow-sm" style="border-radius: 12px;">
-    <div class="list-group list-group-flush">
+    {% if clientes %}
+    <div class="table-responsive">
+    <table class="bi-tabela pp-tabela">
+        <thead><tr>
+            <th>Cliente</th><th class="n">Propostas</th><th>Mais antiga</th><th class="n">Valor pendente</th><th></th>
+        </tr></thead>
+        <tbody>
         {% for cliente in clientes %}
-        {% set critica = cliente.dias_parado_maximo > 30 %}
-        <div class="list-group-item px-3 py-3 proposta-linha">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-                <div style="flex: 1 1 260px;">
-                    <div class="fw-bold text-dark">{{ cliente.razao_social }}</div>
-                    <span class="small text-muted">{{ cliente.cnpj | cnpj }}</span>
-                    <span class="text-muted small ms-1">
-                        <span aria-hidden="true">·</span>
-                        <span class="badge {{ 'badge-soft-danger' if critica else 'badge-soft-warning' }}">{{ cliente.dias_parado_maximo }} dias</span>
-                    </span>
-                </div>
-
-                <div class="d-flex align-items-center gap-2">
-                    <span class="badge badge-soft-accent fs-6">{{ cliente.valor_pendente | moeda }}</span>
-                    {% if cliente.telefone %}
-                    <a href="{{ cliente.telefone | whatsapp }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" aria-label="WhatsApp de {{ cliente.razao_social }}" title="WhatsApp">
-                        <i class="bi bi-whatsapp"></i>
-                    </a>
-                    {% endif %}
-                    <a href="{{ url_for('clientes.propostas_cliente', id=cliente.id) }}" class="btn btn-sm btn-outline-primary-custom fw-bold">
-                        Ver proposta <i class="bi bi-arrow-right ms-1"></i>
-                    </a>
-                </div>
-            </div>
-        </div>
-        {% else %}
-        <div class="text-center py-5 text-muted">
-            Nenhuma proposta parada encontrada para este filtro.
-        </div>
+        {% set d = cliente.dias_parado_maximo %}
+        <tr>
+            <td class="nome"><a class="pp-link" href="{{ url_for('clientes.propostas_cliente', id=cliente.id) }}">{{ cliente.razao_social }}</a>
+                <span class="sec">{{ cliente.cnpj | cnpj }}</span></td>
+            <td class="n">{{ cliente.qtd_pendentes }}</td>
+            <td><span class="bi-st {{ tom_dias(d) }}">{{ d }} dias</span></td>
+            <td class="n"><b>{{ cliente.valor_pendente | moeda }}</b></td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('clientes.propostas_cliente', id=cliente.id) }}">Abrir <i class="bi bi-arrow-right"></i></a></td>
+        </tr>
         {% endfor %}
+        </tbody>
+    </table>
     </div>
-</div>
+    {% else %}
+    <p class="bi-nota text-center py-4 mb-0">Nenhuma proposta pendente com esses filtros.</p>
+    {% endif %}
+</section>
 
 <div class="modal fade" id="modalUpload" tabindex="-1" aria-labelledby="titulo-importacao">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-primary-custom text-white">
+        <div class="modal-content">
+            <div class="modal-header">
                 <h2 id="titulo-importacao" class="modal-title fs-5 fw-bold">Importar propostas</h2>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
             </div>
             <form action="/cobranca" method="POST" enctype="multipart/form-data">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="modal-body p-4 text-center">
-                    <div class="mb-3">
-                        <i class="bi bi-cloud-arrow-up text-primary fs-1 opacity-50"></i>
-                    </div>
-                    <p class="text-muted mb-4">Selecione a planilha do ERP para atualizar os valores pendentes.</p>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4">
+                    <p class="bi-nota mb-3">Selecione a planilha de propostas do sistema da ID para atualizar os valores pendentes.</p>
                     <input type="file" aria-label="Planilha do ERP" name="planilha" class="form-control" accept=".csv, .xlsx" required>
                     {% if session.confirmar_remocao_propostas %}
                     <label class="d-flex gap-2 text-start mt-3 small">
@@ -113,13 +95,12 @@
                     </label>
                     {% endif %}
                 </div>
-                <div class="modal-footer bg-light border-0">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary-custom">Processar Arquivo</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Processar arquivo</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
-
 {% endblock %}
