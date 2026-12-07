@@ -52,12 +52,12 @@
         <svg id="grafico-mensal" class="bi-svg" viewBox="0 0 760 270" style="width:100%;height:270px" role="img"
              aria-label="Faturamento mensal de {{ bi.ano }} e {{ ano_ant }}"></svg>
         <details class="mt-2"><summary class="bi-nota">Ver a tabela</summary>
-            <table class="bi-tabela mt-2"><thead><tr><th>Mês</th><th class="n">{{ bi.ano }}</th><th class="n">{{ ano_ant }}</th><th class="n">Variação</th><th class="n">Pedidos {{ bi.ano }}</th></tr></thead>
+            <table class="bi-tabela mt-2"><thead><tr><th>Mês</th><th class="n">{{ bi.ano }}</th><th class="n">{{ ano_ant }}</th><th class="n">Variação</th><th class="n">Pedidos {{ bi.ano }}</th><th class="n">Pedidos {{ ano_ant }}</th></tr></thead>
             <tbody>{% for m in range(12) %}{% set a = s.mensal.atual[m] %}{% set b = s.mensal.anterior[m] %}
                 <tr><td>{{ ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][m] }}</td>
                     {% set pv = (s.mensal.previsao or [none] * 12)[m] %}<td class="n">{% if pv is not none %}{{ pv | brl_curto }}<span class="bi-prev">previsão{{ ' · ' ~ (a | brl_curto) ~ ' faturado' if a }}</span>{% else %}{{ a | brl_curto if a is not none else '—' }}{% endif %}</td><td class="n">{{ b | brl_curto }}</td>
                     {% set av = pv if pv is not none else a %}<td class="n">{{ variacao((av - b) / b if av is not none and b else none) }}</td>
-                    <td class="n">{{ s.mensal.pedidos_atual[m] | numero }}</td></tr>{% endfor %}
+                    <td class="n">{{ s.mensal.pedidos_atual[m] | numero if s.mensal.pedidos_atual[m] is not none else '—' }}</td><td class="n">{{ s.mensal.pedidos_anterior[m] | numero }}</td></tr>{% endfor %}
             </tbody></table>
         </details>
     </div>
