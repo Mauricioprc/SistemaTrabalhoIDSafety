@@ -123,26 +123,20 @@ def _por_grupo(linhas, grupo_de, campo):
     return totais
 
 
-def _top_e_concentracao(pedidos, corte, info, novos_desde, parados):
+def _top_e_concentracao(pedidos, corte, parados):
+    """Os maiores grupos do ano e a concentração em duas perguntas simples: quanto do faturamento vem dos
+    3 maiores e quanto vem do maior sozinho."""
     linhas, grupo_de, _ = _projecao_clientes(pedidos, corte, parados)
     atual, anterior = _por_grupo(linhas, grupo_de, 'projetado'), _por_grupo(linhas, grupo_de, 'anterior')
     ordenado = sorted(((k, v) for k, v in atual.items() if v > 0), key=lambda kv: (-kv[1], repr(kv[0])))
     total = sum(v for _, v in ordenado)
     top = [{'entidade': chave_texto(k), 'centavos': v, 'percentual': v / total if total else None,
             'variacao': _var(v, anterior.get(k, 0))} for k, v in ordenado[:8]]
-    acumulado, n80 = 0, len(ordenado)
-    for posicao, (_, v) in enumerate(ordenado, 1):
-        acumulado += v
-        if acumulado * 100 >= 80 * total:
-            n80 = posicao
-            break
-
-    def soma(a, b):
-        return sum(v for _, v in ordenado[a:b])
-    conc = {'total': total, 'entidades': len(ordenado), 'n80': n80 if total else 0,
-            'top1': soma(0, 1) / total if total else None, 'top3': soma(0, 3) / total if total else None,
-            'faixas': [soma(0, 1), soma(1, 3), soma(3, max(n80, 3)), soma(max(n80, 3), len(ordenado))] if total else []}
-    conc['novos'] = _novos(pedidos, corte, info, novos_desde)
+    top3 = sum(v for _, v in ordenado[:3])
+    conc = {'total': total, 'entidades': len(ordenado),
+            'top1': ordenado[0][1] / total if total else None,
+            'top3': top3 / total if total else None,
+            'top3_entidades': [chave_texto(k) for k, _ in ordenado[:3]]}
     return top, conc
 
 
@@ -174,7 +168,7 @@ def _primeira_compra(pedidos):
 
 
 def secao(pedidos, corte, info, novos_desde, com_canais, parados=frozenset()):
-    top, conc = _top_e_concentracao(pedidos, corte, info, novos_desde, parados)
+    top, conc = _top_e_concentracao(pedidos, corte, parados)
     return {
         'qtd_pedidos_total': len(pedidos),
         'kpis': _kpis(pedidos, corte),
@@ -183,6 +177,7 @@ def secao(pedidos, corte, info, novos_desde, com_canais, parados=frozenset()):
         'canais': _canais(pedidos, corte) if com_canais else None,
         'top': top,
         'concentracao': conc,
+        'novos': _novos(pedidos, corte, info, novos_desde),
     }
 
 

@@ -106,20 +106,31 @@
         </div>
     </div>
     {% set c = s.concentracao %}
-    <div class="bi-card d-flex flex-column gap-3">
-        <div><h2>Concentração</h2><p class="bi-sub mb-0">Quanto dependemos de poucos grupos ({{ bi.ano }})</p></div>
-        <div><div class="bi-grande">{{ pct(c.top3, 0) }}</div><div class="bi-nota">do faturamento vem dos 3 maiores grupos{% if c.top1 is not none %}; o maior sozinho faz {{ pct(c.top1) }}{% endif %}.</div></div>
-        {% if c.faixas %}
-        <div class="bi-pilha" role="img" aria-label="Divisão do faturamento por faixa de grupos">
-            {% for v, cor, rot in [(c.faixas[0], 'var(--s1)', 'Maior grupo'), (c.faixas[1], 'var(--s7)', '2º e 3º'), (c.faixas[2], 'var(--s3)', 'Até 80%'), (c.faixas[3], 'var(--graf-demais)', 'Demais')] %}
-            {% if v %}<span style="width:{{ (v / c.total * 100) | round(2) }}%;background:{{ cor }}" data-tip="{{ rot }}: {{ v | brl_curto }}"></span>{% endif %}
-            {% endfor %}
+    <div class="bi-coluna">
+        <div class="bi-card bi-conc">
+            <div><h2>Concentração</h2><p class="bi-sub mb-0">Se perdermos os maiores clientes, quanto do faturamento de {{ bi.ano }} vai embora? Cada grupo econômico conta como um cliente.</p></div>
+            {% if c.top3 is not none %}
+            <div class="bi-conc-lin">
+                <div class="bi-grande">{{ pct(c.top3, 0) }}</div>
+                <div><b class="text-body">Top 3 clientes</b>
+                    <div class="bi-nota">{% for e in (c.top3_entidades or (s.top[:3] | map(attribute='entidade') | list)) %}{{ nomes.get(e, e) }}{% if not loop.last %}, {% endif %}{% endfor %}</div></div>
+            </div>
+            <div class="bi-conc-lin">
+                <div class="bi-grande">{{ pct(c.top1, 0) }}</div>
+                <div><b class="text-body">Maior cliente sozinho</b>
+                    {% if s.top %}<div class="bi-nota">{{ nomes.get(s.top[0].entidade, s.top[0].entidade) }}</div>{% endif %}</div>
+            </div>
+            {% else %}<p class="bi-nota mb-0">Sem faturamento em {{ bi.ano }}.</p>
+            {% endif %}
         </div>
-        <div class="bi-legenda"><span><i style="background:var(--s1)"></i>Maior</span><span><i style="background:var(--s7)"></i>2º e 3º</span><span><i style="background:var(--s3)"></i>Até 80%</span><span><i style="background:#3a4566"></i>Demais</span></div>
-        {% endif %}
-        <div class="bi-nota"><b class="text-body">{{ c.n80 }} de {{ c.entidades }} grupos</b> fazem 80% do faturamento.</div>
-        {% if c.novos %}
-        <div class="bi-aviso">Clientes que compraram pela primeira vez em {{ bi.ano }}: <b>{{ c.novos.qtd }}</b>, com <b>{{ pct(c.novos.percentual) }}</b> do faturamento do ano.</div>
+        {% if s.novos %}
+        <div class="bi-card bi-conc">
+            <div><h2>Clientes novos</h2><p class="bi-sub mb-0">CNPJs que compraram pela primeira vez em {{ bi.ano }}</p></div>
+            <div class="bi-conc-lin">
+                <div class="bi-grande">{{ s.novos.qtd | numero }}</div>
+                <div class="bi-nota"><b class="text-body">{{ s.novos.centavos | brl_curto }}</b>, ou {{ pct(s.novos.percentual) }} do faturamento do ano até {{ bi.corte | data_br }}.</div>
+            </div>
+        </div>
         {% endif %}
     </div>
     {% set p = bi.propostas %}

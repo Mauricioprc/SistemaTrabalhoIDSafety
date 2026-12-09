@@ -200,7 +200,7 @@ def test_menu_lateral_tem_raizen_e_marca_ativo(client, db):
     _login(client)
     painel = client.get('/').get_data(as_text=True)
     assert 'href="/raizen"' in painel
-    assert 'Raízen (pedidos pendentes)' in painel
+    assert 'Raízen: pendentes' in painel
 
     u = cria_unidade(db, 'Unidade Menu', '')
     db.session.commit()
