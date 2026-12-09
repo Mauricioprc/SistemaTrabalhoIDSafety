@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 {% set tema_claro = request.cookies.get('tema') == 'claro' %}
-<html lang="pt-BR" data-bs-theme="{{ 'light' if tema_claro else 'dark' }}"{% if tema_claro %} data-tema="claro"{% endif %}>
+{% set menu_recolhido = request.cookies.get('menu') == 'recolhido' %}
+<html lang="pt-BR" data-bs-theme="{{ 'light' if tema_claro else 'dark' }}"{% if tema_claro %} data-tema="claro"{% endif %}{% if menu_recolhido %} data-menu="recolhido"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,48 +24,55 @@
     </header>
     <div class="workspace-layout">
         <aside class="workspace-sidebar collapse" id="workspace-nav">
-            <a class="workspace-brand d-none d-lg-flex" href="{{ url_for('dashboard.dashboard') }}">
-                <span class="brand-symbol" aria-hidden="true">ID</span> ID Safety <span class="brand-bi">BI</span>
-            </a>
+            <div class="workspace-topo d-none d-lg-flex">
+                <a class="workspace-brand" href="{{ url_for('dashboard.dashboard') }}" title="ID Safety BI">
+                    <span class="brand-symbol" aria-hidden="true">ID</span><span class="rotulo">ID Safety <span class="brand-bi">BI</span></span>
+                </a>
+                <button type="button" class="menu-recolher" id="menu-recolher" aria-controls="workspace-nav"
+                        aria-expanded="{{ 'false' if menu_recolhido else 'true' }}"
+                        title="{{ 'Expandir menu' if menu_recolhido else 'Recolher menu' }}" aria-label="{{ 'Expandir menu' if menu_recolhido else 'Recolher menu' }}">
+                    <i class="bi bi-chevron-double-left" aria-hidden="true"></i></button>
+            </div>
             {% set menu = [
                 (None, [('dashboard.dashboard', 'grid-1x2', 'Painel', ['dashboard.dashboard'])]),
                 ('Análise', [
                     ('clientes.lista', 'buildings', 'Clientes e grupos', ['clientes.lista', 'clientes.detalhe_cliente']),
                     ('dashboard.em_risco', 'exclamation-triangle', 'Em risco', ['dashboard.em_risco']),
                     ('cobranca.cobranca', 'envelope-paper', 'Propostas pendentes', ['cobranca.cobranca', 'clientes.propostas_cliente']),
-            ('precos.lista', 'tag', 'Preços', ['precos.lista', 'precos.detalhe', 'precos.tabela']),
-            ('raizen.raizen', 'building', 'Raízen (pedidos pendentes)', ['raizen.raizen', 'raizen.detalhe_unidade']),
+                    ('precos.lista', 'tag', 'Preços', ['precos.lista', 'precos.detalhe', 'precos.tabela']),
+                    ('raizen.raizen', 'building', 'Raízen: pendentes', ['raizen.raizen', 'raizen.detalhe_unidade']),
                 ]),
                 ('Plano ' ~ (ano_plano if ano_plano is defined else 2027), [
-                    ('planejamento.metas', 'bullseye', 'Metas e acompanhamento', ['planejamento.metas']),
-                    ('planejamento.plano_clientes', 'list-check', 'Ações por cliente', ['planejamento.plano_clientes', 'planejamento.cronograma']),
+                    ('planejamento.metas', 'bullseye', 'Metas', ['planejamento.metas']),
+                    ('planejamento.plano_clientes', 'list-check', 'Ações por cliente', ['planejamento.plano_clientes']),
+                    ('planejamento.cronograma', 'calendar3', 'Cronograma', ['planejamento.cronograma']),
                 ]),
                 ('Dados', [
                     ('importacao.importacao', 'cloud-arrow-up', 'Importar relatórios', ['importacao.importacao', 'importacao.lote_vendas']),
-                    ('dashboard.conferencia', 'check2-square', 'Conferência dos números', ['dashboard.conferencia']),
+                    ('dashboard.conferencia', 'check2-square', 'Conferência', ['dashboard.conferencia']),
                 ]),
             ] %}
             <nav class="workspace-nav" aria-label="Menu principal">
                 {% for secao, itens in menu %}
-                {% if secao %}<div class="workspace-secao">{{ secao }}</div>{% endif %}
+                {% if secao %}<div class="workspace-secao"><span class="rotulo">{{ secao }}</span></div>{% endif %}
                 {% for endpoint, icone, rotulo, ativos in itens %}
                 {% set ativo = request.endpoint in ativos %}
                 <a class="workspace-link{% if ativo %} is-current{% endif %}" href="{{ url_for(endpoint) }}"
-                   {% if ativo %}aria-current="page"{% endif %}>
-                    <i class="bi bi-{{ icone }}" aria-hidden="true"></i>{{ rotulo }}
+                   {% if ativo %}aria-current="page"{% endif %} title="{{ rotulo }}">
+                    <i class="bi bi-{{ icone }}" aria-hidden="true"></i><span class="rotulo">{{ rotulo }}</span>
                 </a>
                 {% endfor %}
                 {% endfor %}
             </nav>
             <nav class="workspace-nav workspace-utilities" aria-label="Sistema">
-                <a class="workspace-link" href="{{ url_for('auditoria.auditoria') }}"><i class="bi bi-journal-text" aria-hidden="true"></i>Auditoria</a>
+                <a class="workspace-link{% if request.endpoint == 'auditoria.auditoria' %} is-current{% endif %}" href="{{ url_for('auditoria.auditoria') }}" title="Auditoria"><i class="bi bi-journal-text" aria-hidden="true"></i><span class="rotulo">Auditoria</span></a>
                 <button type="button" class="workspace-link tema-troca" id="tema-troca" title="Trocar entre tema escuro e claro">
-                    <i class="bi bi-circle-half" aria-hidden="true"></i><span class="tema-escuro-txt">Tema claro</span><span class="tema-claro-txt">Tema escuro</span></button>
-                <a class="workspace-link" href="{{ url_for('auth.trocar_senha') }}"><i class="bi bi-key" aria-hidden="true"></i>Senha</a>
+                    <i class="bi bi-circle-half" aria-hidden="true"></i><span class="rotulo"><span class="tema-escuro-txt">Tema claro</span><span class="tema-claro-txt">Tema escuro</span></span></button>
+                <a class="workspace-link{% if request.endpoint == 'auth.trocar_senha' %} is-current{% endif %}" href="{{ url_for('auth.trocar_senha') }}" title="Senha"><i class="bi bi-key" aria-hidden="true"></i><span class="rotulo">Senha</span></a>
                 <form method="post" data-download action="{{ url_for('dashboard.backup') }}" onsubmit="return confirm('Baixar uma cópia completa do banco (dados de clientes)?')">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link"><i class="bi bi-download" aria-hidden="true"></i>Backup</button></form>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link" title="Backup"><i class="bi bi-download" aria-hidden="true"></i><span class="rotulo">Backup</span></button></form>
                 <form method="post" action="{{ url_for('auth.logout') }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sair</button></form>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="workspace-link" title="Sair"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span class="rotulo">Sair</span></button></form>
             </nav>
         </aside>
         <main class="workspace-content" id="conteudo" tabindex="-1">
@@ -97,6 +105,21 @@
             document.cookie = 'tema=' + (claro ? 'claro' : 'escuro') + '; path=/; max-age=31536000; SameSite=Lax';
             window.location.reload();
         });
+        // Menu recolhido (só ícones): fica guardado neste navegador (cookie), como o tema, para não piscar ao abrir.
+        (function () {
+            var botao = document.getElementById('menu-recolher');
+            if (!botao) return;
+            botao.addEventListener('click', function () {
+                var raiz = document.documentElement;
+                var recolher = raiz.getAttribute('data-menu') !== 'recolhido';
+                if (recolher) raiz.setAttribute('data-menu', 'recolhido'); else raiz.removeAttribute('data-menu');
+                var texto = recolher ? 'Expandir menu' : 'Recolher menu';
+                botao.setAttribute('aria-expanded', recolher ? 'false' : 'true');
+                botao.setAttribute('title', texto);
+                botao.setAttribute('aria-label', texto);
+                document.cookie = 'menu=' + (recolher ? 'recolhido' : 'aberto') + '; path=/; max-age=31536000; SameSite=Lax';
+            });
+        })();
         // Dica flutuante dos gráficos: qualquer elemento com data-tip mostra o texto ao passar o mouse.
         (function () {
             var tip = document.getElementById('bi-tip');

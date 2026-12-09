@@ -180,6 +180,28 @@ def test_bi_kpis_mensal_top_e_risco(app, dados):
     assert {l['entidade'] for l in bi['clientes']['grupo']} == {f'G:{dados[c].id}' for c in 'ABC'}
 
 
+
+def test_bi_concentracao_so_top3_e_maior_cliente(app, dados):
+    s = cache.recalcular().dados['bi']['por_canal']['todos']
+    c = s['concentracao']
+    a, b = f'G:{dados["A"].id}', f'G:{dados["B"].id}'
+    # Em 2026 só A e B faturam (C parou em 2025): os 3 maiores são A e B, com 100% do ano.
+    assert c['top3_entidades'] == [a, b] and c['top3'] == pytest.approx(1.0)
+    top = {g['entidade']: g['centavos'] for g in s['top']}
+    assert c['top1'] == pytest.approx(top[a] / (top[a] + top[b])) and c['entidades'] == 2
+    # A barra por faixas e o "N de M grupos fazem 80%" saíram; clientes novos virou um card próprio.
+    assert not {'n80', 'faixas', 'novos'} & set(c)
+    assert 'novos' in s
+
+
+def test_painel_mostra_card_de_concentracao_simplificado(app, dados, logado):
+    cache.recalcular()
+    html = logado.get('/').get_data(as_text=True)
+    assert 'Top 3 clientes' in html and 'Maior cliente sozinho' in html
+    assert 'Grupo A, Grupo B' in html
+    assert 'fazem 80% do faturamento' not in html and 'bi-pilha' not in html
+
+
 TELAS = ['/planejamento/', '/planejamento/oportunidades', '/planejamento/prospeccao', '/planejamento/plano-clientes',
          '/planejamento/metas', '/planejamento/cronograma', '/', '/em-risco', '/clientes', '/conferencia']
 
