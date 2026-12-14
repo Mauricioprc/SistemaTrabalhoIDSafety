@@ -57,7 +57,7 @@ a { text-decoration: none; }
 /* ---------------------------------------------------------------- layout */
 .workspace-header { display: none; }
 .workspace-layout {
-    display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 18px; padding: 18px; max-width: 1560px; margin: 0 auto;
+    display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 18px; padding: 18px;
     transition: grid-template-columns .18s ease;
 }
 .workspace-sidebar {
