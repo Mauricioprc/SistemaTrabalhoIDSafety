@@ -227,3 +227,5 @@ def test_mensagem_de_cobranca_lista_pedido_sem_data_de_envio(client, db):
     mensagem = corpo[inicio:corpo.index('</textarea>', inicio)]
     assert f'• Pedido nº {pedido.numero}\n' in mensagem
     assert 'enviado em' not in corpo
+    assert 'Poderiam confirmar o número da proposta correspondente a cada pedido? Assim podemos dar andamento.' in mensagem
+    assert 'houve algum retorno' not in corpo
