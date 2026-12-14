@@ -19,6 +19,22 @@ bp = Blueprint('raizen', __name__)
 
 FILTROS_PENDENCIA_VALIDOS = ('pedidos', 'cobrados')
 
+# Mínimo de dígitos pra comparar só os números (ignorando espaço, ponto, traço).
+# Evita que "1" ou "20" case com metade dos arquivos.
+MIN_DIGITOS_BUSCA_PEDIDO = 4
+
+
+def pedido_casa_busca(pedido, q):
+    """True se o número do pedido de compra (nome do PDF, sem a pasta) bate com a busca."""
+    nome = pedido.numero.lower()
+    termo = q.strip().lower()
+    if not termo:
+        return False
+    if termo in nome:
+        return True
+    digitos = limpar_input(termo)
+    return len(digitos) >= MIN_DIGITOS_BUSCA_PEDIDO and digitos in limpar_input(nome)
+
 
 @bp.route('/raizen')
 def raizen():
@@ -27,10 +43,23 @@ def raizen():
     if filtro not in FILTROS_PENDENCIA_VALIDOS:
         filtro = ''  # qualquer valor desconhecido cai em "Todas", nunca quebra a tela
 
+    q = q.strip()
     if q:
         s = f"%{q}%"
         l = limpar_input(q)
-        unidades = Unidade.query.filter(or_(Unidade.nome.like(s), Unidade.cidade.like(s), Unidade.cnpj.like(l))).all()
+        condicoes = [Unidade.nome.like(s), Unidade.cidade.like(s)]
+        if l:
+            # Sem dígitos, cnpj.like('') casaria toda unidade com CNPJ vazio.
+            condicoes.append(Unidade.cnpj.like(l))
+        unidades = Unidade.query.filter(or_(*condicoes)).all()
+        # Busca também pelo número do pedido de compra da Raízen, que vem no
+        # nome do PDF anexado ao pedido.
+        ja_achadas = {u.id for u in unidades}
+        for pedido in Pedido.query.options(joinedload(Pedido.unidade)).all():
+            if pedido_casa_busca(pedido, q):
+                if pedido.unidade_id not in ja_achadas:
+                    ja_achadas.add(pedido.unidade_id)
+                    unidades.append(pedido.unidade)
     else:
         unidades = Unidade.query.all()
 
@@ -41,6 +70,8 @@ def raizen():
         u.tem_pedido_pendente = any(p.status == 'Pendente' for p in u.pedidos)
         # "Cobrado" = pedido já cobrado/contatado, mas ainda sem retorno/resolução.
         u.tem_pedido_cobrado = any(p.status == 'Cobrado' for p in u.pedidos)
+        # Pedidos cujo número (nome do PDF) bate com a busca, pra mostrar na lista.
+        u.pedidos_da_busca = [p for p in u.pedidos if pedido_casa_busca(p, q)] if q else []
 
     # Contagens pro rótulo de cada botão de filtro — sobre o resultado da
     # busca (q) mas antes do filtro de pendência ser aplicado, senão o botão

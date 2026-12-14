@@ -229,3 +229,69 @@ def test_mensagem_de_cobranca_lista_pedido_sem_data_de_envio(client, db):
     assert 'enviado em' not in corpo
     assert 'Poderiam confirmar o número da proposta correspondente a cada pedido? Assim podemos dar andamento.' in mensagem
     assert 'houve algum retorno' not in corpo
+
+
+# --- busca pelo número do pedido de compra (nome do PDF) ---
+
+def _cria_pedido_arquivo(db, unidade, arquivo, status='Pendente'):
+    p = Pedido(arquivo=arquivo, unidade_id=unidade.id, status=status, data_upload=date.today())
+    db.session.add(p)
+    db.session.flush()
+    return p
+
+
+def test_raizen_busca_pelo_numero_do_pedido_no_nome_do_arquivo(client, db):
+    alvo = cria_unidade(db, 'Usina Alvo', '10000000000515')
+    _cria_pedido_arquivo(db, alvo, '3f2a9c1e0b7d4e6f8a1b2c3d4e5f6a7b/4500987654.pdf')
+    outra = cria_unidade(db, 'Usina Outra', '10000000000606')
+    _cria_pedido_arquivo(db, outra, 'aaaabbbbccccddddeeeeffff00001111/4500111222.pdf')
+    db.session.commit()
+    _login(client)
+
+    corpo = client.get('/raizen?q=4500987654').get_data(as_text=True)
+    assert f'/unidade/{alvo.id}"' in corpo
+    assert f'/unidade/{outra.id}"' not in corpo
+    assert 'Pedido nº 4500987654' in corpo
+
+
+def test_raizen_busca_pedido_com_prefixo_e_parte_do_numero(client, db):
+    alvo = cria_unidade(db, 'Usina Prefixo', '10000000000787')
+    _cria_pedido_arquivo(db, alvo, 'abc123/PO_4500.555.333_Raizen.pdf', status='Cobrado')
+    db.session.commit()
+    _login(client)
+
+    # Parte do número, e o número sem os pontos que estão no nome do arquivo.
+    for termo in ('555333', '4500555333', 'po_4500'):
+        corpo = client.get(f'/raizen?q={termo}').get_data(as_text=True)
+        assert f'/unidade/{alvo.id}"' in corpo, termo
+
+
+def test_raizen_busca_nao_casa_com_a_pasta_aleatoria_do_arquivo(client, db):
+    u = cria_unidade(db, 'Usina Pasta', '10000000000868')
+    _cria_pedido_arquivo(db, u, '99887766554433221100ffeeddccbbaa/4500000001.pdf')
+    db.session.commit()
+    _login(client)
+
+    corpo = client.get('/raizen?q=99887766').get_data(as_text=True)
+    assert f'/unidade/{u.id}"' not in corpo
+
+
+def test_raizen_busca_texto_nao_traz_unidade_sem_cnpj(client, db):
+    sem_cnpj = cria_unidade(db, 'Unidade Sem Cnpj', '')
+    db.session.commit()
+    _login(client)
+
+    corpo = client.get('/raizen?q=Inexistente').get_data(as_text=True)
+    assert f'/unidade/{sem_cnpj.id}"' not in corpo
+
+
+def test_raizen_busca_por_pedido_respeita_filtro_de_pendencia(client, db):
+    u = cria_unidade(db, 'Usina Concluida', '10000000000949')
+    _cria_pedido_arquivo(db, u, 'pasta/4500777888.pdf', status='Concluído')
+    db.session.commit()
+    _login(client)
+
+    corpo = client.get('/raizen?q=4500777888').get_data(as_text=True)
+    assert f'/unidade/{u.id}"' in corpo
+    corpo = client.get('/raizen?q=4500777888&filtro=pedidos').get_data(as_text=True)
+    assert f'/unidade/{u.id}"' not in corpo
