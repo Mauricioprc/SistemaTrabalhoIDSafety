@@ -31,7 +31,7 @@
     <div class="bi-filtros">
         <form action="/raizen" method="GET" role="search" class="d-flex gap-2">
             <input type="hidden" name="filtro" value="{{ filtro }}">
-            <input type="search" name="q" class="form-control form-control-sm" aria-label="Nome, cidade ou CNPJ" placeholder="Nome, cidade ou CNPJ" value="{{ q }}">
+            <input type="search" name="q" class="form-control form-control-sm" aria-label="Nome, cidade, CNPJ ou nº do pedido de compra" placeholder="Nome, cidade, CNPJ ou nº do pedido" value="{{ q }}">
             <button type="submit" class="btn btn-sm btn-primary">Buscar</button>
             {% if q %}<a href="{{ url_for('raizen.raizen', filtro=filtro) }}" class="btn btn-sm btn-outline-secondary">Limpar</a>{% endif %}
         </form>
@@ -55,7 +55,8 @@
             <td>{% if unidade.tem_pedido_pendente %}<span class="bi-st vermelho">Precisa cobrar</span>
                 {% elif unidade.tem_pedido_cobrado %}<span class="bi-st amarelo">Aguardando retorno</span>
                 {% else %}<span class="bi-st verde">Em dia</span>{% endif %}</td>
-            <td>{% if ultimo %}{{ ultimo.data_upload.strftime('%d/%m/%Y') }}<span class="sec">{{ ultimo.status }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+            <td>{% if ultimo %}{{ ultimo.data_upload.strftime('%d/%m/%Y') }}<span class="sec">{{ ultimo.status }}</span>{% else %}<span class="text-muted">—</span>{% endif %}
+                {% for p in unidade.pedidos_da_busca %}<span class="sec rz-pedido-busca"><i class="bi bi-search"></i> Pedido nº {{ p.numero }} · {{ p.status }}{% if p.data_upload %} · {{ p.data_upload.strftime('%d/%m/%Y') }}{% endif %}</span>{% endfor %}</td>
             <td class="n">{% if cliente and cliente.qtd_pendentes %}<a href="{{ url_for('clientes.propostas_cliente', id=cliente.id) }}">{{ cliente.qtd_pendentes }}</a>{% else %}<span class="text-muted">—</span>{% endif %}</td>
             <td class="text-end text-nowrap">
                 <button class="btn btn-sm btn-outline-secondary" onclick="preencherModalPedido('{{ unidade.id }}')"
