@@ -214,3 +214,16 @@ def test_raizen_sem_cnpj_mostra_traco(client, db):
     _login(client)
     corpo = client.get('/raizen').get_data(as_text=True)
     assert 'CNPJ: None' not in corpo
+
+
+def test_mensagem_de_cobranca_lista_pedido_sem_data_de_envio(client, db):
+    unidade = cria_unidade(db, 'Unidade Mensagem', '10000000001740')
+    pedido = cria_pedido(db, unidade)
+    db.session.commit()
+    _login(client)
+
+    corpo = client.get(f'/unidade/{unidade.id}').get_data(as_text=True)
+    inicio = corpo.index('id="mensagem-pedidos"')
+    mensagem = corpo[inicio:corpo.index('</textarea>', inicio)]
+    assert f'• Pedido nº {pedido.numero}\n' in mensagem
+    assert 'enviado em' not in corpo
