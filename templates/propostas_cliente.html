@@ -9,7 +9,7 @@
 {% endfor %}
 
 {% macro tom_dias(d) -%}{{ 'verde' if d < 15 else 'amarelo' if d < 30 else 'queda' if d < 60 else 'vermelho' }}{%- endmacro %}
-<a href="{{ url_for('cobranca.cobranca') }}" class="pp-voltar"><i class="bi bi-arrow-left" aria-hidden="true"></i> Propostas pendentes</a>
+<a href="{{ url_voltar }}" class="pp-voltar"><i class="bi bi-arrow-left" aria-hidden="true"></i> Propostas pendentes</a>
 
 <div class="bi-topo">
     <h1 class="text-break">{{ cliente.razao_social }}

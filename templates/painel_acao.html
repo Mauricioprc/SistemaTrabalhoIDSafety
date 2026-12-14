@@ -60,12 +60,12 @@
         {% for cliente in clientes %}
         {% set d = cliente.dias_parado_maximo %}
         <tr>
-            <td class="nome"><a class="pp-link" href="{{ url_for('clientes.propostas_cliente', id=cliente.id) }}">{{ cliente.razao_social }}</a>
+            <td class="nome"><a class="pp-link" href="{{ url_for('clientes.propostas_cliente', id=cliente.id, filtro=filtro or None, q=q or None, ordenar=ordenar or None) }}">{{ cliente.razao_social }}</a>
                 <span class="sec">{{ cliente.cnpj | cnpj }}</span></td>
             <td class="n">{{ cliente.qtd_pendentes }}</td>
             <td><span class="bi-st {{ tom_dias(d) }}">{{ d }} dias</span></td>
             <td class="n"><b>{{ cliente.valor_pendente | moeda }}</b></td>
-            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('clientes.propostas_cliente', id=cliente.id) }}">Abrir <i class="bi bi-arrow-right"></i></a></td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('clientes.propostas_cliente', id=cliente.id, filtro=filtro or None, q=q or None, ordenar=ordenar or None) }}">Abrir <i class="bi bi-arrow-right"></i></a></td>
         </tr>
         {% endfor %}
         </tbody>

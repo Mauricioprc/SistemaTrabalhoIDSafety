@@ -109,7 +109,15 @@ def propostas_cliente(id):
         'propostas_cliente.html', cliente=c, critico_dias=CRITICO_DIAS, pendentes=pendentes,
         emails_para=', '.join(para.values()), emails_copia=', '.join(copia),
         emails_cobranca=', '.join(cobranca.values()),
+        url_voltar=_url_voltar_propostas(),
     )
+
+
+def _url_voltar_propostas():
+    """Volta para a lista de propostas pendentes com o mesmo filtro, busca e
+    ordenação de onde o usuário veio (a lista passa esses parâmetros no link)."""
+    estado = {chave: request.args.get(chave, '').strip() for chave in ('filtro', 'q', 'ordenar')}
+    return url_for('cobranca.cobranca', **{chave: valor for chave, valor in estado.items() if valor})
 
 
 def _emails_distintos(campos):
