@@ -109,9 +109,9 @@
 {% if pendentes or cobrados %}
 {% set referencias = [] %}
 {% for pedido in pendentes + cobrados %}
-    {% set _ = referencias.append('• Pedido nº ' ~ pedido.numero ~ (' (enviado em ' ~ pedido.data_upload.strftime('%d/%m/%Y') ~ ')' if pedido.data_upload else '')) %}
+    {% set _ = referencias.append('• Pedido nº ' ~ pedido.numero) %}
 {% endfor %}
-{% set mensagem = 'Olá! Tudo bem?\n\nEstou acompanhando os pedidos abaixo da unidade ' ~ unidade.nome ~ ':\n\n' ~ (referencias | join('\n')) ~ '\n\nPoderiam confirmar o número da proposta correspondente a cada pedido ou nos informar se já houve algum retorno? Assim podemos dar andamento.\n\nObrigado!' %}
+{% set mensagem = 'Olá! Tudo bem?\n\nEstou acompanhando os pedidos abaixo da unidade ' ~ unidade.nome ~ ':\n\n' ~ (referencias | join('\n')) ~ '\n\nPoderiam confirmar o número da proposta correspondente a cada pedido? Assim podemos dar andamento.\n\nObrigado!' %}
 {% set assunto = 'Pedidos em aberto - ' ~ unidade.nome %}
 <section class="bi-card pp-mensagem" aria-labelledby="titulo-mensagem">
     <div class="bi-cab"><div><h2 id="titulo-mensagem">Mensagem de acompanhamento</h2><p class="bi-sub">Edite o texto e abra no Gmail ou copie</p></div></div>
