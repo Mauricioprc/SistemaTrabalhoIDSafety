@@ -19,6 +19,9 @@ class Cliente(db.Model):
     emails_cobranca = db.Column(db.Text)
     telefone = db.Column(db.String(50))
     vendedor = db.Column(db.String(100))
+    # Do Cadastro de empresas, quando a planilha trouxer as colunas (Cidade/Município e UF).
+    cidade = db.Column(db.String(100))
+    uf = db.Column(db.String(2))
     data_atualizacao = db.Column(db.DateTime, default=datetime.utcnow)
     # Data em que o Cliente foi criado no sistema (setada só na criação, pelos
     # importadores de Empresas/Propostas). NULL para os registros que já

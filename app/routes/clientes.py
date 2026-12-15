@@ -41,6 +41,20 @@ def ordens(bi):
             'variacao': 'Variação', 'dias': 'Dias sem comprar'}
 
 
+def _cnpj_e_cidade(linhas):
+    """CNPJ formatado e cidade de cada linha 'C:id' da lista por CNPJ."""
+    from app.models import Cliente
+    from app.services.ficha import cidades_dos_clientes
+    from app.utils.formatters import formatar_cnpj
+
+    ids = [int(l['entidade'][2:]) for l in linhas if l['entidade'].startswith('C:') and l['entidade'][2:].isdigit()]
+    if not ids:
+        return {}
+    clientes = Cliente.query.filter(Cliente.id.in_(ids)).all()
+    cidades = cidades_dos_clientes(clientes)
+    return {f'C:{c.id}': {'cnpj': formatar_cnpj(c.cnpj), 'cidade': cidades.get(c.id)} for c in clientes}
+
+
 @bp.route('/clientes')
 def lista():
     """Clientes e grupos: ranking por faturamento (ano x mesmo período do ano anterior), por grupo econômico ou
@@ -72,10 +86,11 @@ def lista():
         linhas.sort(key=lambda l: -l[ordem])
     else:
         ordem = 'atual'
+    extras = _cnpj_e_cidade(linhas) if nivel == 'cnpj' else {}
     resumo = {'qtd': len(linhas), 'atual': sum(l['atual'] for l in linhas), 'anterior': sum(l['anterior'] for l in linhas)}
     return render_template('clientes_bi.html', bi=bi, linha=linha, desatualizado=desatualizado, linhas=linhas,
                            nomes=nomes, nivel=nivel, busca=busca, canal=canal, grupo=grupo, ordem=ordem,
-                           resumo=resumo, CANAIS=CANAIS[1:], TERMOMETROS=TERMOMETROS, ORDENS=ordens(bi))
+                           resumo=resumo, extras=extras, CANAIS=CANAIS[1:], TERMOMETROS=TERMOMETROS, ORDENS=ordens(bi))
 
 
 @bp.route('/cliente/<int:id>/propostas')

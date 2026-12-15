@@ -48,7 +48,7 @@ FONTES = (
         filtros=(Filtro('Filtro', 'Nenhum, exporte tudo'),),
         endpoint='importacao.importar', endpoint_args={'fonte': 'empresas'},
         detalhes=('Colunas usadas: Cnpj/Cpf, Razão Social, Categoria (canal), Representante, '
-                  'telefone e e-mails.',
+                  'telefone, e-mails e, se a planilha tiver, Cidade (ou Município) e UF.',
                   'Atualiza clientes que já existem e cria os novos. Nada é apagado.'),
     ),
     Fonte(

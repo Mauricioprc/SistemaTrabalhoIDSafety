@@ -224,6 +224,7 @@ a { text-decoration: none; }
 .bi-tabela tbody tr:hover td { background: rgba(43, 178, 76, .05); }
 .bi-tabela td.nome { min-width: 220px; }
 .bi-tabela .sec { display: block; font-size: .74rem; color: var(--ink-3); }
+.bi-tabela .nome-cidade { font-weight: 400; color: var(--ink-2); }
 .bi-st { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; padding: 2px 9px; border-radius: 20px; font-weight: 600; white-space: nowrap; }
 .bi-st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .bi-st.preto { background: var(--tinta-2); color: var(--ink); }
