@@ -152,3 +152,24 @@ def test_cnpj_parado_sem_termometro_tambem_aparece(app, dados):
         assert any(a['titulo'].startswith('Sem pedido há') for a in f['alertas'])
     else:
         assert f['alertas'][0]['titulo'] == 'Parou de comprar'
+
+
+def test_unidades_do_grupo_mostram_cnpj_e_cidade(logado, app, db, dados):
+    from app.models import Unidade
+    _cache()
+    clientes = Cliente.query.filter_by(grupo_id=dados['A'].id).order_by(Cliente.id).all()
+    clientes[0].cidade, clientes[0].uf = 'Piracicaba', 'SP'
+    if len(clientes) > 1:
+        clientes[1].cidade = None
+        c = clientes[1].cnpj
+        # sem cidade no cadastro: usa a cidade da unidade da tela Raízen com o mesmo CNPJ (pontuado lá)
+        db.session.add(Unidade(nome='Unidade X', cnpj=f'{c[:2]}.{c[2:5]}.{c[5:8]}/{c[8:12]}-{c[12:]}', cidade='Jaú'))
+    db.session.commit()
+    html = logado.get(f'/ficha/G:{dados["A"].id}').get_data(as_text=True)
+    c0 = clientes[0].cnpj
+    assert f'{c0[:2]}.{c0[2:5]}.{c0[5:8]}/{c0[8:12]}-{c0[12:]}' in html
+    assert '· Piracicaba/SP' in html
+    if len(clientes) > 1:
+        assert '· Jaú' in html
+    lista = logado.get(f'/clientes?grupo=G:{dados["A"].id}').get_data(as_text=True)
+    assert '· Piracicaba/SP' in lista and f'{c0[:2]}.{c0[2:5]}.{c0[5:8]}' in lista

@@ -44,4 +44,8 @@ class EmpresasImportador(ImportadorBase):
         cliente.telefone = telefone or cliente.telefone
         cliente.vendedor = vendedor or cliente.vendedor
         cliente.emails_cobranca = emails or cliente.emails_cobranca
+        cidade = campo(linha, 'Cidade') or campo(linha, 'Município') or campo(linha, 'Municipio')
+        uf = (campo(linha, 'UF') or campo(linha, 'Estado')).upper()
+        cliente.cidade = cidade or cliente.cidade
+        cliente.uf = uf if len(uf) == 2 else cliente.uf
         cliente.data_atualizacao = datetime.utcnow()

@@ -132,7 +132,8 @@
         <table class="bi-tabela"><thead><tr><th>Unidade</th><th class="n">{{ ano - 1 }}</th><th class="n">{{ ano }}*</th><th class="n">Var.</th><th>Último pedido</th></tr></thead>
         <tbody>
         {% for u in f.unidades %}
-        <tr><td class="nome"><a href="{{ url_for('clientes.ficha', entidade=u.entidade) }}">{{ u.nome }}</a>{% if u.termometro %}<span class="sec">{{ termometro(u.termometro, TERMOMETROS) }}</span>{% endif %}</td>
+        <tr><td class="nome"><a href="{{ url_for('clientes.ficha', entidade=u.entidade) }}">{{ u.nome }}</a>{% if u.cidade %}<span class="nome-cidade"> · {{ u.cidade }}</span>{% endif %}
+            {% if u.cnpj %}<span class="sec">{{ u.cnpj }}</span>{% endif %}{% if u.termometro %}<span class="sec">{{ termometro(u.termometro, TERMOMETROS) }}</span>{% endif %}</td>
             <td class="n">{{ u.anterior | brl_curto }}</td><td class="n">{{ u.atual | brl_curto }}</td><td class="n">{{ variacao(u.variacao) }}</td>
             <td>{{ u.ultimo | data_br }}{% if u.dias > 60 %}<span class="sec">há {{ u.dias }} dias</span>{% endif %}</td></tr>
         {% endfor %}

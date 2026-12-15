@@ -6,7 +6,8 @@ do cliente, sempre comparando o MESMO período (1º de janeiro até o dia do cor
 from datetime import date
 
 from app.extensions import db
-from app.models import Cliente, GrupoEconomico, PedidoVenda, PlanoCliente, Proposta
+from app.models import Cliente, GrupoEconomico, PedidoVenda, PlanoCliente, Proposta, Unidade
+from app.utils.formatters import formatar_cnpj
 from app.services.planejamento.base import corte_no_ano
 from app.services.planejamento.metas import chave_de_texto
 
@@ -87,6 +88,30 @@ def _preco(entidade_preco):
             'dias': linha['dias_principal'], 'meses_sem_reajuste': linha['dias_principal'] // 30,
             'para_tabela': (tabela / principal['preco'] - 1) if tabela and principal['preco'] else None,
             'abaixo_tabela': (1 - principal['preco'] / tabela) if tabela else None}
+
+
+def _so_digitos(valor):
+    return ''.join(ch for ch in (valor or '') if ch.isdigit())
+
+
+def cidades_dos_clientes(clientes):
+    """Cidade de cada cliente, por id: "Cidade/UF" do Cadastro de empresas; se o cadastro não tiver, a cidade
+    digitada na unidade da tela Raízen com o mesmo CNPJ. Sem nenhuma das duas, o cliente fica de fora."""
+    cidades = {}
+    faltam = {}
+    for c in clientes:
+        if c.cidade:
+            cidades[c.id] = f'{c.cidade}/{c.uf}' if c.uf else c.cidade
+        elif c.uf:
+            cidades[c.id] = c.uf
+        elif c.cnpj:
+            faltam[_so_digitos(c.cnpj)] = c.id
+    if faltam:
+        for u in Unidade.query.filter(Unidade.cidade.isnot(None), Unidade.cidade != '').all():
+            cliente_id = faltam.get(_so_digitos(u.cnpj))
+            if cliente_id is not None:
+                cidades.setdefault(cliente_id, u.cidade.strip())
+    return cidades
 
 
 def _propostas(cliente_ids, nomes_clientes):
@@ -171,7 +196,11 @@ def montar(texto, bi, nomes, ano_plano):
     chaves_ids = {f'C:{i}' for i in ids}
     risco = next((l for l in risco_linhas if l['entidade'] == entidade), None) if tipo == 'C' else None
     unidades_em_risco = [l for l in risco_linhas if l['entidade'] in chaves_ids] if tipo == 'G' else []
-    unidades = sorted(({**l, 'nome': nomes_clientes.get(int(l['entidade'][2:]), l['entidade'])}
+    por_id = {c.id: c for c in clientes}
+    cidades = cidades_dos_clientes(clientes) if tipo == 'G' else {}
+    unidades = sorted(({**l, 'nome': nomes_clientes.get(int(l['entidade'][2:]), l['entidade']),
+                        'cnpj': formatar_cnpj(getattr(por_id.get(int(l['entidade'][2:])), 'cnpj', None)),
+                        'cidade': cidades.get(int(l['entidade'][2:]))}
                        for l in listas.get('cnpj', []) if l['entidade'] in chaves_ids),
                       key=lambda l: (-l['anterior'] - l['atual'], l['entidade'])) if tipo == 'G' else []
     canais = sorted({c.canal for c in clientes if c.canal})

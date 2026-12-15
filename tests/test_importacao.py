@@ -101,3 +101,21 @@ def test_import_propostas_cria_atualiza_e_remove(db):
     proposta_1001 = Proposta.query.filter_by(numero_proposta='1001').first()
     assert proposta_1001.valor == 150.0
 
+
+
+def test_import_empresas_le_cidade_e_uf_quando_a_planilha_tem(db):
+    csv = ('Cnpj/Cpf;Razão Social;Categoria;Município;UF\n'
+           '11111111000191;ACME INDUSTRIA LTDA;B2B;Piracicaba;sp\n'
+           '22222222000100;BETA COMERCIO LTDA;B2B;;\n')
+    EmpresasImportador().processar(_arquivo(csv, 'empresas.csv'))
+    db.session.commit()
+    acme = Cliente.query.filter_by(cnpj='11111111000191').one()
+    assert (acme.cidade, acme.uf) == ('Piracicaba', 'SP')
+    beta = Cliente.query.filter_by(cnpj='22222222000100').one()
+    assert beta.cidade is None and beta.uf is None
+
+    # reimportar sem as colunas não apaga a cidade
+    EmpresasImportador().processar(_arquivo(_csv_empresas(['11111111000191;ACME INDUSTRIA LTDA;B2B;X;1;2;a@a.com;b@b.com;—']),
+                                            'empresas.csv'))
+    db.session.commit()
+    assert Cliente.query.filter_by(cnpj='11111111000191').one().cidade == 'Piracicaba'
