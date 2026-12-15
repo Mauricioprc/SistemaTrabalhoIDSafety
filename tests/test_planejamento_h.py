@@ -218,13 +218,6 @@ def test_telas_abrem_sem_dados_e_sem_calculo(logado, app, url):
     assert logado.get(url).status_code == 200
 
 
-@pytest.mark.parametrize('antiga, nova', [('/planejamento/', '/'), ('/planejamento/oportunidades', '/em-risco'),
-                                          ('/planejamento/prospeccao', '/'), ('/radar', '/em-risco')])
-def test_telas_antigas_levam_ao_painel(logado, antiga, nova):
-    resposta = logado.get(antiga)
-    assert resposta.status_code == 302 and resposta.headers['Location'].endswith(nova)
-
-
 def test_painel_pede_importacao_quando_nao_ha_cache(logado, app, dados):
     for url in ('/', '/em-risco', '/clientes'):
         assert 'Importar relatórios' in logado.get(url).get_data(as_text=True)

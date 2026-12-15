@@ -146,22 +146,19 @@ a { text-decoration: none; }
 .btn-primary, .btn-primary-custom { background: var(--acento-forte); border-color: var(--acento-forte); color: #fff; }
 .btn-primary:hover, .btn-primary-custom:hover { background: #239a40; border-color: #239a40; color: #fff; }
 .btn-primary:disabled, .btn-primary.disabled, .btn-primary-custom:disabled { background: var(--acento-forte); border-color: var(--acento-forte); color: #fff; opacity: .7; }
-.btn-outline-primary, .btn-outline-primary-custom, .btn-outline-secondary, .btn-light, .btn-outline-dark, .btn-orange-custom {
+.btn-outline-primary, .btn-outline-primary-custom, .btn-outline-secondary, .btn-light, .btn-outline-dark {
     background: rgba(43, 178, 76, .08); border: 1px solid var(--borda-forte); color: var(--ink);
 }
-.btn-outline-primary:hover, .btn-outline-primary-custom:hover, .btn-outline-secondary:hover, .btn-light:hover, .btn-outline-dark:hover, .btn-orange-custom:hover {
+.btn-outline-primary:hover, .btn-outline-primary-custom:hover, .btn-outline-secondary:hover, .btn-light:hover, .btn-outline-dark:hover {
     background: rgba(43, 178, 76, .2); color: var(--forte); border-color: var(--acento);
 }
 .text-primary, .text-primary-custom { color: var(--ink) !important; }
-.text-orange-custom { color: var(--s2) !important; }
 
 /* selos antigos */
 .badge-soft-success { background: rgba(10, 172, 35, .16); color: var(--t-ok); }
 .badge-soft-warning { background: rgba(251, 179, 21, .16); color: var(--t-atencao); }
 .badge-soft-danger { background: rgba(220, 60, 61, .18); color: var(--t-critico); }
-.badge-soft-info, .badge-soft-accent { background: rgba(43, 178, 76, .16); color: var(--t-ok); }
-.icon-circle { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; }
-.hover-bg-light:hover { background: rgba(43, 178, 76, .06) !important; }
+.badge-soft-info { background: rgba(43, 178, 76, .16); color: var(--t-ok); }
 
 /* ---------------------------------------------------------------- componentes do BI */
 .bi-topo { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
@@ -215,7 +212,6 @@ a { text-decoration: none; }
 .bi-conc-lin { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; align-items: center; }
 .bi-conc-lin .bi-grande { font-variant-numeric: tabular-nums; }
 .bi-nota { font-size: .8rem; color: var(--ink-2); line-height: 1.5; }
-.bi-aviso { border-left: 3px solid var(--serio); padding: 8px 10px; background: rgba(241, 138, 89, .08); border-radius: 6px; font-size: .8rem; color: var(--ink-2); }
 .bi-idades { display: flex; flex-direction: column; gap: 9px; }
 .bi-idades .lin { display: grid; grid-template-columns: 96px minmax(0, 1fr) 100px; gap: 10px; align-items: center; font-size: .84rem; }
 .bi-idades .enche { height: 10px; border-radius: 4px; min-width: 3px; }
@@ -288,9 +284,7 @@ a { text-decoration: none; }
 .login-card { width: 100%; max-width: 400px; padding: 28px; background: var(--card); border: 1px solid var(--borda); border-radius: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); }
 
 /* telas antigas que continuam */
-.tendencia-subindo { color: var(--sobe); } .tendencia-caindo { color: var(--desce); } .tendencia-estavel { color: var(--ink-3); }
 .faixa-alerta-danger { border-left: 3px solid var(--critico); } .faixa-alerta-warning { border-left: 3px solid var(--atencao); }
-.gradient-divider { height: 1px; background: var(--borda); border: 0; }
 
 /* previsão dos meses não fechados */
 .bi-prev { display: block; font-size: .7rem; color: var(--ink-3); font-weight: 400; font-style: italic; }

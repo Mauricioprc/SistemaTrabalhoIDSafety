@@ -52,22 +52,6 @@ def _secao(nome):
     return linha, desatualizado, (dados or {}).get(nome), (dados or {}).get('nomes', {})
 
 
-@bp.get('/')
-def diagnostico():
-    """Diagnóstico, Oportunidades e Prospecção viraram o Painel e a tela Em risco."""
-    return redirect(url_for('dashboard.dashboard'))
-
-
-@bp.get('/oportunidades')
-def oportunidades():
-    return redirect(url_for('dashboard.em_risco'))
-
-
-@bp.get('/prospeccao')
-def prospeccao():
-    return redirect(url_for('dashboard.dashboard'))
-
-
 @bp.post('/recalcular')
 def recalcular():
     usuario = exigir('operar').nome

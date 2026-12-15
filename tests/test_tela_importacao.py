@@ -29,7 +29,7 @@ def registro(db, entidade, dias, resultado='ok', acao='importacao'):
 
 def test_ordem_dos_passos():
     assert [f.chave for f in FONTES] == ['empresas', 'vendas', 'curva_abc_grupo', 'retencao', 'propostas']
-    assert [f.chave for f in OUTRAS_FONTES] == ['curva_abc', 'nps']
+    assert [f.chave for f in OUTRAS_FONTES] == ['curva_abc']
 
 
 def test_curvas_abc_exigem_classificacao_todas():
@@ -53,8 +53,8 @@ def test_falha_depois_do_sucesso_aparece(db):
     registro(db, 'retencao', 0, resultado='erro')
     sit = situacao('retencao')
     assert sit.estado == 'em_dia' and sit.falha_em is not None
-    registro(db, 'nps', 0, resultado='erro')
-    assert situacao('nps').estado == 'falhou'
+    registro(db, 'curva_abc', 0, resultado='erro')
+    assert situacao('curva_abc').estado == 'falhou'
 
 
 def test_situacao_dos_pedidos_vem_do_lote_publicado(db):

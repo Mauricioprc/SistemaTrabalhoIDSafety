@@ -4,9 +4,7 @@ def register_blueprints(app):
     from app.routes.cobranca import bp as cobranca_bp
     from app.routes.clientes import bp as clientes_bp
     from app.routes.importacao import bp as importacao_bp
-    from app.routes.tarefas import bp as tarefas_bp
     from app.routes.raizen import bp as raizen_bp
-    from app.routes.radar import bp as radar_bp
     from app.routes.grupos import bp as grupos_bp
     from app.routes.planejamento import bp as planejamento_bp
     from app.routes.precos import bp as precos_bp
@@ -16,9 +14,7 @@ def register_blueprints(app):
     app.register_blueprint(cobranca_bp)
     app.register_blueprint(clientes_bp)
     app.register_blueprint(importacao_bp)
-    app.register_blueprint(tarefas_bp)
     app.register_blueprint(raizen_bp)
-    app.register_blueprint(radar_bp)
     app.register_blueprint(grupos_bp)
     app.register_blueprint(planejamento_bp)
     app.register_blueprint(precos_bp)

@@ -7,7 +7,6 @@ from werkzeug.datastructures import FileStorage
 from app.models import Cliente, Proposta
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.propostas import importar_propostas
-from app.services.radar import cliente_novo, clientes_novos_recentes
 from tests.conftest import cria_cliente, dias_atras
 
 
@@ -102,27 +101,3 @@ def test_import_propostas_cria_atualiza_e_remove(db):
     proposta_1001 = Proposta.query.filter_by(numero_proposta='1001').first()
     assert proposta_1001.valor == 150.0
 
-
-def test_filtro_clientes_novos_respeita_janela_e_data_nula(db):
-    recente_sem_proposta = cria_cliente(db, cnpj='30000000000191', data_cadastro=dias_atras(10))
-    antigo_sem_proposta = cria_cliente(db, cnpj='30000000000272', data_cadastro=dias_atras(90))
-    sem_data_sem_proposta = cria_cliente(db, cnpj='30000000000353', data_cadastro=None)
-    db.session.commit()
-
-    assert cliente_novo(recente_sem_proposta) is True
-    assert cliente_novo(antigo_sem_proposta) is False
-    assert cliente_novo(sem_data_sem_proposta) is False
-
-
-def test_radar_filtra_clientes_novos_corretamente(db):
-    """Mesma checagem acima, mas passando pelo caminho real do Radar
-    (clientes_novos_recentes), não só a função utilitária isolada."""
-    recente_sem_proposta = cria_cliente(db, cnpj='30000000000191', data_cadastro=dias_atras(10))
-    cria_cliente(db, cnpj='30000000000272', data_cadastro=dias_atras(90))   # fora da janela
-    cria_cliente(db, cnpj='30000000000353', data_cadastro=None)             # sem data
-    db.session.commit()
-
-    clientes = Cliente.query.all()
-    novos = clientes_novos_recentes(clientes)
-
-    assert {c.id for c in novos} == {recente_sem_proposta.id}

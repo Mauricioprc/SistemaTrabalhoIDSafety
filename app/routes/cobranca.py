@@ -10,8 +10,7 @@ from app.models import Cliente, Proposta
 from app.models.proposta import STATUS_COBRANCA_VALIDOS
 from app.services.importacao.propostas import RemocaoGrandeDemais, importar_propostas
 from app.services.planejamento.cache import atualizar_apos_importacao
-from app.services.painel_acao import montar_painel, resumo_propostas_paradas
-from app.services.priorizacao import CRITICO_DIAS, recalcular_todos
+from app.services.painel_acao import CRITICO_DIAS, montar_painel, resumo_propostas_paradas
 
 bp = Blueprint('cobranca', __name__)
 
@@ -27,7 +26,6 @@ def processar_propostas(arquivo):
     try:
         resultado = importar_propostas(arquivo, g.usuario.nome, confirmar_remocao=confirmado)
         session.pop('confirmar_remocao_propostas', None)
-        recalcular_todos()
         registrar_importacao('importacao_propostas', entidade='proposta', resumo=(
             f"{resultado['clientes_novos']} clientes novos, {resultado['propostas_novas']} novas, "
             f"{resultado['propostas_atualizadas']} atualizadas, {resultado['propostas_removidas']} removidas"),
@@ -89,7 +87,6 @@ def marcar_status_proposta(id, status):
         p.status_cobranca = status
         p.data_ultima_mudanca_status = datetime.utcnow()
         db.session.commit()
-        recalcular_todos()
         flash(f'Proposta #{p.numero_proposta}: {status}.', 'info')
     return redirect(request.referrer or url_for('cobranca.cobranca'))
 
@@ -110,6 +107,5 @@ def marcar_status_propostas_lote(id, status):
             p.data_ultima_mudanca_status = agora
             atualizadas += 1
     db.session.commit()
-    recalcular_todos()
     flash(f'{atualizadas} proposta(s) marcadas como {status}.', 'info')
     return redirect(request.referrer or url_for('clientes.propostas_cliente', id=id))

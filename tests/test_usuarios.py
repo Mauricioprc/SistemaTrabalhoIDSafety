@@ -1,4 +1,4 @@
-from app.models import Proposta, Tarefa, Usuario
+from app.models import Proposta, Unidade, Usuario
 from tests.conftest import cria_cliente, cria_proposta
 
 
@@ -11,13 +11,13 @@ def test_login_individual(client, db):
     db.session.commit()
     assert usuario.senha_hash != 'senha-sintetica-2'
     assert client.post('/login', data={'usuario': usuario.nome, 'senha': 'senha-sintetica-2'}).status_code == 302
-    assert client.post('/nova_tarefa', data={'titulo': 'Teste'}).status_code == 302
+    assert client.post('/criar_unidade', data={'nome': 'Teste'}).status_code == 302
     assert client.post(f'/proposta/{proposta.id}/status/Ok').status_code == 302
-    assert Tarefa.query.filter_by(titulo='Teste').count() == 1
+    assert Unidade.query.filter_by(nome='Teste').count() == 1
     assert db.session.get(Proposta, proposta.id).status_cobranca == 'Ok'
     usuario.ativo = False
     db.session.commit()
-    assert client.get('/tarefas').location.startswith('/login')
+    assert client.get('/raizen').location.startswith('/login')
 
 
 def test_cli_usuarios_criar_e_politica_de_senha(app, db):

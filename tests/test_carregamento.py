@@ -5,7 +5,7 @@ import pytest
 
 from app import anti_duplo, create_app
 from app.extensions import db as _db
-from app.models import Tarefa, Usuario
+from app.models import Unidade, Usuario
 
 
 @pytest.fixture()
@@ -36,45 +36,45 @@ def _logado(app):
 
 def test_segundo_envio_igual_e_ignorado(app_trava):
     c = _logado(app_trava)
-    dados = {'titulo': 'Ligar para a Suzano', 'prioridade': 'alta'}
-    c.post('/nova_tarefa', data=dados, headers={'Referer': 'http://localhost/tarefas'})
-    r = c.post('/nova_tarefa', data=dados, headers={'Referer': 'http://localhost/tarefas'})
-    assert Tarefa.query.count() == 1
-    assert r.status_code == 302 and r.headers['Location'].endswith('/tarefas')
+    dados = {'nome': 'Unidade Sintética', 'cidade': 'Piracicaba/SP'}
+    c.post('/criar_unidade', data=dados, headers={'Referer': 'http://localhost/raizen'})
+    r = c.post('/criar_unidade', data=dados, headers={'Referer': 'http://localhost/raizen'})
+    assert Unidade.query.count() == 1
+    assert r.status_code == 302 and r.headers['Location'].endswith('/raizen')
     with c.session_transaction() as s:
         assert any('segundo envio foi ignorado' in m for _, m in s['_flashes'])
 
 
 def test_envios_diferentes_passam(app_trava):
     c = _logado(app_trava)
-    c.post('/nova_tarefa', data={'titulo': 'A'})
-    c.post('/nova_tarefa', data={'titulo': 'B'})
-    assert Tarefa.query.count() == 2
+    c.post('/criar_unidade', data={'nome': 'A'})
+    c.post('/criar_unidade', data={'nome': 'B'})
+    assert Unidade.query.count() == 2
 
 
 def test_janela_expira(app_trava, monkeypatch):
     c = _logado(app_trava)
     agora = [1000.0]
     monkeypatch.setattr(anti_duplo.time, 'monotonic', lambda: agora[0])
-    c.post('/nova_tarefa', data={'titulo': 'A'})
+    c.post('/criar_unidade', data={'nome': 'A'})
     agora[0] += 9
-    c.post('/nova_tarefa', data={'titulo': 'A'})
-    assert Tarefa.query.count() == 2
+    c.post('/criar_unidade', data={'nome': 'A'})
+    assert Unidade.query.count() == 2
 
 
 def test_redireciona_para_fora_nunca(app_trava):
     c = _logado(app_trava)
-    c.post('/nova_tarefa', data={'titulo': 'A'})
-    r = c.post('/nova_tarefa', data={'titulo': 'A'}, headers={'Referer': 'https://exemplo.com//mal'})
+    c.post('/criar_unidade', data={'nome': 'A'})
+    r = c.post('/criar_unidade', data={'nome': 'A'}, headers={'Referer': 'https://exemplo.com//mal'})
     assert r.headers['Location'] in ('/', 'http://localhost/')
 
 
 def test_testes_comuns_sem_trava(client, app):
     with client.session_transaction() as s:
         s['usuario_id'] = 1
-    client.post('/nova_tarefa', data={'titulo': 'A'})
-    client.post('/nova_tarefa', data={'titulo': 'A'})
-    assert Tarefa.query.count() == 2
+    client.post('/criar_unidade', data={'nome': 'A'})
+    client.post('/criar_unidade', data={'nome': 'A'})
+    assert Unidade.query.count() == 2
 
 
 def test_script_de_carregamento_nas_telas(client):
