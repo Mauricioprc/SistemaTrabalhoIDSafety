@@ -133,7 +133,7 @@ OUTRAS_FONTES = (
     ),
 )
 
-# Como cada fonte aparece no registro de ações (auditoria).
+# Como cada fonte aparece no registro de importações.
 _ACAO_DA_FONTE = {'propostas': ('importacao_propostas', 'proposta')}
 
 

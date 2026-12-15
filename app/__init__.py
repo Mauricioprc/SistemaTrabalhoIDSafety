@@ -135,7 +135,7 @@ def create_app(config_overrides=None):
     app.jinja_env.filters['moeda'] = formatar_moeda
     app.jinja_env.filters['whatsapp'] = link_whatsapp
 
-    from app import auditoria, models  # noqa: F401 garante que os modelos são registrados no db antes das migrations
+    from app import models  # noqa: F401 garante que os modelos são registrados no db antes das migrations
 
     from app.routes import register_blueprints
     register_blueprints(app)

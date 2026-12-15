@@ -63,7 +63,6 @@
             </nav>
             <nav class="workspace-nav workspace-utilities" aria-label="Sistema">
                 <a class="workspace-link{% if request.endpoint in ['importacao.importacao', 'importacao.lote_vendas', 'dashboard.conferencia'] %} is-current{% endif %}" href="{{ url_for('importacao.importacao') }}" title="Importar relatórios"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><span class="rotulo">Importar relatórios</span></a>
-                <a class="workspace-link{% if request.endpoint == 'auditoria.auditoria' %} is-current{% endif %}" href="{{ url_for('auditoria.auditoria') }}" title="Auditoria"><i class="bi bi-journal-text" aria-hidden="true"></i><span class="rotulo">Auditoria</span></a>
                 <button type="button" class="workspace-link tema-troca" id="tema-troca" title="Trocar entre tema escuro e claro">
                     <i class="bi bi-circle-half" aria-hidden="true"></i><span class="rotulo"><span class="tema-escuro-txt">Tema claro</span><span class="tema-claro-txt">Tema escuro</span></span></button>
                 <a class="workspace-link{% if request.endpoint == 'auth.trocar_senha' %} is-current{% endif %}" href="{{ url_for('auth.trocar_senha') }}" title="Senha"><i class="bi bi-key" aria-hidden="true"></i><span class="rotulo">Senha</span></a>

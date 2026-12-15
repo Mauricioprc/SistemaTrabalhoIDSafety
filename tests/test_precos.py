@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.models import LenteConfirmada, PrecoTabela, RegistroAcao
+from app.models import LenteConfirmada, PrecoTabela
 from app.services import precos as svc
 
 TABELA = {'lentes': [(n, {'SELECT': s, 'PRIME': p}) for n, s, p in svc.LENTES_PADRAO],
@@ -101,8 +101,6 @@ def test_confirmar_lente_e_voltar_para_sugestao(logado, db):
     assert 'confirmada' in html
     logado.post(url, data={'preco': '23000', 'combo': ''})
     assert LenteConfirmada.query.count() == 0
-    acoes = [r.acao for r in RegistroAcao.query.order_by(RegistroAcao.id)]
-    assert acoes == ['lente_confirmada', 'lente_desconfirmada']
     assert logado.get('/precos/cliente/C:999').status_code == 404
 
 
@@ -114,4 +112,3 @@ def test_editar_tabela(logado, db):
     logado.post('/precos/tabela', data={f'p{hd_prime.id}': '225,50'})
     assert PrecoTabela.query.get(hd_prime.id).centavos == 22550
     assert dict(svc.tabela_atual()['lentes'])['All Lux HD']['PRIME'] == 22550
-    assert RegistroAcao.query.filter_by(acao='tabela_precos').count() == 1

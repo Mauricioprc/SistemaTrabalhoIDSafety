@@ -1,7 +1,6 @@
 """Preços: preço praticado por cliente/grupo contra a tabela da ID, com simulador de reajuste."""
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from app.auditoria import registrar
 from app.extensions import db
 from app.models import LenteConfirmada, PrecoTabela
 from app.permissoes import exigir
@@ -73,8 +72,6 @@ def confirmar_lente(entidade):
     if not escolha:
         if atual:
             db.session.delete(atual)
-            registrar('lente_desconfirmada', entidade='lente_confirmada', entidade_id=atual.id,
-                      resumo=f'{entidade} {brl_preco(preco)}: volta para a sugestão')
             db.session.commit()
         return redirect(url_for('precos.detalhe', entidade=entidade))
     validas = {svc.rotulo(c) for c in svc.combinacoes(svc.tabela_atual())}
@@ -87,8 +84,6 @@ def confirmar_lente(entidade):
     atual.lente, atual.tratamento = lente, tratamento or None
     atual.confirmado_por = usuario.nome if usuario else None
     db.session.flush()
-    registrar('lente_confirmada', entidade='lente_confirmada', entidade_id=atual.id,
-              resumo=f'{entidade} {brl_preco(preco)} = {escolha}')
     db.session.commit()
     flash(f'{brl_preco(preco)} confirmado como {escolha}.', 'success')
     return redirect(url_for('precos.detalhe', entidade=entidade))
@@ -121,9 +116,7 @@ def tabela():
                 flash(erro, 'warning')
         else:
             if mudou:
-                registrar('tabela_precos', entidade='preco_tabela', resumo=f'{len(mudou)} preço(s) da tabela alterado(s)',
-                          depois={'mudancas': mudou})
-            db.session.commit()
+                db.session.commit()
             flash('Tabela salva.' if mudou else 'Nada mudou na tabela.', 'success' if mudou else 'info')
         return redirect(url_for('precos.tabela'))
     _garantir_tabela_no_banco()

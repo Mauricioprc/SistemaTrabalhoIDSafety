@@ -1,7 +1,6 @@
 """O /backup envia o arquivo do banco que a URI configurada usa, só para SQLite."""
 import pytest
 
-from app.models import RegistroAcao
 from app.services.backup import arquivo_sqlite_da_uri
 
 
@@ -25,7 +24,6 @@ def test_envia_o_arquivo_da_uri_e_nao_o_raizen_gestao(logado, app, tmp_path):
     assert resposta.status_code == 200
     assert resposta.data == b'conteudo-do-banco-configurado'
     assert 'backup_sistema_' in resposta.headers['Content-Disposition']
-    assert RegistroAcao.query.filter_by(acao='backup', resultado='ok').count() == 1
 
 
 def test_uri_relativa_e_resolvida_na_pasta_instance(logado, app, tmp_path):
@@ -44,8 +42,6 @@ def test_outro_banco_e_recusado_com_mensagem_clara_sem_vazar_credencial(logado, 
     assert resposta.headers.get('Content-Disposition') is None
     assert 'não é SQLite' in texto
     assert 'segredo-sintetico' not in texto
-    registro = RegistroAcao.query.filter_by(acao='backup').one()
-    assert registro.resultado == 'erro' and 'segredo-sintetico' not in (registro.resumo or '')
 
 
 def test_sqlite_em_memoria_e_recusado(logado, app):
@@ -58,7 +54,6 @@ def test_arquivo_inexistente_nao_quebra(logado, app, tmp_path):
     usar_uri(app, f'sqlite:///{(tmp_path / "nao_existe.db").as_posix()}')
     resposta = logado.post('/backup', follow_redirects=True)
     assert 'Banco de dados não encontrado' in resposta.get_data(as_text=True)
-    assert RegistroAcao.query.filter_by(acao='backup', resultado='erro').count() == 1
 
 
 def test_exige_post_csrf_e_login(client, app, tmp_path):

@@ -8,7 +8,6 @@ from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 
-from app.auditoria import registrar
 from app.extensions import db
 from app.permissoes import exigir
 from app.models import Contato, Pedido, Unidade
@@ -121,9 +120,6 @@ def marcar_cobrado(id):
     )
     db.session.commit()
     if atualizados:
-        registrar('alterou', entidade='pedido', entidade_id=id, resumo='Cobrança registrada',
-                  antes={'status': 'Pendente'}, depois={'status': 'Cobrado', 'data_cobranca': data_cobranca})
-        db.session.commit()
         flash('Cobrança registrada.', 'info')
     return redirect(request.referrer or url_for('raizen.raizen'))
 

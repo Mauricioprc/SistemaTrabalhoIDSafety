@@ -1,7 +1,6 @@
 """Premissas editáveis e metas aprovadas (banco). A matemática fica em planejamento/metas.py."""
 from datetime import date, datetime
 
-from app.auditoria import registrar
 from app.extensions import db
 from app.models import MetaAprovada, PremissaMeta
 from app.services.planejamento.base import PropostaPendente, chave_entidade
@@ -50,8 +49,8 @@ def premissas_para_plano():
 
 
 def definir_premissa(chave, cenario, valor, usuario):
-    """Define o valor de uma premissa (vira fonte 'premissa'); valor None a deixa pendente. Audita
-    quem mudou, de quê para quê. Não faz commit."""
+    """Define o valor de uma premissa (vira fonte 'premissa'); valor None a deixa pendente.
+    Não faz commit."""
     if chave not in PREMISSAS or cenario not in CENARIOS:
         raise ValueError('Premissa ou cenário desconhecido.')
     premissa = PremissaMeta.query.filter_by(chave=chave, cenario=cenario).first()
@@ -63,12 +62,8 @@ def definir_premissa(chave, cenario, valor, usuario):
         minimo, maximo = LIMITES[premissa.unidade]
         if not minimo <= valor <= maximo:
             raise ValueError(f'{ROTULOS[chave].capitalize()}: valor fora do intervalo permitido ({minimo:g} a {maximo:g}).')
-    antes = {'valor': premissa.valor, 'fonte': premissa.fonte}
     premissa.valor, premissa.fonte = valor, 'premissa'
     premissa.atualizado_por, premissa.atualizado_em = usuario, datetime.utcnow()
-    registrar('alterou_premissa_meta', entidade='premissa_meta', entidade_id=premissa.id, usuario=usuario,
-              resumo=f'Premissa "{ROTULOS[chave]}" ({cenario}) definida', antes=antes,
-              depois={'valor': valor, 'fonte': 'premissa'})
     return premissa
 
 
@@ -76,12 +71,8 @@ def voltar_ao_historico(chave, cenario, usuario):
     premissa = PremissaMeta.query.filter_by(chave=chave, cenario=cenario).first()
     if premissa is None or PREMISSAS[chave][1] != 'historico':
         raise ValueError('Esta premissa não tem referência histórica.')
-    antes = {'valor': premissa.valor, 'fonte': premissa.fonte}
     premissa.fonte, premissa.valor = 'historico', premissa.referencia_historica
     premissa.atualizado_por, premissa.atualizado_em = usuario, datetime.utcnow()
-    registrar('alterou_premissa_meta', entidade='premissa_meta', entidade_id=premissa.id, usuario=usuario,
-              resumo=f'Premissa "{ROTULOS[chave]}" ({cenario}) volta ao histórico', antes=antes,
-              depois={'valor': premissa.valor, 'fonte': 'historico'})
     return premissa
 
 
@@ -127,10 +118,6 @@ def aprovar_meta(plano, cenario, usuario, permitir_pendentes=False):
                         dados=_para_json(plano_cenario, plano) | {'versao': ultima + 1})
     db.session.add(meta)
     db.session.flush()
-    registrar('aprovou_meta', entidade='meta_aprovada', entidade_id=meta.id, usuario=usuario,
-              resumo=f'Meta {ano} ({cenario}) aprovada, versão {meta.versao}',
-              depois={'meta_total_centavos': meta.meta_total_centavos, 'pendencias': plano_cenario['pendencias'],
-                      'versao': meta.versao})
     return meta
 
 

@@ -39,12 +39,3 @@ app = create_app({'SQLALCHEMY_DATABASE_URI': f'sqlite:///{copia.as_posix()}'})
 with app.app_context():
     upgrade(directory=str(raiz / 'migrations'))
 resumo('Depois')
-con = sqlite3.connect(copia)
-con.execute("insert into registro_acao (usuario, momento, acao, resultado) values ('teste', '2026-01-01', 'teste', 'ok')")
-try:
-    con.execute('delete from registro_acao')
-    print('ATENÇÃO: a trava de auditoria NÃO bloqueou o delete.')
-except sqlite3.DatabaseError:
-    print('Trava de auditoria OK (delete bloqueado).')
-con.rollback()
-con.close()

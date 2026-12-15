@@ -15,7 +15,7 @@
         {% if m.descricao %}<div class="small">{{ m.descricao }}</div>{% endif %}
         <div class="small text-muted">{{ m.responsavel or 'sem responsável' }}</div>
         <details class="mt-1"><summary class="small">Editar</summary>{% include 'planejamento/_form_marco.html' %}
-            <form method="post" action="{{ url_for('planejamento.marco_excluir', marco_id=m.id) }}" onsubmit="return confirm('Excluir este marco? Fica registrado na Auditoria.')">
+            <form method="post" action="{{ url_for('planejamento.marco_excluir', marco_id=m.id) }}" onsubmit="return confirm('Excluir este marco?')">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Excluir</button></form></details>
     </div>
     {% else %}<div class="small text-muted">Sem marcos.</div>{% endfor %}

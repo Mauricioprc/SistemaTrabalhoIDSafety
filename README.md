@@ -105,15 +105,12 @@ CSV de pedidos aprovados. O relatório do lote informa erros por linha, diferen�
 entre o cabeçalho e os itens com IPI e pedidos previamente conhecidos que ficaram
 ausentes no intervalo. O reenvio de um CSV já publicado abre o lote original.
 
-## Usuários, permissões e auditoria
+## Usuários e permissões
 
-- Todo usuário ativo tem os mesmos poderes (ver, operar, importar, excluir, backup, auditoria). Não há papéis.
+- Todo usuário ativo tem os mesmos poderes (ver, operar, importar, excluir, backup). Não há papéis.
   A decisão fica em um único lugar: `app/permissoes.py`.
-- Cada ação fica em `registro_acao` (tela **Auditoria**): quem, quando, o quê, antes/depois. O registro é somente
-  de acréscimo (bloqueado no ORM e por triggers do SQLite). Senhas, e-mails e telefones nunca são gravados.
-  Exclusões de tarefas e propostas podem ser restauradas pela própria tela.
-- Só são auditadas alterações feitas dentro do sistema (requisição autenticada); comandos de terminal (`flask ...`)
-  e acesso direto ao arquivo do banco não passam por essa trava.
+- Não há auditoria. A tabela `registro_acao` guarda só as importações de relatórios, para a tela de
+  Importação mostrar quando cada relatório foi importado, por quem e se a última tentativa falhou.
 - Política de senha: com letras e números, sem o nome do usuário e fora de listas de senhas comuns.
 
 Comandos (use `flask --app run.py`):
@@ -134,4 +131,4 @@ Migração de uma instalação existente (faça **antes** uma cópia do `.db`):
 3. `flask --app run.py segmentos carregar-dicionario`, depois revise as propostas em Importação > Segmentos.
 4. Depois de confirmar o login, remova `AUTH_USER`/`AUTH_PASSWORD` do ambiente.
 
-O backup (`Backup` no menu) agora é um POST com confirmação e fica registrado na auditoria.
+O backup (`Backup` no menu) agora é um POST com confirmação.
