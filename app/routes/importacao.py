@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from app.auditoria import registrar, sem_detalhe
+from app.registro_importacao import registrar_importacao
 from app.extensions import db
 from app.permissoes import exigir
 from app.models import Cliente, ClasseABC, LoteImportacao, RazaoSocialAlias
@@ -74,15 +74,14 @@ def importar(fonte):
         if fonte in ('curva_abc', 'curva_abc_grupo'):
             inicio, fim = _periodo_formulario()
             importador = ImportadorClasse(janela_inicio=inicio, janela_fim=fim)
-        with sem_detalhe():
-            resultado = importador.processar(arquivo)
-            registrar('importacao', entidade=fonte, resumo=(
-                f'{nome_fonte}: {resultado.total_linhas} linha(s), {resultado.sucesso} ok, '
-                f'{resultado.qtd_erros} erro(s)'),
-                depois={'arquivo': arquivo.filename, 'linhas': resultado.total_linhas,
-                        'sucesso': resultado.sucesso, 'erros': resultado.qtd_erros})
-            db.session.commit()
-            recalcular_todos()
+        resultado = importador.processar(arquivo)
+        registrar_importacao('importacao', entidade=fonte, resumo=(
+            f'{nome_fonte}: {resultado.total_linhas} linha(s), {resultado.sucesso} ok, '
+            f'{resultado.qtd_erros} erro(s)'),
+            depois={'arquivo': arquivo.filename, 'linhas': resultado.total_linhas,
+                    'sucesso': resultado.sucesso, 'erros': resultado.qtd_erros})
+        db.session.commit()
+        recalcular_todos()
         if fonte in FONTES_DO_PLANEJAMENTO:
             _avisar_planejamento()
 
@@ -100,7 +99,7 @@ def importar(fonte):
             flash(f'Linha {linha_num}: {", ".join(erros)}', 'danger')
     except Exception as e:
         db.session.rollback()
-        registrar('importacao', entidade=fonte, resumo=f'Falha ao importar {nome_fonte}', resultado='erro')
+        registrar_importacao('importacao', entidade=fonte, resumo=f'Falha ao importar {nome_fonte}', resultado='erro')
         db.session.commit()
         flash(f'Erro ao importar {nome_fonte}: {str(e)}', 'danger')
 
@@ -134,9 +133,6 @@ def resolver_alias(alias_id):
             classe_abc.percentual_individual = alias.percentual_individual_pendente
             classe_abc.percentual_acumulado = alias.percentual_acumulado_pendente
 
-        registrar('resolveu_alias', entidade='razao_social_alias', entidade_id=alias.id,
-                  resumo='Razão social associada manualmente a um cliente',
-                  depois={'cliente_id': alias.cliente_id})
         db.session.commit()
         recalcular_todos()
         flash(f'"{alias.razao_social_planilha}" associado ao cliente selecionado.', 'success')
@@ -171,11 +167,11 @@ def importar_pedidos_venda():
             inicio, fim = cobertura_por_ano(arquivo)
         lote, duplicado = importar_vendas(arquivo, inicio, fim, g.usuario.nome)
     except ValueError as erro:
-        registrar('importacao_vendas', entidade='lote_importacao', resumo=str(erro), resultado='erro')
+        registrar_importacao('importacao_vendas', entidade='lote_importacao', resumo=str(erro), resultado='erro')
         db.session.commit()
         flash(str(erro), 'danger')
         return redirect(url_for('importacao.importacao'))
-    registrar('importacao_vendas', entidade='lote_importacao', entidade_id=lote.id,
+    registrar_importacao('importacao_vendas', entidade='lote_importacao', entidade_id=lote.id,
               resumo=f'Lote {lote.id} {lote.status}' + (' (arquivo já publicado)' if duplicado else ''),
               depois={'arquivo': arquivo.filename, 'pedidos': lote.qtd_pedidos, 'status': lote.status,
                       'duplicado': duplicado, 'erros': len(lote.erros or [])})
@@ -206,8 +202,6 @@ def remover_ano_vendas(ano):
         flash(f'Para remover, digite {ano} no campo de confirmação.', 'warning')
         return redirect(url_for('importacao.confirmar_remocao_ano', ano=ano))
     resultado = remover_ano(ano)
-    registrar('remocao_vendas_ano', entidade='lote_importacao', entidade_id=','.join(map(str, resultado['lotes_removidos'])) or None,
-              resumo=f'Pedidos de {ano} removidos ({resultado["pedidos"]} pedidos)', antes=resultado)
     db.session.commit()
     _avisar_planejamento()
     flash(f'Pedidos de {ano} removidos: {resultado["pedidos"]} pedidos. Para trazer de volta, importe o arquivo de {ano} de novo.',
@@ -227,8 +221,6 @@ def validar_cliente_venda(cliente_id):
     cliente = db.get_or_404(Cliente, cliente_id)
     if cliente.cadastro_pendente:
         cliente.cadastro_validado_em = datetime.utcnow()
-        registrar('validou_cadastro', entidade='cliente', entidade_id=cliente.id,
-                  resumo='Cadastro criado por pedido validado')
         db.session.commit()
         recalcular_todos()
     return redirect(url_for('importacao.importacao'))

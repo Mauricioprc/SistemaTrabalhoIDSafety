@@ -3,7 +3,7 @@ from datetime import datetime
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
 from sqlalchemy.orm import selectinload
 
-from app.auditoria import registrar
+from app.registro_importacao import registrar_importacao
 from app.extensions import db
 from app.permissoes import exigir
 from app.models import Cliente, Proposta
@@ -28,7 +28,7 @@ def processar_propostas(arquivo):
         resultado = importar_propostas(arquivo, g.usuario.nome, confirmar_remocao=confirmado)
         session.pop('confirmar_remocao_propostas', None)
         recalcular_todos()
-        registrar('importacao_propostas', entidade='proposta', resumo=(
+        registrar_importacao('importacao_propostas', entidade='proposta', resumo=(
             f"{resultado['clientes_novos']} clientes novos, {resultado['propostas_novas']} novas, "
             f"{resultado['propostas_atualizadas']} atualizadas, {resultado['propostas_removidas']} removidas"),
             depois={k: resultado[k] for k in ('clientes_novos', 'propostas_novas',
@@ -49,7 +49,7 @@ def processar_propostas(arquivo):
               '"Confirmo" e importe de novo.', 'warning')
     except Exception as e:
         db.session.rollback()
-        registrar('importacao_propostas', entidade='proposta', resultado='erro',
+        registrar_importacao('importacao_propostas', entidade='proposta', resultado='erro',
                   resumo=f'Falha ao importar propostas: {type(e).__name__}')
         db.session.commit()
         flash(f'Erro: {str(e)}', 'danger')

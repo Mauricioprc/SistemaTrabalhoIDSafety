@@ -22,7 +22,7 @@ class PlanejamentoCache(db.Model):
 
 class PlanoCliente(db.Model):
     """Ação planejada para um cliente (grupo) no ano do plano. `entidade` é a chave textual
-    ('G:12' grupo, 'C:7' cliente sem grupo). Toda criação, edição e exclusão é auditada."""
+    ('G:12' grupo, 'C:7' cliente sem grupo)."""
     __tablename__ = 'plano_cliente'
 
     id = db.Column(db.Integer, primary_key=True)
@@ -40,7 +40,7 @@ class PlanoCliente(db.Model):
 
 
 class CronogramaItem(db.Model):
-    """Marco do cronograma anual (um mês). Toda criação, edição e exclusão é auditada."""
+    """Marco do cronograma anual (um mês)."""
     __tablename__ = 'cronograma_item'
 
     id = db.Column(db.Integer, primary_key=True)

@@ -1,8 +1,8 @@
-from app.models import RegistroAcao, Tarefa, Usuario
+from app.models import Proposta, Tarefa, Usuario
 from tests.conftest import cria_cliente, cria_proposta
 
 
-def test_login_individual_e_auditoria(client, db):
+def test_login_individual(client, db):
     usuario = Usuario(nome='comercial')
     usuario.definir_senha('senha-sintetica-2')
     cliente = cria_cliente(db, '00000000000')
@@ -13,12 +13,8 @@ def test_login_individual_e_auditoria(client, db):
     assert client.post('/login', data={'usuario': usuario.nome, 'senha': 'senha-sintetica-2'}).status_code == 302
     assert client.post('/nova_tarefa', data={'titulo': 'Teste'}).status_code == 302
     assert client.post(f'/proposta/{proposta.id}/status/Ok').status_code == 302
-    registros = RegistroAcao.query.filter(RegistroAcao.usuario == 'comercial').order_by(RegistroAcao.id).all()
-    resumo = [(r.acao, r.entidade) for r in registros]
-    assert ('login', None) in resumo or any(r.acao == 'login' for r in registros)
-    assert ('criou', 'tarefa') in resumo
-    assert ('alterou', 'proposta') in resumo
-    assert all(r.usuario_id == usuario.id for r in registros)
+    assert Tarefa.query.filter_by(titulo='Teste').count() == 1
+    assert db.session.get(Proposta, proposta.id).status_cobranca == 'Ok'
     usuario.ativo = False
     db.session.commit()
     assert client.get('/tarefas').location.startswith('/login')

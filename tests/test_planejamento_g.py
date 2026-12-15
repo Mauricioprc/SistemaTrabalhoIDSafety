@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from app.models import MetaAprovada, PremissaMeta, RegistroAcao
+from app.models import MetaAprovada, PremissaMeta
 from app.services.metas_premissas import (_para_json, aprovar_meta, atualizar_referencias, definir_premissa,
                                           garantir_premissas, meta_vigente, voltar_ao_historico)
 from app.services.planejamento.base import Pedido, corte_padrao
@@ -235,15 +235,12 @@ def test_atualizar_referencias_preenche_historicas_e_respeita_premissa_do_usuari
     assert perda['realista'].valor == pytest.approx((0.2 + 2 / 3) / 2) and perda['realista'].fonte == 'historico'
 
 
-def test_editar_premissa_audita_quem_mudou_de_que_para_que(app, db):
+def test_editar_premissa_guarda_quem_mudou_por_ultimo(app, db):
     definir_premissa('reajuste', 'realista', 0.06, 'Maurício')
     definir_premissa('reajuste', 'realista', 0.08, 'Gutierre')
     db.session.commit()
     premissa = PremissaMeta.query.filter_by(chave='reajuste', cenario='realista').one()
     assert premissa.valor == 0.08 and premissa.atualizado_por == 'Gutierre' and premissa.fonte == 'premissa'
-    registros = RegistroAcao.query.filter_by(acao='alterou_premissa_meta').order_by(RegistroAcao.id).all()
-    assert [(r.usuario, r.antes['valor'], r.depois['valor']) for r in registros] == [
-        ('Maurício', None, 0.06), ('Gutierre', 0.06, 0.08)]
 
 
 @pytest.mark.parametrize('chave,cenario,valor', [('reajuste', 'realista', 1.5), ('reajuste', 'realista', -0.1),
@@ -252,7 +249,7 @@ def test_editar_premissa_audita_quem_mudou_de_que_para_que(app, db):
 def test_premissa_invalida_e_recusada_sem_gravar(app, db, chave, cenario, valor):
     with pytest.raises(ValueError):
         definir_premissa(chave, cenario, valor, 'Maurício')
-    assert RegistroAcao.query.filter_by(acao='alterou_premissa_meta').count() == 0
+    assert PremissaMeta.query.filter(PremissaMeta.atualizado_por.isnot(None)).count() == 0
 
 
 # ---------------------------------------------------------------- aprovação versionada
@@ -269,7 +266,7 @@ def test_aprovar_recusa_com_pendencia_e_versiona(app, db):
     assert (piso.versao, v2.versao, v3.versao) == (1, 2, 1)
     assert meta_vigente(2027, 'realista').id == v2.id and meta_vigente(2027, 'agressivo') is None
     assert v2.meta_total_centavos == 1812238 and v2.aprovada_por == 'Gutierre'
-    assert RegistroAcao.query.filter_by(acao='aprovou_meta').count() == 3
+    assert MetaAprovada.query.count() == 3
     assert piso.dados['pendencias'] == ['reajuste']
 
 

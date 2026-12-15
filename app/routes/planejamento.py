@@ -1,9 +1,8 @@
-"""Planejamento comercial: telas de leitura (métricas pré-calculadas na importação) e edição auditada."""
+"""Planejamento comercial: telas de leitura (métricas pré-calculadas na importação) e edição."""
 from datetime import date
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from app.auditoria import registrar
 from app.extensions import db
 from app.models import CronogramaItem, MetaAprovada, PlanoCliente, PremissaMeta
 from app.permissoes import exigir
@@ -77,8 +76,6 @@ def recalcular():
         db.session.rollback()
         flash(f'Não foi possível recalcular: {type(erro).__name__}.', 'danger')
         return redirect(request.referrer or url_for('dashboard.dashboard'))
-    registrar('recalculou_planejamento', entidade='planejamento_cache', usuario=usuario,
-              resumo='Métricas do planejamento recalculadas' if linha else 'Sem pedidos para calcular')
     db.session.commit()
     flash('Métricas recalculadas.' if linha else 'Não há pedidos importados para calcular.', 'success' if linha else 'warning')
     return redirect(request.referrer or url_for('dashboard.dashboard'))

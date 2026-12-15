@@ -2,7 +2,6 @@
 import re
 from datetime import date, datetime
 
-from app.auditoria import registrar
 from app.extensions import db
 from app.models import CronogramaItem, PlanoCliente
 from app.models.planejamento import STATUS_ACAO, TIPOS_ACAO
@@ -34,15 +33,6 @@ def _prazo(valor):
         raise ValueError('Prazo inválido (use o formato AAAA-MM-DD).') from None
 
 
-def _estado(objeto, campos):
-    return {c: (getattr(objeto, c).isoformat() if hasattr(getattr(objeto, c), 'isoformat') else getattr(objeto, c))
-            for c in campos}
-
-
-CAMPOS_ACAO = ('entidade', 'tipo', 'descricao', 'responsavel', 'prazo', 'status')
-CAMPOS_MARCO = ('mes', 'titulo', 'descricao', 'responsavel', 'status')
-
-
 def _dados_acao(form, entidade_fixa=None):
     entidade = entidade_fixa or (form.get('entidade') or '').strip()
     if not PADRAO_ENTIDADE.match(entidade) or entidade not in nomes_das([entidade]):
@@ -60,8 +50,6 @@ def criar_acao(form, ano, usuario):
     acao = PlanoCliente(ano=ano, criado_por=usuario, **dados)
     db.session.add(acao)
     db.session.flush()
-    registrar('criou_acao_plano', entidade='plano_cliente', entidade_id=acao.id, usuario=usuario,
-              resumo=f'Ação de plano criada para {dados["entidade"]} ({dados["tipo"]})', depois=_estado(acao, CAMPOS_ACAO))
     return acao
 
 
@@ -69,12 +57,9 @@ def atualizar_acao(acao_id, form, usuario):
     acao = db.session.get(PlanoCliente, acao_id)
     if acao is None:
         raise LookupError('Ação não encontrada.')
-    antes = _estado(acao, CAMPOS_ACAO)
     for campo, valor in _dados_acao(form, entidade_fixa=acao.entidade).items():
         setattr(acao, campo, valor)
     acao.atualizado_por, acao.atualizado_em = usuario, datetime.utcnow()
-    registrar('alterou_acao_plano', entidade='plano_cliente', entidade_id=acao.id, usuario=usuario,
-              resumo=f'Ação de plano {acao.id} alterada', antes=antes, depois=_estado(acao, CAMPOS_ACAO))
     return acao
 
 
@@ -82,8 +67,6 @@ def excluir_acao(acao_id, usuario):
     acao = db.session.get(PlanoCliente, acao_id)
     if acao is None:
         raise LookupError('Ação não encontrada.')
-    registrar('excluiu_acao_plano', entidade='plano_cliente', entidade_id=acao.id, usuario=usuario,
-              resumo=f'Ação de plano {acao.id} excluída', antes=_estado(acao, CAMPOS_ACAO))
     db.session.delete(acao)
 
 
@@ -105,8 +88,6 @@ def criar_marco(form, ano, usuario):
     marco = CronogramaItem(ano=ano, criado_por=usuario, **dados)
     db.session.add(marco)
     db.session.flush()
-    registrar('criou_marco_cronograma', entidade='cronograma_item', entidade_id=marco.id, usuario=usuario,
-              resumo=f'Marco "{dados["titulo"][:80]}" criado ({dados["mes"]:02d}/{ano})', depois=_estado(marco, CAMPOS_MARCO))
     return marco
 
 
@@ -114,12 +95,9 @@ def atualizar_marco(marco_id, form, usuario):
     marco = db.session.get(CronogramaItem, marco_id)
     if marco is None:
         raise LookupError('Marco não encontrado.')
-    antes = _estado(marco, CAMPOS_MARCO)
     for campo, valor in _dados_marco(form).items():
         setattr(marco, campo, valor)
     marco.atualizado_por, marco.atualizado_em = usuario, datetime.utcnow()
-    registrar('alterou_marco_cronograma', entidade='cronograma_item', entidade_id=marco.id, usuario=usuario,
-              resumo=f'Marco {marco.id} alterado', antes=antes, depois=_estado(marco, CAMPOS_MARCO))
     return marco
 
 
@@ -127,6 +105,4 @@ def excluir_marco(marco_id, usuario):
     marco = db.session.get(CronogramaItem, marco_id)
     if marco is None:
         raise LookupError('Marco não encontrado.')
-    registrar('excluiu_marco_cronograma', entidade='cronograma_item', entidade_id=marco.id, usuario=usuario,
-              resumo=f'Marco {marco.id} excluído', antes=_estado(marco, CAMPOS_MARCO))
     db.session.delete(marco)

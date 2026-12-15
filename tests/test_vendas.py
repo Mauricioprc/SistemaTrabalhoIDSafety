@@ -203,7 +203,7 @@ def test_cliente_de_venda_fica_fora_ate_validacao(db):
 
 
 def test_remover_ano_apaga_so_aquele_ano_e_deixa_reimportar(client, db):
-    from app.models import PedidoVendaItem, RegistroAcao
+    from app.models import PedidoVendaItem
 
     with client.session_transaction() as sessao:
         sessao['usuario_id'] = 1
@@ -224,7 +224,6 @@ def test_remover_ano_apaga_so_aquele_ano_e_deixa_reimportar(client, db):
     assert PedidoVendaItem.query.count() == 1
     status = {l.nome_arquivo: l.status for l in LoteImportacao.query}
     assert status == {'2025.csv': 'removido', '2026.csv': 'publicado'}
-    assert RegistroAcao.query.filter_by(acao='remocao_vendas_ano').count() == 1
 
     # O mesmo arquivo pode ser importado de novo (não é tratado como "já publicado").
     client.post('/importacao/vendas', data={'arquivo': (arquivo(*conteudo_2025).stream, '2025.csv')})
