@@ -1,4 +1,5 @@
 """Planejamento comercial: telas de leitura (métricas pré-calculadas na importação) e edição."""
+import re
 from datetime import date
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
@@ -261,6 +262,9 @@ def acao_nova():
     except ValueError as erro:
         db.session.rollback()
         flash(str(erro), 'danger')
+    voltar = request.form.get('voltar', '')
+    if re.fullmatch(r'/ficha/[GC]:\d+#acoes', voltar):  # veio da ficha do cliente: volta para ela
+        return redirect(voltar)
     return _voltar('planejamento.plano_clientes', '#' + request.form.get('entidade', '').replace(':', '-'))
 
 

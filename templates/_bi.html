@@ -20,8 +20,8 @@
 
 {% macro nome_entidade(chave, nomes) -%}
 {%- set tipo, _, id = chave.partition(':') -%}
-{%- if tipo == 'C' and id -%}<a href="{{ url_for('clientes.detalhe_cliente', id=id) }}">{{ nomes.get(chave, 'Cliente ' ~ id) }}</a>
-{%- elif tipo == 'G' and id -%}<a href="{{ url_for('clientes.lista', nivel='cnpj', grupo=chave) }}">{{ nomes.get(chave, 'Grupo ' ~ id) }}</a>
+{%- if tipo == 'C' and id -%}<a href="{{ url_for('clientes.ficha', entidade=chave) }}">{{ nomes.get(chave, 'Cliente ' ~ id) }}</a>
+{%- elif tipo == 'G' and id -%}<a href="{{ url_for('clientes.ficha', entidade=chave) }}">{{ nomes.get(chave, 'Grupo ' ~ id) }}</a>
 {%- else -%}{{ nomes.get(chave, '—') }}{%- endif -%}
 {%- endmacro %}
 
