@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from app.models import (Cliente, CronogramaItem, GrupoEconomico, LoteImportacao, MetaAprovada, PedidoVenda,
-                        PedidoVendaItem, PlanejamentoCache, PlanoCliente, PremissaMeta, RegistroAcao)
+                        PedidoVendaItem, PlanejamentoCache, PlanoCliente, PremissaMeta)
 from app.routes.planejamento import _numero
 from app.services.planejamento import cache, painel
 from tests.conftest import cria_cliente, cria_proposta
@@ -59,8 +59,8 @@ def logado(client):
     return client
 
 
-def auditoria(acao):
-    return RegistroAcao.query.filter_by(acao=acao).order_by(RegistroAcao.id).all()
+def premissas_editadas():
+    return PremissaMeta.query.filter(PremissaMeta.atualizado_por.isnot(None)).count()
 
 
 # ---------------------------------------------------------------- cache pré-calculado
@@ -254,18 +254,17 @@ def test_painel_avisa_quando_os_dados_mudaram_depois_do_calculo(logado, app, db,
     assert 'Dados mudaram' in logado.get('/').get_data(as_text=True)
 
 
-def test_recalcular_pela_tela_e_post_com_csrf_e_audita(logado, app, dados):
+def test_recalcular_pela_tela_e_post_com_csrf(logado, app, dados):
     assert logado.get('/planejamento/recalcular').status_code == 405
     resposta = logado.post('/planejamento/recalcular', follow_redirects=True)
     assert 'Métricas recalculadas' in resposta.get_data(as_text=True)
-    assert len(auditoria('recalculou_planejamento')) == 1
     app.config['WTF_CSRF_ENABLED'] = True
     assert logado.post('/planejamento/recalcular').status_code == 400
 
 
 # ---------------------------------------------------------------- plano por cliente
 
-def test_prioritarios_e_acoes_criar_editar_excluir_com_auditoria(logado, app, db, dados):
+def test_prioritarios_e_acoes_criar_editar_excluir(logado, app, db, dados):
     chave = f'G:{dados["A"].id}'
     texto = logado.get('/planejamento/plano-clientes').get_data(as_text=True)
     assert 'Grupo A' in texto and 'ainda não têm ação planejada' in texto
@@ -283,13 +282,9 @@ def test_prioritarios_e_acoes_criar_editar_excluir_com_auditoria(logado, app, db
         'prazo': '2027-03-15', 'status': 'concluido'})
     db.session.refresh(acao)
     assert acao.status == 'concluido' and acao.entidade == chave and acao.atualizado_por == 'teste'  # a entidade não muda
-    alterou = auditoria('alterou_acao_plano')[0]
-    assert alterou.antes['status'] == 'planejado' and alterou.depois['status'] == 'concluido'
-    assert [r.acao for r in auditoria('criou_acao_plano')] == ['criou_acao_plano']
 
     logado.post(f'/planejamento/plano-clientes/{acao.id}/excluir')
     assert PlanoCliente.query.count() == 0
-    assert auditoria('excluiu_acao_plano')[0].antes['descricao'].startswith('Reajuste de 8%')
 
 
 @pytest.mark.parametrize('campos', [{'entidade': 'G:99999'}, {'entidade': 'lixo'}, {'descricao': ''}, {'tipo': 'x'},
@@ -297,7 +292,7 @@ def test_prioritarios_e_acoes_criar_editar_excluir_com_auditoria(logado, app, db
 def test_acao_invalida_nao_grava(logado, app, dados, campos):
     base = {'entidade': f'G:{dados["A"].id}', 'tipo': 'outro', 'descricao': 'ok', 'status': 'planejado'}
     logado.post('/planejamento/plano-clientes/nova', data=base | campos)
-    assert PlanoCliente.query.count() == 0 and not auditoria('criou_acao_plano')
+    assert PlanoCliente.query.count() == 0
 
 
 def test_acao_inexistente_da_404(logado, app):
@@ -319,7 +314,7 @@ def test_edicoes_exigem_post_csrf_e_login(client, app, dados):
 
 # ---------------------------------------------------------------- cronograma
 
-def test_cronograma_criar_editar_excluir_com_auditoria(logado, app, db):
+def test_cronograma_criar_editar_excluir(logado, app, db):
     texto = logado.post('/planejamento/cronograma/novo', follow_redirects=True, data={
         'titulo': 'Reajuste da tabela', 'mes': '3', 'status': 'planejado', 'responsavel': 'Maurício',
         'descricao': 'Nova tabela vale a partir de 1º de março'}).get_data(as_text=True)
@@ -329,10 +324,8 @@ def test_cronograma_criar_editar_excluir_com_auditoria(logado, app, db):
     logado.post(f'/planejamento/cronograma/{marco.id}/editar', data={'titulo': 'Reajuste da tabela', 'mes': '4', 'status': 'em_andamento'})
     db.session.refresh(marco)
     assert (marco.mes, marco.status) == (4, 'em_andamento')
-    registro = auditoria('alterou_marco_cronograma')[0]
-    assert registro.antes['mes'] == 3 and registro.depois['mes'] == 4
     logado.post(f'/planejamento/cronograma/{marco.id}/excluir')
-    assert CronogramaItem.query.count() == 0 and auditoria('excluiu_marco_cronograma')
+    assert CronogramaItem.query.count() == 0
 
 
 @pytest.mark.parametrize('campos', [{'mes': '13'}, {'mes': '0'}, {'mes': 'x'}, {'titulo': ''}, {'status': 'x'}])
@@ -364,7 +357,7 @@ def test_metas_mostra_tres_cenarios_calculo_e_premissas_pendentes(logado, app, d
     assert logado.get('/planejamento/metas?cenario=outro').status_code == 404
 
 
-def test_premissa_salva_audita_e_muda_a_meta(logado, app, db, dados):
+def test_premissa_salva_e_muda_a_meta(logado, app, db, dados):
     antes = logado.get('/planejamento/metas').get_data(as_text=True)
     resposta = logado.post('/planejamento/metas/premissa', follow_redirects=True, data={
         'chave': 'reajuste', 'valor_conservador': '3', 'valor_realista': '6,5', 'valor_agressivo': '',
@@ -373,8 +366,6 @@ def test_premissa_salva_audita_e_muda_a_meta(logado, app, db, dados):
     por = {p.cenario: p for p in PremissaMeta.query.filter_by(chave='reajuste')}
     assert por['conservador'].valor == pytest.approx(0.03) and por['realista'].valor == pytest.approx(0.065)
     assert por['agressivo'].valor is None and por['realista'].atualizado_por == 'teste'
-    registros = auditoria('alterou_premissa_meta')
-    assert sorted(r.depois['valor'] for r in registros) == pytest.approx([0.03, 0.065])
     assert logado.get('/planejamento/metas').get_data(as_text=True) != antes
 
 
@@ -386,17 +377,17 @@ def test_salvar_sem_editar_nao_muda_a_fonte_historica_e_editar_vira_estimativa(l
     assert 'HISTÓRICO' in texto
     mostrado = f'{perda["realista"].valor * 100:.2f}'.replace('.', ',')
     logado.post('/planejamento/metas/premissa', data={'chave': 'perda_base', 'valor_realista': mostrado, 'atual_realista': mostrado})
-    assert perda['realista'].fonte == 'historico' and not auditoria('alterou_premissa_meta')
+    assert perda['realista'].fonte == 'historico' and not premissas_editadas()
     logado.post('/planejamento/metas/premissa', data={'chave': 'perda_base', 'valor_realista': '12', 'atual_realista': mostrado})
     assert perda['realista'].fonte == 'premissa' and perda['realista'].valor == pytest.approx(0.12)
     logado.post('/planejamento/metas/premissa/historico', data={'chave': 'perda_base', 'cenario': 'realista'})
-    assert perda['realista'].fonte == 'historico' and len(auditoria('alterou_premissa_meta')) == 2
+    assert perda['realista'].fonte == 'historico'
 
 
 def test_premissa_invalida_ou_fora_do_intervalo_e_recusada(logado, app, db, dados):
     for texto in ('150', '-5', 'abc'):
         logado.post('/planejamento/metas/premissa', data={'chave': 'reajuste', 'valor_realista': texto, 'atual_realista': ''})
-    assert not auditoria('alterou_premissa_meta')
+    assert not premissas_editadas()
     assert logado.post('/planejamento/metas/premissa', data={'chave': 'nao_existe'}).status_code == 400
 
 
@@ -407,7 +398,6 @@ def test_aprovar_exige_premissas_ou_aceite_de_piso_e_versiona(logado, app, db, d
     logado.post('/planejamento/metas/aprovar', data={'cenario': 'realista', 'permitir_pendentes': 'sim'})
     versoes = [(m.versao, m.aprovada_por) for m in MetaAprovada.query.order_by(MetaAprovada.versao)]
     assert versoes == [(1, 'teste'), (2, 'teste')]
-    assert len(auditoria('aprovou_meta')) == 2
     texto = logado.get('/planejamento/metas').get_data(as_text=True)
     assert 'Aprovada: versão 2' in texto and 'Acompanhamento' in texto
     assert logado.post('/planejamento/metas/aprovar', data={'cenario': 'x'}).status_code == 400

@@ -19,8 +19,6 @@ def validar_csrf():
     esperado = session.get('csrf_token')
     recebido = request.form.get('csrf_token') or request.headers.get('X-CSRF-Token', '')
     if esperado is None or not compare_digest(esperado.encode(), recebido.encode()):
-        from app.auditoria import registrar_agora
-        registrar_agora('csrf_invalido', resumo=request.path, resultado='negado')
         abort(400, 'Token CSRF ausente ou inválido.')
 
 

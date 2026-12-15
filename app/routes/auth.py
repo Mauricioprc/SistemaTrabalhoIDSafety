@@ -12,7 +12,6 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from app.extensions import db
 from app.models import Usuario
 from app.models.usuario import TentativaLogin
-from app.auditoria import registrar, registrar_agora
 from app.seguranca import POLITICA_SENHA, destino_interno, validar_senha
 
 bp = Blueprint('auth', __name__)
@@ -31,7 +30,6 @@ def _criar_usuario(nome, senha):
     usuario = Usuario(nome=nome, ativo=True)
     usuario.definir_senha(senha)
     db.session.add(usuario)
-    registrar('usuario_criado', entidade='usuario', resumo=f'Conta criada: {nome}', usuario='cli')
     db.session.commit()
 
 
@@ -60,8 +58,6 @@ def redefinir_usuario(nome, senha):
     if erro:
         raise click.ClickException(erro)
     usuario.definir_senha(senha)
-    registrar('senha_redefinida', entidade='usuario', entidade_id=usuario.id,
-              resumo=f'Senha redefinida por linha de comando: {usuario.nome}', usuario='cli')
     db.session.commit()
     click.echo('Senha redefinida.')
 
@@ -75,8 +71,6 @@ def ativar_usuario(nome, desativar):
     if usuario is None:
         raise click.ClickException('Usuário não encontrado.')
     usuario.ativo = not desativar
-    registrar('usuario_desativado' if desativar else 'usuario_ativado', entidade='usuario',
-              entidade_id=usuario.id, resumo=usuario.nome, usuario='cli')
     db.session.commit()
     click.echo('Conta desativada.' if desativar else 'Conta ativada.')
 
@@ -138,7 +132,6 @@ def login():
     if request.method == 'POST':
         permitida, espera = _reservar_tentativa()
         if not permitida:
-            registrar_agora('login_bloqueado', resumo='Limite de tentativas atingido', resultado='negado')
             flash('Limite de tentativas atingido. Tente novamente mais tarde.', 'warning')
             return render_template('login.html'), 429, {'Retry-After': str(espera)}
         nome = request.form.get('usuario', '').strip()
@@ -150,21 +143,14 @@ def login():
             session['usuario_id'] = usuario.id
             session.permanent = True
             g.usuario = usuario
-            registrar_agora('login', entidade='usuario', entidade_id=usuario.id, resumo='Login realizado')
             destino = destino_interno(request.args.get('next')) or url_for('dashboard.dashboard')
             return redirect(destino)
-        # Só grava o nome digitado se for uma conta real (evita registrar senha digitada no campo errado).
-        registrar_agora('login_falhou', entidade='usuario', resultado='negado',
-                        resumo=f'Tentativa de login para {nome}' if usuario else 'Tentativa de login (usuário desconhecido)',
-                        usuario=nome if usuario else 'desconhecido')
         flash('Usuário ou senha inválidos.', 'danger')
     return render_template('login.html')
 
 
 @bp.post('/logout')
 def logout():
-    if g.get('usuario') is not None:
-        registrar_agora('logout', entidade='usuario', entidade_id=g.usuario.id, resumo='Logout')
     session.clear()
     flash('Você saiu do sistema.', 'info')
     return redirect(url_for('auth.login'))
@@ -184,12 +170,9 @@ def trocar_senha():
         else:
             erro = validar_senha(nova, g.usuario.nome)
         if erro:
-            registrar_agora('senha_troca_falhou', entidade='usuario', entidade_id=g.usuario.id,
-                            resumo='Tentativa de troca de senha recusada', resultado='negado')
             flash(erro, 'danger')
         else:
             g.usuario.definir_senha(nova)
-            registrar('senha_trocada', entidade='usuario', entidade_id=g.usuario.id, resumo='Senha trocada pelo próprio usuário')
             db.session.commit()
             flash('Senha alterada.', 'success')
             return redirect(url_for('dashboard.dashboard'))
