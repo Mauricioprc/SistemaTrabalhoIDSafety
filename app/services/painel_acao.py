@@ -1,12 +1,10 @@
 """Monta a tela de Propostas Paradas (rota /cobranca) — o único propósito
 dessa tela: lembrar cliente que fez cotação e não deu andamento. Sem outras
-categorias competindo por atenção (isso mudou para /radar, ver
-app/services/radar.py).
+categorias competindo por atenção (clientes parados/em queda ficam na tela Em risco).
 
 Não introduz nenhum dado novo: tudo é derivado de Cliente/Proposta já
 existentes, na hora da requisição.
 """
-from app.services.priorizacao import CRITICO_DIAS
 
 # Faixas de dias parado para o resumo/filtro da tela. Intervalos semiabertos
 # [minimo, maximo) — 15 e 30 e 60 caem na faixa de cima, não na de baixo
@@ -26,6 +24,9 @@ ORDENACOES = {
     'dias': lambda c: -c.dias_parado_maximo,
     'valor': lambda c: -c.valor_pendente,
 }
+
+# Proposta pendente parada há mais que isso é crítica.
+CRITICO_DIAS = 15
 
 
 def _faixa_de_dias_parado(dias):
@@ -63,8 +64,7 @@ def montar_painel(clientes, filtro, q, ordenar=None):
 
     Ordenação (?ordenar=): padrão é valor_pendente * dias_parado_maximo —
     dinheiro parado ponderado por tempo, não urgência geral de risco (esse
-    conceito saiu daqui, ver services/priorizacao.py e o Cliente 360 pra
-    isso). 'dias' ordena só pela mais antiga primeiro, 'valor' só pela de
+    conceito fica na tela Em risco). 'dias' ordena só pela mais antiga primeiro, 'valor' só pela de
     maior valor primeiro — valores fora de ORDENACOES caem no padrão."""
     if q:
         s = q.lower()

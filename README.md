@@ -99,11 +99,11 @@ Arquivos removidos do checkout ainda podem existir no histórico do Git.
 
 ## Importação de pedidos de venda
 
-Na tela **Importação de Dados**, entre com o login administrador e informe as
-datas de início e fim do intervalo completo selecionado no exportador. Anexe o
-CSV de pedidos aprovados. O relatório do lote informa erros por linha, diferenças
-entre o cabeçalho e os itens com IPI e pedidos previamente conhecidos que ficaram
-ausentes no intervalo. O reenvio de um CSV já publicado abre o lote original.
+Na tela **Importar relatórios**, anexe o CSV de pedidos aprovados de um ano
+(o sistema da ID exporta um arquivo por ano; o ano é detectado pelo arquivo).
+O relatório do lote informa erros por linha e diferenças entre o cabeçalho e os
+itens com IPI. O reenvio de um CSV já publicado abre o lote original. Para
+refazer um ano, use **Remover** na mesma tela (pede para digitar o ano).
 
 ## Usuários e permissões
 
@@ -121,14 +121,12 @@ flask auth usuarios redefinir NOME
 flask auth usuarios ativar NOME [--desativar]
 flask auth usuarios listar
 flask auth migrar-usuarios            # uma única vez, a partir de AUTH_USER/AUTH_PASSWORD e AUTH_COMERCIAL_*
-flask segmentos carregar-dicionario   # dicionário inicial marca/grupo -> segmento (idempotente)
 ```
 
 Migração de uma instalação existente (faça **antes** uma cópia do `.db`):
 
-1. `flask --app run.py db upgrade` — cria `registro_acao` e `segmento_regra` e remove `usuario.papel`.
+1. `flask --app run.py db upgrade`.
 2. Se ainda não houver usuários: `flask --app run.py auth migrar-usuarios` (ou `auth usuarios criar`, duas vezes).
-3. `flask --app run.py segmentos carregar-dicionario`, depois revise as propostas em Importação > Segmentos.
-4. Depois de confirmar o login, remova `AUTH_USER`/`AUTH_PASSWORD` do ambiente.
+3. Depois de confirmar o login, remova `AUTH_USER`/`AUTH_PASSWORD` do ambiente.
 
-O backup (`Backup` no menu) agora é um POST com confirmação.
+O backup (`Backup` no menu) é um POST com confirmação.

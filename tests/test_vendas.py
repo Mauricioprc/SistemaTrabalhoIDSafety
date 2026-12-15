@@ -184,22 +184,14 @@ def test_sugere_datas_apenas_pelos_cabecalhos():
 
 
 def test_cliente_de_venda_fica_fora_ate_validacao(db):
-    from app.services.priorizacao import calcular_score
-    from app.services.radar import cliente_novo, cliente_sem_comprar
-    from tests.conftest import cria_indicador_retencao, dias_atras
+    from tests.conftest import dias_atras
 
     importar(cabecalho(), item())
     cliente = PedidoVenda.query.one().cliente
-    cliente.data_cadastro = dias_atras(1)
-    cria_indicador_retencao(db, cliente, dias_desde_ultimo_pedido=60)
     assert cliente.origem == 'pedido_venda'
-    assert not cliente_novo(cliente)
-    assert not cliente_sem_comprar(cliente)
-    assert calcular_score(cliente).score == 0
+    assert cliente.cadastro_pendente
     cliente.cadastro_validado_em = dias_atras(0)
-    assert cliente_novo(cliente)
-    assert cliente_sem_comprar(cliente)
-    assert calcular_score(cliente).score > 0
+    assert not cliente.cadastro_pendente
 
 
 def test_remover_ano_apaga_so_aquele_ano_e_deixa_reimportar(client, db):

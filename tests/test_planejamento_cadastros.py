@@ -8,9 +8,6 @@ from app.models import Cliente, GrupoEconomico, IndicadorRetencao
 from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
 from app.services.importacao.retencao import RetencaoImportador
-from app.services.priorizacao import calcular_score
-from app.services.radar import clientes_sem_comprar, montar_radar, qtd_criticos_sem_comprar
-from app.services.reconquista import contexto_atraso
 from tests.conftest import cria_classe_abc, cria_cliente, cria_proposta
 
 
@@ -81,9 +78,6 @@ def test_retencao_tipificada_e_consumidores(db, gauge, cor, risco):
                 date(2026, 1, 2), date(2026, 2, 1), date(2026, 3, 1), date(2026, 4, 1),
             )
     assert indicador.risco_queda is risco
-    assert ('risco_queda' in {m['tipo'] for m in calcular_score(cliente).motivos}) is risco
-    assert qtd_criticos_sem_comprar(clientes_sem_comprar([cliente])) == int(risco)
-    assert (contexto_atraso(cliente)['sugestao'] == 'urgente') is risco
 
 
 def test_previsao_vencida_e_flag_legada():
@@ -101,15 +95,6 @@ def test_canal_do_cadastro_de_empresas(db):
     db.session.commit()
     clientes = Cliente.query.order_by(Cliente.id).all()
     assert [c.canal for c in clientes] == ['B2D', 'B2O']
-
-
-def test_alerta_de_retencao_sem_atraso_estimado(db):
-    cliente = cria_cliente(db, '11111111000111')
-    indicador = IndicadorRetencao(cliente=cliente, gauge_percentual=100)
-    db.session.add(indicador)
-    db.session.commit()
-    assert montar_radar([cliente], '')['em_risco'] == [cliente]
-    assert contexto_atraso(cliente)['apenas_retencao']
 
 
 def test_cabecalho_invalido_nao_apaga_vinculo_e_nova_filial_herda(db):

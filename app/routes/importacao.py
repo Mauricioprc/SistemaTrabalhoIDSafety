@@ -12,18 +12,15 @@ from app.routes.cobranca import processar_propostas
 from app.services.importacao.catalogo import montar_passos, periodo_sugerido_abc
 from app.services.importacao.curva_abc_grupo import CurvaABCGrupoImportador
 from app.services.importacao.empresas import EmpresasImportador
-from app.services.importacao.nps import NPSImportador
 from app.services.importacao.retencao import RetencaoImportador
 from app.services.importacao.vendas import anos_carregados, cobertura_por_ano, importar_vendas, remover_ano, resumo_do_ano
 from app.services.planejamento.cache import atualizar_apos_importacao
-from app.services.priorizacao import recalcular_todos
 
 bp = Blueprint('importacao', __name__)
 
 FONTES_DO_PLANEJAMENTO = {'retencao', 'curva_abc_grupo', 'empresas'}
 IMPORTADORES = {
     'retencao': ('Retenção', RetencaoImportador),
-    'nps': ('NPS', NPSImportador),
     'curva_abc': ('Curva ABC', CurvaABCImportador),
     'curva_abc_grupo': ('Curva ABC por grupo', CurvaABCGrupoImportador),
     'empresas': ('Empresas', EmpresasImportador),
@@ -81,7 +78,6 @@ def importar(fonte):
             depois={'arquivo': arquivo.filename, 'linhas': resultado.total_linhas,
                     'sucesso': resultado.sucesso, 'erros': resultado.qtd_erros})
         db.session.commit()
-        recalcular_todos()
         if fonte in FONTES_DO_PLANEJAMENTO:
             _avisar_planejamento()
 
@@ -134,7 +130,6 @@ def resolver_alias(alias_id):
             classe_abc.percentual_acumulado = alias.percentual_acumulado_pendente
 
         db.session.commit()
-        recalcular_todos()
         flash(f'"{alias.razao_social_planilha}" associado ao cliente selecionado.', 'success')
     return redirect(url_for('importacao.importacao'))
 
@@ -222,6 +217,5 @@ def validar_cliente_venda(cliente_id):
     if cliente.cadastro_pendente:
         cliente.cadastro_validado_em = datetime.utcnow()
         db.session.commit()
-        recalcular_todos()
     return redirect(url_for('importacao.importacao'))
 

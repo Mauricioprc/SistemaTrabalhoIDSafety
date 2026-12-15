@@ -5,7 +5,7 @@ from flask import Blueprint, abort, redirect, render_template, request, url_for
 from sqlalchemy.orm import joinedload
 
 from app.models import Cliente
-from app.services.priorizacao import CRITICO_DIAS
+from app.services.painel_acao import CRITICO_DIAS
 
 bp = Blueprint('clientes', __name__)
 
@@ -13,7 +13,6 @@ bp = Blueprint('clientes', __name__)
 # Cobrimos pelo path porque request.referrer é uma URL completa (com querystring).
 DESTINOS_VOLTAR = [
     ('/em-risco', 'dashboard.em_risco', 'Voltar para Em risco'),
-    ('/radar', 'dashboard.em_risco', 'Voltar para Em risco'),
     ('/clientes', 'clientes.lista', 'Voltar para Clientes'),
     ('/precos', 'precos.lista', 'Voltar para Preços'),
     ('/planejamento/plano-clientes', 'planejamento.plano_clientes', 'Voltar para Ações por cliente'),

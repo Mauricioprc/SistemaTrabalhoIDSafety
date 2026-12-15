@@ -124,13 +124,6 @@ OUTRAS_FONTES = (
                   'Quando o nome não bate com nenhum cliente, ele aparece em '
                   '"Precisa da sua atenção" para você escolher o cliente certo.'),
     ),
-    Fonte(
-        chave='nps', titulo='NPS (opcional)',
-        resumo='Notas de satisfação dos clientes. Não entra no planejamento.',
-        filtros=(), endpoint='importacao.importar', endpoint_args={'fonte': 'nps'},
-        detalhes=('Colunas usadas: Cnpj/Cpf, Empresa, Nota e Comentário.',
-                  'As notas se acumulam: importar de novo o mesmo arquivo duplica as notas.'),
-    ),
 )
 
 # Como cada fonte aparece no registro de importações.

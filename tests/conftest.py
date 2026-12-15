@@ -13,7 +13,7 @@ os.environ.setdefault('AUTH_PASSWORD', 'teste')
 
 from app import create_app
 from app.extensions import db as _db
-from app.models import Cliente, ClasseABC, IndicadorRetencao, NotaNPS, Proposta, Usuario
+from app.models import Cliente, ClasseABC, IndicadorRetencao, Proposta, Usuario
 
 
 @pytest.fixture()
@@ -86,13 +86,6 @@ def cria_indicador_retencao(db, cliente, frequencia_compra='Mensal', dias_desde_
     db.session.add(indicador)
     db.session.flush()
     return indicador
-
-
-def cria_nota_nps(db, cliente, nota, importado_em=None):
-    nota_obj = NotaNPS(cliente_id=cliente.id, nota=nota, importado_em=importado_em or datetime.utcnow())
-    db.session.add(nota_obj)
-    db.session.flush()
-    return nota_obj
 
 
 def cria_classe_abc(db, cliente, classe='A', trimestre_referencia='2026-Q3'):
