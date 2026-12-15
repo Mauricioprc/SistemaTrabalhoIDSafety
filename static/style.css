@@ -158,7 +158,7 @@ a { text-decoration: none; }
 .badge-soft-success { background: rgba(10, 172, 35, .16); color: var(--t-ok); }
 .badge-soft-warning { background: rgba(251, 179, 21, .16); color: var(--t-atencao); }
 .badge-soft-danger { background: rgba(220, 60, 61, .18); color: var(--t-critico); }
-.badge-soft-info, .badge-soft-accent { background: rgba(43, 178, 76, .16); color: var(--t-ok); }
+.badge-soft-info { background: rgba(43, 178, 76, .16); color: var(--t-ok); }
 
 /* ---------------------------------------------------------------- componentes do BI */
 .bi-topo { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
