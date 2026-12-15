@@ -226,7 +226,7 @@ def test_painel_pede_importacao_quando_nao_ha_cache(logado, app, dados):
 def test_telas_do_bi_com_dados(logado, app, dados):
     cache.recalcular()
     texto = logado.get('/').get_data(as_text=True)
-    assert 'Visão geral comercial' in texto and 'Grupo A' in texto and 'Cliente C' in texto
+    assert 'Visão geral comercial' in texto and 'Grupo A' in texto and 'Clientes em risco hoje' in texto
     assert 'Dados mudaram' not in texto
     texto = logado.get('/em-risco').get_data(as_text=True)
     assert 'Cliente C' in texto and 'Parou de comprar' in texto and 'Cliente B' in texto

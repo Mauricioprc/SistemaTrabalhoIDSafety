@@ -450,3 +450,12 @@ a { text-decoration: none; }
 .th-ajuda { cursor: help; border-bottom: 1px dotted var(--ink-3); }
 .th-ajuda i { font-size: .72rem; opacity: .8; }
 svg.js-spark-linha { cursor: crosshair; }
+
+/* Painel: escolha do ano e do ano de comparação; resumos que levam para outra tela */
+.bi-anos { display: inline-flex; align-items: center; gap: 10px; }
+.bi-anos label { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--ink-3); margin: 0; }
+.bi-anos select { width: auto; }
+.bi-atalho { color: inherit; text-decoration: none; transition: border-color .15s; }
+.bi-atalho:hover { border-color: var(--borda-forte); color: inherit; }
+.bi-atalho .bi-chip { align-self: flex-start; }
+.bi-atalho .bi-grande { white-space: nowrap; }

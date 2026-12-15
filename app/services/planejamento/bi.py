@@ -6,9 +6,10 @@ Entidades viram texto ('G:12' grupo, 'C:7' cliente); os nomes são resolvidos fo
 Comparações são ano contra ano: o ano do último pedido importado (real + previsão dos meses que não
 fecharam, ver `projecao`) contra o ano anterior inteiro."""
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date
 
-from app.services.planejamento.base import chave_entidade, janela_ano, no_intervalo, ultimo_dia
+from app.services.planejamento.base import chave_entidade, corte_no_ano, janela_ano, no_intervalo, ultimo_dia
 from app.services.planejamento.metas import chave_texto
 from app.services.planejamento.projecao import meses_fechados, periodo, projetar
 
@@ -277,17 +278,59 @@ def _clientes_e_risco(pedidos, retencao, corte):
                                                      'em_jogo': sum(l['em_jogo'] for l in risco), 'resumo': resumo}
 
 
-def montar_bi(pedidos, retencao, propostas, corte, hoje, info):
-    """Pacote do painel: uma seção por canal ('todos' e cada canal com pedidos), propostas, clientes e risco."""
-    novos_desde = _primeira_compra(pedidos)
-    parados = frozenset(c for c, r in retencao.items() if r.termometro == 'preto')
+def _secoes(pedidos, corte, info, novos_desde, parados):
+    """Uma seção por canal ('todos' e cada canal com pedidos)."""
     por_canal = {'todos': secao(pedidos, corte, info, novos_desde, com_canais=True, parados=parados)}
     for canal in CANAIS:
         do_canal = [p for p in pedidos if p.canal == canal]
         if do_canal:
             por_canal[canal] = secao(do_canal, corte, info, novos_desde, com_canais=False, parados=parados)
+    return por_canal
+
+
+def _mover_ano(pedido, ano):
+    """O pedido com a data levada para outro ano (29/02 vira 28/02 quando o ano não é bissexto)."""
+    return replace(pedido, data=corte_no_ano(pedido.data, ano))
+
+
+def historico(pedidos, corte, info, novos_desde, parados):
+    """Painel de qualquer ano contra qualquer ano anterior: {'2026-2024': {canal: seção}}. O par padrão (ano do
+    último pedido contra o anterior) não entra aqui: é o `por_canal` do pacote.
+
+    Ano passado usa o ano inteiro (corte 31/12, sem previsão). O ano do último pedido usa o corte de sempre,
+    com previsão. Para comparar com um ano que não é o imediatamente anterior, os pedidos do ano de
+    comparação são levados para o lugar do "ano anterior" das contas (as datas de dia e mês não mudam);
+    a fatia de clientes novos sai nesse caso, porque depende do ano imediatamente anterior."""
+    anos = sorted({p.data.year for p in pedidos if p.data <= corte})
+    resultado = {}
+    for ano in anos:
+        corte_ano = corte if ano == corte.year else date(ano, 12, 31)
+        do_ano = [p for p in pedidos if p.data.year == ano and p.data <= corte_ano]
+        for comp in (a for a in anos if a < ano):
+            if ano == corte.year and comp == ano - 1:
+                continue  # é o painel padrão (por_canal), já calculado
+            if comp == ano - 1:
+                base = do_ano + [p for p in pedidos if p.data.year == comp]
+            else:
+                base = do_ano + [_mover_ano(p, ano - 1) for p in pedidos if p.data.year == comp]
+            secoes = _secoes(base, corte_ano, info, novos_desde, parados if ano == corte.year else frozenset())
+            if comp != ano - 1:
+                for s in secoes.values():
+                    s['novos'] = None
+            for s in secoes.values():
+                s['mensal']['ano_comparacao'] = comp
+            resultado[f'{ano}-{comp}'] = secoes
+    return {'anos': anos, 'secoes': resultado}
+
+
+def montar_bi(pedidos, retencao, propostas, corte, hoje, info):
+    """Pacote do painel: uma seção por canal ('todos' e cada canal com pedidos), propostas, clientes e risco."""
+    novos_desde = _primeira_compra(pedidos)
+    parados = frozenset(c for c, r in retencao.items() if r.termometro == 'preto')
+    por_canal = _secoes(pedidos, corte, info, novos_desde, parados)
     clientes, risco = _clientes_e_risco(pedidos, retencao, corte)
     return {'corte': corte.isoformat(), 'ano': corte.year, 'por_canal': por_canal,
             'periodo': {**periodo(corte), 'taxa_geral': por_canal['todos']['kpis']['faturamento']['taxa']},
             'propostas': _propostas(propostas, hoje), 'clientes': clientes, 'risco': risco,
+            'historico': historico(pedidos, corte, info, novos_desde, parados),
             'regras_risco': {'queda_minima': QUEDA_MINIMA, 'base_minima': BASE_MINIMA_QUEDA}}
