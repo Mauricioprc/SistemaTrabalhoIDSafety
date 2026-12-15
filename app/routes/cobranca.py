@@ -99,7 +99,7 @@ def marcar_status_propostas_lote(id, status):
     exigir('operar')
     if status not in STATUS_COBRANCA_VALIDOS:
         flash(f'Status inválido: {status}.', 'danger')
-        return redirect(request.referrer or url_for('clientes.detalhe_cliente', id=id))
+        return redirect(request.referrer or url_for('clientes.propostas_cliente', id=id))
 
     cliente = Cliente.query.get_or_404(id)
     atualizadas = 0
@@ -112,4 +112,4 @@ def marcar_status_propostas_lote(id, status):
     db.session.commit()
     recalcular_todos()
     flash(f'{atualizadas} proposta(s) marcadas como {status}.', 'info')
-    return redirect(request.referrer or url_for('clientes.detalhe_cliente', id=id))
+    return redirect(request.referrer or url_for('clientes.propostas_cliente', id=id))

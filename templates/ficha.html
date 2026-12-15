@@ -1,0 +1,251 @@
+{% extends 'base.html' %}
+{% from '_bi.html' import variacao, pct, termometro, aviso_cache %}
+{% block title %}{{ f.nome }}{% endblock %}
+
+{% set MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] %}
+{% set TERMOMETROS = {'preto': 'Preto', 'vermelho': 'Vermelho', 'amarelo': 'Amarelo', 'verde': 'Verde'} %}
+{% set ROTULO_RISCO = {'parou': 'Em risco: parou de comprar', 'atrasado': 'Em risco: atrasado', 'queda': 'Em risco: comprando menos'} %}
+{% set v = f.vendas %}
+{% set n = f.numeros %}
+{% set ano = f.ano %}
+
+{% block content %}
+<a class="ficha-volta" href="{{ voltar_url }}"><i class="bi bi-arrow-left"></i> {{ voltar_rotulo | replace('Voltar para ', '') }}</a>
+<div class="bi-topo ficha-topo">
+    <h1>{{ f.nome }}
+        <small>
+            {% if f.tipo == 'G' %}Grupo econômico · {{ f.clientes | length }} CNPJ{{ 's' if f.clientes | length != 1 }}
+            {% else %}{{ f.cliente.cnpj or 'sem CNPJ' }}{% if f.grupo %} · grupo <a href="{{ url_for('clientes.ficha', entidade='G:' ~ f.grupo.id) }}">{{ f.grupo.nome }}</a>{% endif %}{% endif %}
+            {% if f.canais %} · {{ f.canais | join(', ') }}{% endif %}
+            {% if f.classe %} · Classe {{ f.classe }}{% endif %}
+            {% if f.corte %} · dados até {{ f.corte | data_br }}{% endif %}
+        </small>
+    </h1>
+    {% if f.risco %}<span class="ficha-selo">{{ ROTULO_RISCO[f.risco.motivo] }}</span>
+    {% elif f.unidades_em_risco %}<span class="ficha-selo">{{ f.unidades_em_risco | length }} unidade{{ 's' if f.unidades_em_risco | length > 1 }} em risco</span>{% endif %}
+    {{ aviso_cache(linha, desatualizado) }}
+</div>
+
+<nav class="ficha-abas" aria-label="Partes da ficha">
+    <a href="#resumo" data-aba="resumo">Resumo</a>
+    <a href="#vendas" data-aba="vendas">Vendas</a>
+    <a href="#preco" data-aba="preco">Preço</a>
+    <a href="#propostas" data-aba="propostas">Propostas{% if f.propostas.qtd %} <small>{{ f.propostas.qtd }}</small>{% endif %}</a>
+    <a href="#acoes" data-aba="acoes">Ações {{ f.ano_plano }}{% if f.acoes %} <small>{{ f.acoes | length }}</small>{% endif %}</a>
+</nav>
+
+{# ------------------------------------------------------------------ RESUMO #}
+<section class="ficha-painel" id="aba-resumo">
+{% if not v %}
+<div class="bi-card bi-vazio"><p class="mb-0">Sem pedidos deste {{ 'grupo' if f.tipo == 'G' else 'cliente' }} nos números calculados.</p></div>
+{% else %}
+<div class="bi-grade bi-k4">
+    <div class="bi-card bi-kpi">
+        <div class="rot">Faturado em {{ ano }} (com IPI)</div>
+        <div class="val">{{ (n.atual if n else v.periodo.valor_atual) | brl_curto }}</div>
+        <div class="cmp">{% if n %}{{ variacao(n.variacao) }} vs {{ ano - 1 }} inteiro ({{ n.anterior | brl_curto }}){% else %}{{ variacao(v.periodo.variacao) }} vs mesmo período de {{ ano - 1 }}{% endif %}</div>
+        {% if n and n.previsao %}<div class="bi-prev">{{ n.real | brl_curto }} faturado + {{ n.previsao | brl_curto }} previsto</div>{% endif %}
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Pedidos até {{ f.corte | dia_mes }}</div>
+        <div class="val">{{ v.periodo.pedidos_atual | numero }}</div>
+        <div class="cmp">{{ variacao(v.periodo.variacao_pedidos) }} vs mesmo período de {{ ano - 1 }} ({{ v.periodo.pedidos_anterior | numero }})</div>
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Preço principal (sem IPI)</div>
+        {% if f.preco %}
+        <div class="val">{{ f.preco.principal.preco | brl_preco }}</div>
+        <div class="cmp">{% if f.preco.dias >= 365 %}<span class="ficha-atencao">sem reajuste há {{ f.preco.meses_sem_reajuste }} meses</span>{% else %}desde {{ f.preco.principal.desde | data_br }}{% endif %}</div>
+        {% else %}<div class="val">—</div><div class="cmp">sem pedidos de óculos ID SAFETY em {{ ano }}</div>{% endif %}
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Propostas pendentes</div>
+        <div class="val">{{ f.propostas.qtd }}</div>
+        <div class="cmp">{% if f.propostas.qtd %}{{ f.propostas.valor | brl_curto }} · mais antiga com {{ f.propostas.mais_antiga.dias }} dias{% else %}nenhuma{% endif %}</div>
+    </div>
+</div>
+
+<div class="bi-grade bi-r2">
+    <div class="bi-card">
+        <h2 class="ficha-h2">Últimos 24 meses</h2>
+        {% set maximo = (v.serie | max) or 1 %}
+        <svg class="bi-svg" viewBox="0 0 720 190" style="width:100%;height:190px" role="img" aria-label="Faturamento dos últimos 24 meses">
+            {% for valor in v.serie %}
+            {% set idx = v.serie_inicio + loop.index0 %}{% set a = idx // 12 %}{% set m = idx % 12 %}
+            {% set h = (valor / maximo * 160) | round(1) %}
+            <rect x="{{ loop.index0 * 30 + 3 }}" y="{{ 165 - h }}" width="24" height="{{ h }}" rx="3"
+                  fill="{{ 'var(--s1)' if a == ano else 'var(--ink-3)' }}" opacity="{{ '.55' if loop.last else '1' }}">
+                <title>{{ MESES[m] }}/{{ a }}: {{ valor | brl_curto }}{{ ' (mês em andamento)' if loop.last }}</title></rect>
+            {% if loop.index0 % 3 == 0 %}<text x="{{ loop.index0 * 30 + 3 }}" y="184">{{ MESES[m] }}/{{ a % 100 }}</text>{% endif %}
+            {% endfor %}
+        </svg>
+        <p class="bi-nota mb-0">Cinza: {{ ano - 1 }} e antes · verde: {{ ano }} · a última barra é o mês em andamento. Passe o mouse para ver o valor.</p>
+    </div>
+    <div class="bi-card">
+        <h2 class="ficha-h2">O que olhar</h2>
+        {% for a in f.alertas %}
+        <a class="ficha-alerta" href="#{{ a.aba }}">{{ a.titulo }}<small>{{ a.detalhe }}</small></a>
+        {% else %}<p class="bi-nota mb-0">Nada fora do normal nos números deste {{ 'grupo' if f.tipo == 'G' else 'cliente' }}.</p>{% endfor %}
+    </div>
+</div>
+{% endif %}
+</section>
+
+{# ------------------------------------------------------------------ VENDAS #}
+<section class="ficha-painel" id="aba-vendas">
+{% if v %}
+{% set p = v.ponte %}
+<p class="bi-nota">Mesmo período dos dois anos: 1º de janeiro a {{ f.corte | dia_mes }} de {{ ano }} contra o mesmo período de {{ ano - 1 }}. Valores com IPI.</p>
+{% if p %}
+<div class="bi-grade ficha-k3">
+    <div class="bi-card bi-kpi"><div class="rot">Variação {{ ano }} x {{ ano - 1 }}</div>
+        <div class="val {{ 'desce' if p.total < 0 else 'sobe' }}">{{ '+' if p.total > 0 }}{{ p.total | brl_curto }}</div>
+        <div class="cmp">{{ v.periodo.valor_atual | brl_curto }} contra {{ v.periodo.valor_anterior | brl_curto }}</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Por volume (pedidos a mais ou a menos)</div>
+        <div class="val {{ 'desce' if p.volume < 0 else 'sobe' }}">{{ '+' if p.volume > 0 }}{{ p.volume | brl_curto }}</div>
+        <div class="cmp">{{ v.periodo.pedidos_atual | numero }} pedidos contra {{ v.periodo.pedidos_anterior | numero }}</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Por preço e mix</div>
+        <div class="val {{ 'desce' if p.preco < 0 else 'sobe' }}">{{ '+' if p.preco > 0 }}{{ p.preco | brl_curto }}</div>
+        <div class="cmp">valor médio por pedido {{ p.ticket_atual | brl_curto }} contra {{ p.ticket_anterior | brl_curto }}</div></div>
+</div>
+{% endif %}
+<div class="bi-grade {{ 'bi-r2' if f.unidades else '' }}">
+    <div class="bi-card">
+        <h2 class="ficha-h2">Mês a mês</h2>
+        <table class="bi-tabela"><thead><tr><th>Mês</th><th class="n">{{ ano - 1 }}</th><th class="n">{{ ano }}</th><th class="n">Variação</th><th class="n">Pedidos {{ ano - 1 }}</th><th class="n">Pedidos {{ ano }}</th></tr></thead>
+        <tbody>
+        {% for m in v.meses %}
+        <tr><td>{{ MESES[m.mes - 1] }}{% if m.parcial %} <span class="bi-prev-tag">até {{ f.corte | dia_mes }}</span>{% endif %}</td>
+            <td class="n">{{ m.anterior | brl_curto }}</td>
+            <td class="n">{{ m.atual | brl_curto if m.atual is not none else '—' }}</td>
+            <td class="n">{{ variacao((m.atual - m.anterior) / m.anterior if m.atual is not none and m.anterior and not m.parcial else none) }}</td>
+            <td class="n">{{ m.pedidos_anterior | numero }}</td>
+            <td class="n">{{ m.pedidos_atual | numero }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        <p class="bi-nota mt-2 mb-0">O mês em andamento fica sem variação, porque ainda não fechou.</p>
+    </div>
+    {% if f.unidades %}
+    <div class="bi-card">
+        <h2 class="ficha-h2">Por unidade (CNPJ)</h2>
+        <div class="table-responsive">
+        <table class="bi-tabela"><thead><tr><th>Unidade</th><th class="n">{{ ano - 1 }}</th><th class="n">{{ ano }}*</th><th class="n">Var.</th><th>Último pedido</th></tr></thead>
+        <tbody>
+        {% for u in f.unidades %}
+        <tr><td class="nome"><a href="{{ url_for('clientes.ficha', entidade=u.entidade) }}">{{ u.nome }}</a>{% if u.termometro %}<span class="sec">{{ termometro(u.termometro, TERMOMETROS) }}</span>{% endif %}</td>
+            <td class="n">{{ u.anterior | brl_curto }}</td><td class="n">{{ u.atual | brl_curto }}</td><td class="n">{{ variacao(u.variacao) }}</td>
+            <td>{{ u.ultimo | data_br }}{% if u.dias > 60 %}<span class="sec">há {{ u.dias }} dias</span>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        </div>
+        <p class="bi-nota mt-2 mb-0">* {{ ano }} com a previsão dos meses que não fecharam, contra {{ ano - 1 }} inteiro (como nas listas).</p>
+    </div>
+    {% endif %}
+</div>
+{% else %}<div class="bi-card bi-vazio"><p class="mb-0">Sem pedidos.</p></div>{% endif %}
+</section>
+
+{# ------------------------------------------------------------------ PREÇO #}
+<section class="ficha-painel" id="aba-preco">
+{% if f.preco %}
+{% set pr = f.preco %}
+{% if f.preco_do_grupo %}<p class="bi-nota">Os preços são do grupo {{ f.grupo.nome }} inteiro, como na tela Preços.</p>{% endif %}
+<div class="bi-grade bi-k4">
+    <div class="bi-card bi-kpi"><div class="rot">Preço principal (sem IPI)</div><div class="val">{{ pr.principal.preco | brl_preco }}</div>
+        <div class="cmp">{{ pct(pr.principal.pares / pr.linha.pares, 0) }} dos pedidos de {{ pr.ano }}</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Desde</div><div class="val">{{ pr.principal.desde | data_br }}</div>
+        <div class="cmp">{% if pr.dias >= 365 %}<span class="ficha-atencao">{{ pr.meses_sem_reajuste }} meses sem reajuste</span>{% else %}{{ pr.meses_sem_reajuste }} meses neste preço{% endif %}</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Tabela ({{ pr.principal.lente }})</div><div class="val">{{ pr.principal.tabela_unitario | brl_preco }}</div>
+        <div class="cmp">{% if pr.para_tabela and pr.para_tabela > 0 %}+{{ pct(pr.para_tabela, 0) }} para chegar{% else %}já está na tabela ou acima{% endif %}</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Faturado em {{ pr.ano }} (sem IPI)</div><div class="val">{{ pr.linha.centavos | brl_curto }}</div>
+        <div class="cmp">{{ pr.linha.pares | numero }} pedidos de óculos ID SAFETY</div></div>
+</div>
+<div class="bi-card">
+    <h2 class="ficha-h2">Preços praticados em {{ pr.ano }}</h2>
+    <table class="bi-tabela"><thead><tr><th>Preço (sem IPI)</th><th class="n">Pedidos</th><th class="n">% dos pedidos</th><th>Lente provável</th><th>Desde</th><th>Último pedido</th></tr></thead>
+    <tbody>{% for x in pr.linha.precos %}
+        <tr><td>{{ x.preco | brl_preco }}</td><td class="n">{{ x.pares | numero }}</td><td class="n">{{ pct(x.pares / pr.linha.pares, 0) }}</td>
+            <td>{{ x.lente }}{% if not x.confirmada %} <span class="text-muted small">(sugerida)</span>{% endif %}</td>
+            <td>{{ x.desde | data_br }}</td><td>{{ x.ultimo | data_br }}</td></tr>{% endfor %}</tbody></table>
+    <p class="bi-nota mt-2 mb-0">O simulador de reajuste e a confirmação da lente ficam na <a href="{{ url_for('precos.detalhe', entidade=pr.linha.entidade) }}">tela Preços deste cliente</a>.</p>
+</div>
+{% else %}<div class="bi-card bi-vazio"><p class="mb-0">Sem pedidos de óculos ID SAFETY no ano para calcular o preço.</p></div>{% endif %}
+</section>
+
+{# ------------------------------------------------------------------ PROPOSTAS #}
+<section class="ficha-painel" id="aba-propostas">
+<div class="bi-card">
+    <h2 class="ficha-h2">Propostas pendentes</h2>
+    {% if f.propostas.lista %}
+    <table class="bi-tabela"><thead><tr><th>Proposta</th>{% if f.tipo == 'G' %}<th>Unidade</th>{% endif %}<th>Solicitante</th><th class="n">Dias parada</th><th class="n">Valor</th><th></th></tr></thead>
+    <tbody>{% for p in f.propostas.lista %}
+        <tr><td>{{ p.numero }}</td>{% if f.tipo == 'G' %}<td>{{ p.cliente }}</td>{% endif %}<td>{{ p.solicitante or '—' }}</td>
+            <td class="n"><span class="bi-st {{ 'vermelho' if p.dias > 60 else ('amarelo' if p.dias > 30 else 'verde') }}">{{ p.dias }}</span></td>
+            <td class="n">{{ p.valor | brl_curto }}</td>
+            <td class="n"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('clientes.propostas_cliente', id=p.cliente_id) }}">Cobrar</a></td></tr>{% endfor %}</tbody></table>
+    <p class="bi-nota mt-2 mb-0">"Cobrar" abre a mesma tela de Propostas pendentes, com a mensagem pronta e os e-mails.</p>
+    {% else %}<p class="bi-nota mb-0">Nenhuma proposta pendente.</p>{% endif %}
+</div>
+</section>
+
+{# ------------------------------------------------------------------ AÇÕES #}
+<section class="ficha-painel" id="aba-acoes">
+<div class="bi-card">
+    <h2 class="ficha-h2">Ações {{ f.ano_plano }}</h2>
+    {% if f.acoes_do_grupo %}<p class="bi-nota">As ações são do grupo {{ f.grupo.nome }} inteiro.</p>{% endif %}
+    {% if f.acoes %}
+    <table class="bi-tabela"><thead><tr><th>Ação</th><th>Tipo</th><th>Responsável</th><th>Prazo</th><th>Situação</th></tr></thead>
+    <tbody>{% for a in f.acoes %}
+        <tr><td>{{ a.descricao }}</td><td>{{ TIPOS[a.tipo] }}</td><td>{{ a.responsavel or '—' }}</td>
+            <td>{{ a.prazo.strftime('%d/%m/%Y') if a.prazo else '—' }}</td><td>{{ STATUS[a.status] }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="bi-nota">Nenhuma ação planejada ainda.</p>{% endif %}
+    <details class="mt-2"><summary class="btn btn-sm btn-primary">+ Nova ação</summary>
+        {% set a = none %}{% set item = {'chave': f.entidade_plano} %}{% set voltar = url_for('clientes.ficha', entidade=f.entidade) ~ '#acoes' %}
+        {% include 'planejamento/_form_acao.html' %}
+    </details>
+    <p class="bi-nota mt-2 mb-0">Para editar ou excluir, use <a href="{{ url_for('planejamento.plano_clientes') }}#{{ f.entidade_plano | replace(':', '-') }}">Ações por cliente</a>.</p>
+</div>
+</section>
+
+<style>
+.ficha-volta { color: var(--ink-3); font-size: .84rem; text-decoration: none; }
+.ficha-volta:hover { color: var(--forte); }
+.ficha-topo { margin-top: 6px; }
+.ficha-topo h1 small a { color: inherit; text-decoration: underline; }
+.ficha-selo { margin-left: auto; padding: 6px 12px; border-radius: 20px; font-size: .8rem; font-weight: 600;
+    background: rgba(220, 60, 61, .16); color: var(--t-critico); white-space: nowrap; }
+.ficha-abas { display: flex; gap: 4px; border-bottom: 1px solid var(--borda); margin: 4px 0 18px; overflow-x: auto; }
+.ficha-abas a { padding: 10px 16px; color: var(--ink-3); text-decoration: none; font-weight: 600; font-size: .9rem;
+    border-bottom: 2px solid transparent; white-space: nowrap; }
+.ficha-abas a:hover { color: var(--forte); }
+.ficha-abas a.is-on { color: var(--forte); border-color: var(--acento); }
+.ficha-abas small { font-weight: 400; color: var(--ink-3); margin-left: 2px; }
+.ficha-painel { display: none; }
+.ficha-painel.is-on { display: block; }
+.ficha-h2 { font-size: .95rem; font-weight: 600; margin: 0 0 12px; }
+.ficha-k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ficha-alerta { display: block; padding: 10px 0; border-top: 1px solid var(--borda); color: var(--forte); text-decoration: none; }
+.ficha-alerta:first-of-type { border-top: 0; padding-top: 0; }
+.ficha-alerta:hover { color: var(--acento); }
+.ficha-alerta small { display: block; color: var(--ink-3); font-size: .78rem; }
+.ficha-atencao { color: var(--t-atencao); }
+@media (max-width: 767.98px) { .ficha-k3 { grid-template-columns: 1fr; } }
+</style>
+<script>
+(function () {
+    var abas = ['resumo', 'vendas', 'preco', 'propostas', 'acoes'];
+    function mostrar() {
+        var aba = (location.hash || '#resumo').slice(1);
+        if (abas.indexOf(aba) < 0) aba = 'resumo';
+        document.querySelectorAll('.ficha-abas a').forEach(function (a) {
+            var on = a.getAttribute('data-aba') === aba;
+            a.classList.toggle('is-on', on);
+            if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        });
+        document.querySelectorAll('.ficha-painel').forEach(function (p) { p.classList.toggle('is-on', p.id === 'aba-' + aba); });
+    }
+    window.addEventListener('hashchange', function () { mostrar(); window.scrollTo(0, 0); });
+    mostrar();
+})();
+</script>
+{% endblock %}

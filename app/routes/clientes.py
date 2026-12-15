@@ -1,39 +1,30 @@
 import re
 from urllib.parse import urlparse
 
-from flask import Blueprint, render_template, request, url_for
-from sqlalchemy.orm import joinedload, selectinload
+from flask import Blueprint, abort, redirect, render_template, request, url_for
+from sqlalchemy.orm import joinedload
 
-from app.models import Cliente, Unidade
-from app.services.priorizacao import CRITICO_DIAS, calcular_score
-from app.services.radar import cliente_novo, cliente_sem_comprar
-from app.services.reconquista import (
-    contexto_atraso, contexto_cliente_novo, mensagem_primeiro_contato, mensagens_reconquista,
-)
+from app.models import Cliente
+from app.services.priorizacao import CRITICO_DIAS
 
 bp = Blueprint('clientes', __name__)
 
-# Path -> (endpoint, rótulo do botão "Voltar") no Cliente 360. Cliente 360 é
-# aberto a partir de vários lugares (Radar, Clientes, Raízen, Painel de
-# Ação) — o botão de voltar tinha um link fixo pro Painel de Ação, então
-# vindo do Radar ele te jogava pro lugar errado. Cobrimos pelo path porque
-# request.referrer é uma URL completa (com querystring) e sempre bate no
-# prefixo da rota de origem, mesmo com ?q=... etc.
+# Path -> (endpoint, rótulo do botão "Voltar") na ficha do cliente, que é aberta de vários lugares.
+# Cobrimos pelo path porque request.referrer é uma URL completa (com querystring).
 DESTINOS_VOLTAR = [
     ('/em-risco', 'dashboard.em_risco', 'Voltar para Em risco'),
     ('/radar', 'dashboard.em_risco', 'Voltar para Em risco'),
     ('/clientes', 'clientes.lista', 'Voltar para Clientes'),
-    ('/cliente', 'clientes.lista', 'Voltar para Clientes'),  # veio de outro Cliente 360 (raro, mas possível)
+    ('/precos', 'precos.lista', 'Voltar para Preços'),
+    ('/planejamento/plano-clientes', 'planejamento.plano_clientes', 'Voltar para Ações por cliente'),
     ('/raizen', 'raizen.raizen', 'Voltar para Raízen'),
     ('/cobranca', 'cobranca.cobranca', 'Voltar para Propostas pendentes'),
 ]
 
 
 def _resolver_voltar():
-    """Decide o destino do botão 'Voltar' do Cliente 360 a partir de quem
-    encaminhou pra cá (request.referrer). Sem referrer confiável (acesso
-    direto pela URL, por exemplo), cai no Painel de Ação — home do sistema,
-    mesmo fallback de sempre."""
+    """Decide o destino do botão 'Voltar' da ficha a partir de quem encaminhou pra cá
+    (request.referrer). Sem referrer confiável (acesso direto pela URL), volta para Clientes e grupos."""
     referrer = request.referrer
     if referrer:
         path = urlparse(referrer).path
@@ -130,51 +121,26 @@ def _emails_distintos(campos):
     return emails
 
 
-def _numeros_do_cliente(cliente_id):
-    """Linha do cliente no painel (ano x mesmo período do ano anterior, último pedido, risco), se já calculada."""
+@bp.route('/ficha/<entidade>')
+def ficha(entidade):
+    """Ficha do cliente (CNPJ 'C:id') ou do grupo econômico ('G:id'): Resumo, Vendas, Preço, Propostas e Ações."""
+    from app.permissoes import exigir
+    from app.services import ficha as svc
     from app.services.planejamento import cache
+    from app.services.planejamento_edicao import ROTULOS_STATUS, ROTULOS_TIPO
 
-    linha, _ = cache.ler()
-    bi = ((linha.dados or {}).get('bi') or {}) if linha else {}
-    chave = f'C:{cliente_id}'
-    dados = next((l for l in (bi.get('clientes') or {}).get('cnpj', []) if l['entidade'] == chave), None)
-    risco = next((l for l in (bi.get('risco') or {}).get('linhas', []) if l['entidade'] == chave), None)
-    return {'linha': dados, 'risco': risco, 'corte': bi.get('corte'), 'ano': bi.get('ano')} if dados else None
+    exigir('ver')
+    linha, desatualizado = cache.ler()
+    dados_cache = (linha.dados or {}) if linha else {}
+    f = svc.montar(entidade, dados_cache.get('bi'), dados_cache.get('nomes', {}), cache.ano_plano())
+    if f is None:
+        abort(404)
+    voltar_url, voltar_rotulo = _resolver_voltar()
+    return render_template('ficha.html', f=f, linha=linha, desatualizado=desatualizado,
+                           TIPOS=ROTULOS_TIPO, STATUS=ROTULOS_STATUS, voltar_url=voltar_url, voltar_rotulo=voltar_rotulo)
 
 
 @bp.route('/cliente/<int:id>')
 def detalhe_cliente(id):
-    """Cliente 360: dados cadastrais + contatos, propostas, retenção, NPS,
-    classe ABC e score/motivo de prioridade em um único lugar."""
-    c = Cliente.query.options(
-        joinedload(Cliente.propostas),
-        joinedload(Cliente.indicador_retencao),
-        selectinload(Cliente.classes_abc),
-        selectinload(Cliente.notas_nps),
-    ).get_or_404(id)
-
-    unidade_vinculada = Unidade.query.filter_by(cnpj=c.cnpj).first() if c.cnpj else None
-    contatos = unidade_vinculada.contatos_lista if unidade_vinculada else []
-    motivos_prioridade = calcular_score(c).motivos
-    no_radar = cliente_sem_comprar(c) or cliente_novo(c)
-
-    # Contexto + mensagens de reconquista (cliente comprando abaixo do
-    # esperado) ou de primeiro contato (cliente novo sem proposta) — no
-    # máximo um dos dois se aplica, nunca os dois (ver services/radar.py).
-    ctx_atraso = contexto_atraso(c)
-    msgs_reconquista = mensagens_reconquista(c, ctx_atraso) if ctx_atraso else None
-
-    ctx_novo = contexto_cliente_novo(c)
-    msg_primeiro_contato = mensagem_primeiro_contato(c, ctx_novo) if ctx_novo else None
-
-    voltar_url, voltar_rotulo = _resolver_voltar()
-    numeros = _numeros_do_cliente(c.id)
-
-    return render_template('detalhe_cliente.html', cliente=c, critico_dias=CRITICO_DIAS, numeros=numeros,
-                           unidade_vinculada=unidade_vinculada, contatos=contatos,
-                           indicador_retencao=c.indicador_retencao,
-                           notas_nps=c.notas_nps, classe_abc_atual=c.classe_abc_atual,
-                           motivos_prioridade=motivos_prioridade, no_radar=no_radar,
-                           ctx_atraso=ctx_atraso, msgs_reconquista=msgs_reconquista,
-                           ctx_novo=ctx_novo, msg_primeiro_contato=msg_primeiro_contato,
-                           voltar_url=voltar_url, voltar_rotulo=voltar_rotulo)
+    """Endereço antigo da ficha (Cliente 360): leva para a ficha nova do CNPJ."""
+    return redirect(url_for('clientes.ficha', entidade=f'C:{id}'))

@@ -75,6 +75,10 @@
 
 <div class="bi-topo">
     <h1>Importar relatórios<small>Uma vez por mês, na ordem abaixo. Cada passo diz qual relatório exportar do sistema da ID e com quais filtros.</small></h1>
+    <nav class="bi-seg" aria-label="Importação">
+        <a href="{{ url_for('importacao.importacao') }}" class="is-on">Importar</a>
+        <a href="{{ url_for('dashboard.conferencia') }}" class="">Conferência dos números</a>
+    </nav>
     <span class="bi-selo">{{ em_dia }} de {{ passos | length }} em dia{% if proximo %} · próximo: <a href="#passo-{{ proximo.chave }}">{{ proximo.titulo }}</a>{% endif %}</span>
 </div>
 
@@ -106,7 +110,7 @@
     <p class="bi-sub">Estes CNPJs apareceram nos pedidos e não estavam no cadastro. Abra, confira e valide.</p>
     <table class="bi-tabela"><tbody>
         {% for cliente in pendentes_vendas %}
-        <tr><td><a href="{{ url_for('clientes.detalhe_cliente', id=cliente.id) }}">{{ cliente.razao_social }}</a></td>
+        <tr><td><a href="{{ url_for('clientes.ficha', entidade='C:' ~ cliente.id) }}">{{ cliente.razao_social }}</a></td>
             <td class="n"><form method="post" action="{{ url_for('importacao.validar_cliente_venda', cliente_id=cliente.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-outline-primary">Validar cadastro</button></form></td></tr>
