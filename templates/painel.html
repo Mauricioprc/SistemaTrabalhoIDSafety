@@ -5,16 +5,25 @@
 
 {% block content %}
 <div class="bi-topo">
-    <h1>Visão geral comercial<small>Valores com IPI · pedidos aprovados{% if bi %} · {{ bi.ano }} até {{ bi.corte | data_br }}{% endif %}</small></h1>
+    <h1>Visão geral comercial<small>Valores com IPI · pedidos aprovados{% if bi %} · {{ ano }} contra {{ ano_ant }}{% if ano_em_andamento %} · dados até {{ bi.corte | data_br }}{% endif %}{% endif %}</small></h1>
+    {% if bi %}
+    <form class="bi-anos" method="get" aria-label="Anos comparados">
+        {% if canal != 'todos' %}<input type="hidden" name="canal" value="{{ canal }}">{% endif %}
+        <label>Ano <select class="form-select form-select-sm" name="ano" onchange="this.form.comp.value='';this.form.submit()">
+            {% for a in anos %}<option value="{{ a }}" {{ 'selected' if a == ano }}>{{ a }}</option>{% endfor %}</select></label>
+        <label>contra <select class="form-select form-select-sm" name="comp" onchange="this.form.submit()">
+            {% for a in comps %}<option value="{{ a }}" {{ 'selected' if a == ano_ant }}>{{ a }}</option>{% endfor %}</select></label>
+        <noscript><button class="btn btn-sm btn-primary" type="submit">Ver</button></noscript>
+    </form>
+    {% endif %}
     {% if canais | length > 1 %}
     <nav class="bi-seg" aria-label="Canal">
         {% for c in canais %}
-        <a href="{{ url_for('dashboard.dashboard', canal=c) if c != 'todos' else url_for('dashboard.dashboard') }}"
+        <a href="{{ url_for('dashboard.dashboard', canal=(c if c != 'todos' else none), ano=(ano if not padrao else none), comp=(ano_ant if not padrao else none)) }}"
            class="{{ 'is-on' if c == canal }}">{{ 'Todos' if c == 'todos' else c }}</a>
         {% endfor %}
     </nav>
     {% endif %}
-    {% if bi %}<span class="bi-selo">Dados até {{ bi.corte | data_br }}</span>{% endif %}
     {{ aviso_cache(linha, desatualizado) }}
 </div>
 
@@ -22,14 +31,13 @@
 {{ vazio('Ainda não há pedidos importados, ou os números não foram calculados. Importe os relatórios para ver o painel.') }}
 {% else %}
 {% set k = s.kpis %}
-{% set ano_ant = bi.ano - 1 %}
-{{ nota_previsao(bi) }}
+{% if ano_em_andamento and ano_ant == ano - 1 %}{{ nota_previsao(bi) }}{% elif ano_em_andamento %}<div class="bi-nota-prev"><i class="bi bi-magic"></i><span>{{ ano }} ainda não fechou: os meses abertos recebem previsão sobre {{ ano_ant }}, como no painel padrão.</span></div>{% endif %}
 <section class="bi-grade bi-k4" aria-label="Indicadores">
     {% for chave, rotulo, valor, comp in [
-        ('faturamento', 'Faturamento ' ~ bi.ano, k.faturamento.valor | brl_curto, 'vs ' ~ ano_ant ~ ' inteiro'),
-        ('pedidos', 'Pedidos ' ~ bi.ano, k.pedidos.valor | numero, 'vs ' ~ ano_ant ~ ' inteiro'),
+        ('faturamento', 'Faturamento ' ~ ano, k.faturamento.valor | brl_curto, 'vs ' ~ ano_ant ~ ' inteiro'),
+        ('pedidos', 'Pedidos ' ~ ano, k.pedidos.valor | numero, 'vs ' ~ ano_ant ~ ' inteiro'),
         ('ticket', 'Ticket médio por pedido', k.ticket.valor | brl_curto, 'vs ' ~ ano_ant ~ ' inteiro'),
-        ('clientes', 'Clientes que compraram até ' ~ (bi.corte | dia_mes), k.clientes.valor | numero, 'vs mesmo período de ' ~ ano_ant),
+        ('clientes', ('Clientes que compraram até ' ~ (bi.corte | dia_mes)) if ano_em_andamento else ('Clientes que compraram em ' ~ ano), k.clientes.valor | numero, 'vs mesmo período de ' ~ ano_ant),
     ] %}
     <div class="bi-card bi-kpi">
         <div class="rot">{{ rotulo }}</div>
@@ -46,13 +54,13 @@
 <section class="bi-grade bi-r2">
     <div class="bi-card">
         <div class="bi-cab">
-            <div><h2>Faturamento mês a mês</h2><p class="bi-sub">{{ bi.ano }} contra {{ ano_ant }}, mês a mês{% if s.mensal.previsao and s.mensal.previsao[11] is not none %} · pontilhado verde = previsão ({{ pct(s.mensal.taxa) }} sobre {{ ano_ant }}){% endif %}</p></div>
-            <div class="bi-legenda"><span><i style="background:var(--s1)"></i>{{ bi.ano }}</span>{% if s.mensal.previsao and s.mensal.previsao[11] is not none %}<span><i style="background:transparent;border:1.5px dashed var(--s1)"></i>Previsão</span>{% endif %}<span><i style="background:var(--ink-3)"></i>{{ ano_ant }}</span></div>
+            <div><h2>Faturamento mês a mês</h2><p class="bi-sub">{{ ano }} contra {{ ano_ant }}, mês a mês{% if s.mensal.previsao and s.mensal.previsao[11] is not none %} · pontilhado verde = previsão ({{ pct(s.mensal.taxa) }} sobre {{ ano_ant }}){% endif %}</p></div>
+            <div class="bi-legenda"><span><i style="background:var(--s1)"></i>{{ ano }}</span>{% if s.mensal.previsao and s.mensal.previsao[11] is not none %}<span><i style="background:transparent;border:1.5px dashed var(--s1)"></i>Previsão</span>{% endif %}<span><i style="background:var(--ink-3)"></i>{{ ano_ant }}</span></div>
         </div>
         <svg id="grafico-mensal" class="bi-svg" viewBox="0 0 760 270" style="width:100%;height:270px" role="img"
-             aria-label="Faturamento mensal de {{ bi.ano }} e {{ ano_ant }}"></svg>
+             aria-label="Faturamento mensal de {{ ano }} e {{ ano_ant }}"></svg>
         <details class="mt-2"><summary class="bi-nota">Ver a tabela</summary>
-            <table class="bi-tabela mt-2"><thead><tr><th>Mês</th><th class="n">{{ bi.ano }}</th><th class="n">{{ ano_ant }}</th><th class="n">Variação</th><th class="n">Pedidos {{ bi.ano }}</th><th class="n">Pedidos {{ ano_ant }}</th></tr></thead>
+            <table class="bi-tabela mt-2"><thead><tr><th>Mês</th><th class="n">{{ ano }}</th><th class="n">{{ ano_ant }}</th><th class="n">Variação</th><th class="n">Pedidos {{ ano }}</th><th class="n">Pedidos {{ ano_ant }}</th></tr></thead>
             <tbody>{% for m in range(12) %}{% set a = s.mensal.atual[m] %}{% set b = s.mensal.anterior[m] %}
                 <tr><td>{{ ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][m] }}</td>
                     {% set pv = (s.mensal.previsao or [none] * 12)[m] %}<td class="n">{% if pv is not none %}{{ pv | brl_curto }}<span class="bi-prev">previsão{{ ' · ' ~ (a | brl_curto) ~ ' faturado' if a }}</span>{% else %}{{ a | brl_curto if a is not none else '—' }}{% endif %}</td><td class="n">{{ b | brl_curto }}</td>
@@ -62,10 +70,10 @@
         </details>
     </div>
     <div class="bi-card">
-        <div class="bi-cab"><div><h2>Faturamento por linha</h2><p class="bi-sub">{{ bi.ano }} real + previsão, pelos itens dos pedidos</p></div><span class="bi-chip">{{ bi.ano }}</span></div>
+        <div class="bi-cab"><div><h2>Faturamento por linha</h2><p class="bi-sub">{{ ano }}{{ ' real + previsão' if ano_em_andamento }}, pelos itens dos pedidos</p></div><span class="bi-chip">{{ ano }}</span></div>
         {% set cores = ['var(--s1)', 'var(--s7)'] %}
         <div class="bi-rosca">
-            <svg id="rosca-linhas" data-rotulo="{{ bi.ano }} real + previsão" viewBox="0 0 200 200" aria-hidden="true"
+            <svg id="rosca-linhas" data-rotulo="{{ ano }}{{ ' real + previsão' if ano_em_andamento }}" viewBox="0 0 200 200" aria-hidden="true"
                  data-valores="{{ s.linhas_produto | map(attribute='centavos') | list | tojson | forceescape }}"></svg>
             <div class="bi-rosca-lista">
                 {% for l in s.linhas_produto %}
@@ -91,24 +99,24 @@
 
 <section class="bi-grade bi-r3">
     <div class="bi-card">
-        <div class="bi-cab"><div><h2>Maiores grupos econômicos</h2><p class="bi-sub">Participação em {{ bi.ano }} (real + previsão) e variação contra {{ ano_ant }} inteiro</p></div>
+        <div class="bi-cab"><div><h2>Maiores grupos econômicos</h2><p class="bi-sub">Participação em {{ ano }}{{ ' (real + previsão)' if ano_em_andamento }} e variação contra {{ ano_ant }} inteiro</p></div>
             <a class="bi-chip" href="{{ url_for('clientes.lista') }}">Ver todos</a></div>
         <div class="bi-barras">
             {% set topo = (s.top[0].percentual if s.top else 1) or 1 %}
             {% for g in s.top %}
-            <div class="lin" data-tip="{{ nomes.get(g.entidade, g.entidade) }}&#10;{{ g.centavos | brl_curto }} em {{ bi.ano }}">
+            <div class="lin" data-tip="{{ nomes.get(g.entidade, g.entidade) }}&#10;{{ g.centavos | brl_curto }} em {{ ano }}">
                 <span class="nm">{{ nome_entidade(g.entidade, nomes) }}</span>
                 <span class="trilho"><span class="enche" style="width:{{ (g.percentual / topo * 100) | round(1) }}%"></span></span>
                 <span class="v">{{ pct(g.percentual) }}</span><span class="d">{{ variacao(g.variacao) }}</span>
             </div>
-            {% else %}<p class="bi-nota">Sem faturamento em {{ bi.ano }}.</p>
+            {% else %}<p class="bi-nota">Sem faturamento em {{ ano }}.</p>
             {% endfor %}
         </div>
     </div>
     {% set c = s.concentracao %}
     <div class="bi-coluna">
         <div class="bi-card bi-conc">
-            <div><h2>Concentração</h2><p class="bi-sub mb-0">Se perdermos os maiores clientes, quanto do faturamento de {{ bi.ano }} vai embora? Cada grupo econômico conta como um cliente.</p></div>
+            <div><h2>Concentração</h2><p class="bi-sub mb-0">Se perdermos os maiores clientes, quanto do faturamento de {{ ano }} vai embora? Cada grupo econômico conta como um cliente.</p></div>
             {% if c.top3 is not none %}
             <div class="bi-conc-lin">
                 <div class="bi-grande">{{ pct(c.top3, 0) }}</div>
@@ -120,65 +128,39 @@
                 <div><b class="text-body">Maior cliente sozinho</b>
                     {% if s.top %}<div class="bi-nota">{{ nomes.get(s.top[0].entidade, s.top[0].entidade) }}</div>{% endif %}</div>
             </div>
-            {% else %}<p class="bi-nota mb-0">Sem faturamento em {{ bi.ano }}.</p>
+            {% else %}<p class="bi-nota mb-0">Sem faturamento em {{ ano }}.</p>
             {% endif %}
         </div>
         {% if s.novos %}
         <div class="bi-card bi-conc">
-            <div><h2>Clientes novos</h2><p class="bi-sub mb-0">CNPJs que compraram pela primeira vez em {{ bi.ano }}</p></div>
+            <div><h2>Clientes novos</h2><p class="bi-sub mb-0">CNPJs que compraram pela primeira vez em {{ ano }}</p></div>
             <div class="bi-conc-lin">
                 <div class="bi-grande">{{ s.novos.qtd | numero }}</div>
-                <div class="bi-nota"><b class="text-body">{{ s.novos.centavos | brl_curto }}</b>, ou {{ pct(s.novos.percentual) }} do faturamento do ano até {{ bi.corte | data_br }}.</div>
+                <div class="bi-nota"><b class="text-body">{{ s.novos.centavos | brl_curto }}</b>, ou {{ pct(s.novos.percentual) }} do faturamento de {{ ano }}{{ (' até ' ~ (bi.corte | data_br)) if ano_em_andamento }}.</div>
             </div>
         </div>
         {% endif %}
     </div>
     {% set p = bi.propostas %}
-    <div class="bi-card">
-        <div class="bi-cab"><div><h2>Propostas pendentes</h2><p class="bi-sub">Por idade da proposta (todas, sem filtro de canal)</p></div><span class="bi-chip">{{ p.qtd | numero }} propostas</span></div>
-        <div class="bi-grande mb-3">{{ p.centavos | brl_curto }}</div>
-        <div class="bi-idades">
-            {% set maior = (p.faixas | map(attribute='centavos') | max) or 1 %}
-            {% for f in p.faixas %}
-            <div class="lin" data-tip="{{ f.rotulo }}: {{ f.qtd }} proposta(s)">
-                <span>{{ f.rotulo }}</span>
-                <span class="enche" style="width:{{ (f.centavos / maior * 100) | round(1) }}%;background:{{ ['var(--s1)', 'var(--atencao)', 'var(--serio)', 'var(--critico)'][loop.index0] }}"></span>
-                <span class="v">{{ f.centavos | brl_curto }}</span>
+    {% set r = bi.risco %}
+    <div class="bi-coluna">
+        <a class="bi-card bi-conc bi-atalho" href="{{ url_for('cobranca.cobranca') }}">
+            <div><h2>Propostas pendentes hoje</h2><p class="bi-sub mb-0">Todas, sem filtro de ano ou canal</p></div>
+            <div class="bi-conc-lin">
+                <div class="bi-grande">{{ p.centavos | brl_curto }}</div>
+                <div class="bi-nota"><b class="text-body">{{ p.qtd | numero }} propostas</b>{% set velhas = p.faixas[1:] %}, {{ (velhas | sum(attribute='centavos')) | brl_curto }} com mais de 30 dias</div>
             </div>
-            {% endfor %}
-        </div>
-        <p class="bi-nota mt-3 mb-2">O sistema da ID só exporta as pendentes, então não dá para medir conversão. Use para saber onde cobrar.</p>
-        <a class="bi-chip" href="{{ url_for('cobranca.cobranca') }}">Abrir propostas</a>
+            <span class="bi-chip">Abrir propostas →</span>
+        </a>
+        <a class="bi-card bi-conc bi-atalho" href="{{ url_for('dashboard.em_risco') }}">
+            <div><h2>Clientes em risco hoje</h2><p class="bi-sub mb-0">Pararam, atrasados ou comprando {{ pct(bi.regras_risco.queda_minima, 0) }} ou mais a menos</p></div>
+            <div class="bi-conc-lin">
+                <div class="bi-grande">{{ r.total | numero }}</div>
+                <div class="bi-nota"><b class="text-body">{{ r.em_jogo | brl_curto }}</b> em jogo · {{ r.resumo.parou.qtd }} pararam, {{ r.resumo.atrasado.qtd }} atrasados, {{ r.resumo.queda.qtd }} comprando menos</div>
+            </div>
+            <span class="bi-chip">Ver a lista →</span>
+        </a>
     </div>
-</section>
-
-<section class="bi-card">
-    <div class="bi-cab">
-        <div><h2>Clientes em risco</h2><p class="bi-sub">Pararam, estão atrasados pelo termômetro ou compram {{ pct(bi.regras_risco.queda_minima, 0) }} ou mais a menos. Ordenados pelo valor em jogo.</p></div>
-        <a class="bi-chip" href="{{ url_for('dashboard.em_risco') }}">Ver os {{ bi.risco.total | numero }} →</a>
-    </div>
-    {% set linhas = bi.risco.linhas if canal == 'todos' else bi.risco.linhas | selectattr('canal', 'equalto', canal) | list %}
-    {% if linhas %}
-    <div class="table-responsive">
-    <table class="bi-tabela">
-        <thead><tr><th>Cliente</th><th>Situação</th><th>Termômetro</th><th>Último pedido</th><th class="n">{{ ano_ant }}</th><th class="n">{{ rotulo_ano(bi) }}</th><th class="n">Em jogo</th><th><span class="th-ajuda" data-tip="Faturamento real de cada mês, com IPI, sem previsão. A ponta direita é o mês em andamento (ainda incompleto). Passe o mouse na linha para ver o valor do mês.">Últimos 24 meses (real) <i class="bi bi-info-circle" aria-hidden="true"></i></span></th></tr></thead>
-        <tbody>
-        {% for l in linhas[:6] %}
-        <tr>
-            <td class="nome">{{ nome_entidade(l.entidade, nomes) }}{% if l.grupo %}<span class="sec">{{ nomes.get(l.grupo, '') }}</span>{% endif %}</td>
-            <td>{{ motivo(l.motivo, MOTIVOS) }}</td>
-            <td>{{ termometro(l.termometro, TERMOMETROS) }}</td>
-            <td>{{ l.ultimo | data_br }}<span class="sec">há {{ l.dias }} dias</span></td>
-            <td class="n">{{ l.anterior | brl_curto }}</td>
-            <td class="n">{{ valor_ano(l) }}</td>
-            <td class="n"><b>{{ l.em_jogo | brl_curto }}</b></td>
-            <td><svg class="js-spark-linha" data-serie="{{ l.serie | tojson | forceescape }}" data-pedidos="{{ (l.serie_pedidos or []) | tojson | forceescape }}" data-fim="{{ (bi.corte | string)[:7] }}" width="120" height="24" aria-hidden="true"></svg></td>
-        </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% else %}<p class="bi-nota mb-0">Nenhum cliente em risco com os dados atuais.</p>{% endif %}
 </section>
 {% endif %}
 {% endblock %}
