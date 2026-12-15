@@ -64,19 +64,40 @@ def _bi_valido(bi):
     return bool(bi) and 'por_canal' in bi
 
 
+def _inteiro(texto):
+    try:
+        return int(texto)
+    except (TypeError, ValueError):
+        return None
+
+
 @bp.route('/')
 def dashboard():
-    """Painel: a visão geral comercial (faturamento, pedidos, grupos, propostas e clientes em risco)."""
+    """Painel: faturamento, pedidos, grupos e concentração de um ano contra outro (por padrão o ano do último
+    pedido contra o anterior), com filtro de canal. Propostas e clientes em risco aparecem só como resumo."""
     linha, desatualizado, bi, nomes = _pacote()
     canal = request.args.get('canal', 'todos')
     if not _bi_valido(bi):
         return render_template('painel.html', linha=linha, desatualizado=desatualizado, bi=None, s=None,
                                canal='todos', canais=[], nomes=nomes)
-    canais = [c for c in CANAIS if c in bi['por_canal']]
+    historico = bi.get('historico') or {'anos': [], 'secoes': {}}
+    anos = [a for a in historico['anos'] if a > min(historico['anos'], default=a)] or [bi['ano']]
+    ano = _inteiro(request.args.get('ano'))
+    ano = ano if ano in anos else bi['ano']
+    comps = [a for a in historico['anos'] if a < ano] or [ano - 1]
+    comp = _inteiro(request.args.get('comp'))
+    comp = comp if comp in comps else ano - 1
+    padrao = ano == bi['ano'] and comp == ano - 1
+    secoes = bi['por_canal'] if padrao else historico['secoes'].get(f'{ano}-{comp}')
+    if secoes is None:
+        ano, comp, padrao, secoes = bi['ano'], bi['ano'] - 1, True, bi['por_canal']
+    canais = [c for c in CANAIS if c in secoes]
     if canal not in canais:
         canal = 'todos'
-    return render_template('painel.html', linha=linha, desatualizado=desatualizado, bi=bi, s=bi['por_canal'][canal],
-                           canal=canal, canais=canais, nomes=nomes, MOTIVOS=MOTIVOS, TERMOMETROS=TERMOMETROS)
+    return render_template('painel.html', linha=linha, desatualizado=desatualizado, bi=bi, s=secoes[canal],
+                           canal=canal, canais=canais, nomes=nomes, ano=ano, ano_ant=comp, padrao=padrao,
+                           anos=sorted(anos, reverse=True), comps=sorted(comps, reverse=True),
+                           ano_em_andamento=ano == bi['ano'], MOTIVOS=MOTIVOS, TERMOMETROS=TERMOMETROS)
 
 
 @bp.route('/em-risco')
