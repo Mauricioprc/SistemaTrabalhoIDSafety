@@ -17,5 +17,5 @@ from app.models.grupo import GrupoEconomico
 from app.models.registro_importacao import RegistroAcao
 from app.models.retrato import PropostaSaida, RetratoPropostas, RetratoPropostaItem
 from app.models.meta import MetaAprovada, PremissaMeta
-from app.models.planejamento import CronogramaItem, PlanejamentoCache, PlanoCliente
+from app.models.planejamento import CronogramaItem, PlanejamentoCache, PlanoCliente, Prioritario
 from app.models.precos import LenteConfirmada, PrecoTabela

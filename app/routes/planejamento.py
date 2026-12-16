@@ -5,7 +5,8 @@ from datetime import date
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from app.extensions import db
-from app.models import CronogramaItem, MetaAprovada, PlanoCliente, PremissaMeta
+from app.models import CronogramaItem, MetaAprovada, PlanoCliente, PremissaMeta, Prioritario
+from app.models.planejamento import LIMITE_PRIORITARIOS
 from app.permissoes import exigir
 from app.services import planejamento_edicao as edicao
 from app.services.metas_premissas import (aprovar_meta, calcular_plano, definir_premissa, garantir_premissas,
@@ -203,6 +204,77 @@ def aprovar():
     return redirect(url_for('planejamento.metas', cenario=cenario))
 
 
+# ------------------------------------------------------------------ oportunidades
+
+def _voltar_oportunidades(texto):
+    """Só aceita voltar para a própria tela Oportunidades (com filtros), nunca para outro endereço."""
+    return bool(re.fullmatch(r'/planejamento/oportunidades(\?[\w=&%+.:-]*)?(#[\w-]*)?', texto or ''))
+
+
+@bp.get('/oportunidades')
+def oportunidades():
+    from app.services import precos as precos_svc
+    from app.services.planejamento import oportunidades as svc
+    from app.services.planejamento.base import carregar_propostas as propostas_de_hoje
+    exigir('ver')
+    linha, desatualizado = cache.ler()
+    bi = ((linha.dados or {}) if linha else {}).get('bi')
+    ano = cache.ano_plano()
+    prioritarios = {p.entidade: p for p in Prioritario.query.filter_by(ano=ano)}
+    if not bi or 'clientes' not in bi:
+        return render_template('planejamento/oportunidades.html', pacote=None, linha=linha, desatualizado=desatualizado,
+                               prioritarios=prioritarios, LIMITE=LIMITE_PRIORITARIOS)
+    precos = precos_svc.analisar()
+    pacote = svc.montar(bi, (precos or {}).get('linhas', []), precos_svc.fator_ipi() if precos else 1.0,
+                        propostas_de_hoje(), date.today())
+    nomes = cache.nomes_das(svc.chaves_para_nomes(pacote) | set(prioritarios))
+    motivo = request.args.get('motivo', '')
+    classe = request.args.get('classe', '')
+    so_prio = request.args.get('prio') == '1'
+    busca = request.args.get('busca', '').strip().lower()
+    linhas = pacote['linhas']
+    if motivo in svc.MOTIVOS:
+        linhas = [l for l in linhas if motivo in l['motivos']]
+    if classe in ('A', 'B', 'C'):
+        linhas = [l for l in linhas if l['classe'] == classe]
+    if so_prio:
+        linhas = [l for l in linhas if l['entidade'] in prioritarios]
+    if busca:
+        linhas = [l for l in linhas if busca in nomes.get(l['entidade'], '').lower()]
+    acoes = {}
+    for acao in PlanoCliente.query.filter_by(ano=ano):
+        acoes[acao.entidade] = acoes.get(acao.entidade, 0) + 1
+    fora = [k for k in prioritarios if k not in {l['entidade'] for l in pacote['linhas']}]
+    return render_template('planejamento/oportunidades.html', pacote=pacote, linhas=linhas, nomes=nomes,
+                           prioritarios=prioritarios, LIMITE=LIMITE_PRIORITARIOS, MOTIVOS=svc.MOTIVOS,
+                           motivo=motivo, classe=classe, so_prio=so_prio, busca=request.args.get('busca', ''),
+                           acoes=acoes, fora=fora, linha=linha, desatualizado=desatualizado, bi=bi,
+                           TIPOS=edicao.ROTULOS_TIPO, STATUS=edicao.ROTULOS_STATUS,
+                           voltar=request.full_path.rstrip('?'))
+
+
+@bp.post('/oportunidades/prioritario')
+def alternar_prioritario():
+    usuario = exigir('operar').nome
+    entidade = request.form.get('entidade', '')
+    voltar = request.form.get('voltar', '')
+    destino = voltar if _voltar_oportunidades(voltar) else url_for('planejamento.oportunidades')
+    if not re.fullmatch(r'[GC]:\d+', entidade):
+        abort(400)
+    ano = cache.ano_plano()
+    atual = Prioritario.query.filter_by(ano=ano, entidade=entidade).first()
+    if atual is not None:
+        db.session.delete(atual)
+        db.session.commit()
+        return redirect(destino)
+    if Prioritario.query.filter_by(ano=ano).count() >= LIMITE_PRIORITARIOS:
+        flash(f'Já são {LIMITE_PRIORITARIOS} prioritários. Tire um antes de incluir outro.', 'warning')
+        return redirect(destino)
+    db.session.add(Prioritario(ano=ano, entidade=entidade, prioridade=2, criado_por=usuario))
+    db.session.commit()
+    return redirect(destino)
+
+
 # ------------------------------------------------------------------ plano por cliente
 
 @bp.get('/plano-clientes')
@@ -248,6 +320,8 @@ def acao_nova():
         flash(str(erro), 'danger')
     voltar = request.form.get('voltar', '')
     if re.fullmatch(r'/ficha/[GC]:\d+#acoes', voltar):  # veio da ficha do cliente: volta para ela
+        return redirect(voltar)
+    if _voltar_oportunidades(voltar):
         return redirect(voltar)
     return _voltar('planejamento.plano_clientes', '#' + request.form.get('entidade', '').replace(':', '-'))
 

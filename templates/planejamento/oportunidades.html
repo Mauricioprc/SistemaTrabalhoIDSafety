@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% from '_bi.html' import variacao, pct, nome_entidade, aviso_cache, vazio, rotulo_ano, nota_previsao %}
+{% block title %}Oportunidades {{ ano_plano }}{% endblock %}
+
+{% macro texto_motivo(m, d) -%}
+{%- if m == 'queda' -%}Caiu {{ pct(-(d.variacao or 0), 0) }} contra {{ pacote.ano - 1 }}; a queda (sem contar unidade parada) vale {{ d.centavos | brl_curto }}.
+{%- elif m == 'parou' -%}Nenhum pedido em {{ pacote.ano }}; último em {{ d.ultimo | data_br }}. Comprou {{ d.centavos | brl_curto }} em {{ pacote.ano - 1 }}.
+{%- elif m == 'preco' -%}Preço principal {{ d.preco | brl_preco }} contra {{ d.tabela | brl_preco }} da tabela (sem IPI), desde {{ d.desde | data_br }}. Chegar à tabela no volume de {{ pacote.ano }} ({{ d.pares | numero }} pedidos): {{ d.centavos | brl_curto }} com IPI.
+{%- elif m == 'proposta' -%}{{ d.qtd }} proposta(s) pendente(s) há mais de {{ pacote.regras.dias_proposta }} dias; a mais antiga com {{ d.mais_antiga }} dias.
+{%- elif m == 'unidade' -%}{% for u in d.unidades %}{{ nomes.get(u.chave, u.chave) }} comprou {{ u.anterior | brl_curto }} em {{ pacote.ano - 1 }} e nada em {{ pacote.ano }} (último pedido {{ u.ultimo | data_br }}){{ '; ' if not loop.last }}{% endfor %}.
+{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="bi-topo">
+    <h1>Oportunidades {{ ano_plano }}<small>Onde existe receita a ganhar ou a proteger, em ordem de valor em jogo · R$ com IPI{% if pacote %} · {{ pacote.ano }} contra {{ pacote.ano - 1 }} inteiro{% endif %}</small></h1>
+    {{ aviso_cache(linha, desatualizado) }}
+</div>
+
+{% if not pacote %}
+{{ vazio() }}
+{% else %}
+{{ nota_previsao(bi) }}
+<section class="bi-grade op-motivos">
+    {% for m, rot in MOTIVOS.items() %}
+    {% set r = pacote.resumo[m] %}
+    <a class="bi-card bi-kpi text-reset{{ ' is-ativo' if motivo == m }}" href="{{ url_for('planejamento.oportunidades', motivo=('' if motivo == m else m)) }}">
+        <div class="rot">{{ rot }}</div>
+        <div class="val">{{ r.centavos | brl_curto }}</div>
+        <div class="cmp">{{ r.qtd | numero }} {{ 'cliente' if r.qtd == 1 else 'clientes' }}</div>
+    </a>
+    {% endfor %}
+</section>
+
+<section class="bi-card">
+    {% set n = prioritarios | length %}
+    <div class="op-barra">
+        <b>Prioritários: {{ n }} de {{ LIMITE }}</b>
+        <div class="op-prog"><i style="width: {{ (n * 100 / LIMITE) | round(0) }}%"></i></div>
+        {% if fora %}<span class="bi-nota">{{ fora | length }} prioritário(s) sem oportunidade nesta lista: {% for k in fora %}{{ nome_entidade(k, nomes) }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+    </div>
+    <form class="bi-filtros" method="get">
+        {% if motivo %}<input type="hidden" name="motivo" value="{{ motivo }}">{% endif %}
+        <input class="form-control form-control-sm" type="search" name="busca" value="{{ busca }}" placeholder="Buscar cliente ou grupo">
+        <select class="form-select form-select-sm" name="classe">
+            <option value="">Todas as classes</option>
+            {% for c in ['A', 'B', 'C'] %}<option value="{{ c }}" {{ 'selected' if classe == c }}>Classe {{ c }}</option>{% endfor %}
+        </select>
+        <select class="form-select form-select-sm" name="prio">
+            <option value="">Todos</option><option value="1" {{ 'selected' if so_prio }}>Só prioritários</option>
+        </select>
+        <button class="btn btn-sm btn-primary" type="submit">Filtrar</button>
+        {% if busca or classe or so_prio or motivo %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('planejamento.oportunidades') }}">Limpar</a>{% endif %}
+        <span class="ms-auto bi-nota">{{ linhas | length }} de {{ pacote.linhas | length }}</span>
+    </form>
+    {% if linhas %}
+    <div class="table-responsive">
+    <table class="bi-tabela op-tabela">
+        <thead><tr><th></th><th>Cliente / grupo</th><th>Classe</th><th>Motivos</th><th class="n">{{ pacote.ano - 1 }}</th><th class="n">{{ rotulo_ano(bi) }}</th><th class="n">Variação</th><th class="n">Valor em jogo</th><th></th></tr></thead>
+        <tbody>
+        {% for l in linhas %}
+        {% set prio = l.entidade in prioritarios %}
+        {% set ancora = 'op-' ~ l.entidade | replace(':', '-') %}
+        <tr id="{{ ancora }}">
+            <td>
+                <form method="post" action="{{ url_for('planejamento.alternar_prioritario') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="entidade" value="{{ l.entidade }}">
+                    <input type="hidden" name="voltar" value="{{ voltar }}#{{ ancora }}">
+                    <button class="op-estrela{{ ' is-on' if prio }}" type="submit" title="{{ 'Tirar dos prioritários' if prio else 'Marcar como prioritário' }}" aria-label="{{ 'Tirar dos prioritários' if prio else 'Marcar como prioritário' }}"><i class="bi bi-star{{ '-fill' if prio }}"></i></button>
+                </form>
+            </td>
+            <td class="nome">{{ nome_entidade(l.entidade, nomes) }}{% if acoes.get(l.entidade) %}<span class="sec">{{ acoes[l.entidade] }} ação(ões) no plano</span>{% endif %}</td>
+            <td>{{ l.classe or '—' }}</td>
+            <td><div class="op-tags">{% for m in MOTIVOS if m in l.motivos %}<span class="op-tag op-{{ m }}">{{ MOTIVOS[m] }}</span>{% endfor %}</div></td>
+            <td class="n">{{ l.anterior | brl_curto if l.anterior else '—' }}</td>
+            <td class="n">{{ l.atual | brl_curto if l.atual else '—' }}</td>
+            <td class="n">{{ variacao(l.variacao) }}</td>
+            <td class="n"><b>{{ l.em_jogo | brl_curto }}</b></td>
+            <td class="n"><button class="btn btn-sm btn-outline-primary text-nowrap" type="button" data-bs-toggle="collapse" data-bs-target="#det-{{ ancora }}" aria-expanded="false" title="Ver de onde vem o valor e criar ação">Abrir <i class="bi bi-chevron-down"></i></button></td>
+        </tr>
+        <tr class="collapse op-det" id="det-{{ ancora }}"><td colspan="9">
+            <ul class="mb-2">{% for m in MOTIVOS if m in l.motivos %}<li><b>{{ MOTIVOS[m] }}:</b> {{ texto_motivo(m, l.motivos[m]) }} <b>→ {{ l.motivos[m].centavos | brl_curto }}</b></li>{% endfor %}</ul>
+            {% set item = {'chave': l.entidade} %}{% set a = none %}
+            {% set voltar = voltar ~ '#' ~ ancora %}
+            {% include 'planejamento/_form_acao.html' %}
+        </td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}<p class="bi-nota mb-0">Nenhuma oportunidade com esses filtros.</p>{% endif %}
+    <details class="mt-3"><summary class="bi-nota">Como esta lista é montada</summary>
+        <ul class="bi-nota mt-2 mb-0">
+            <li><b>Volume caiu</b>: o grupo segue comprando, mas a projeção de {{ pacote.ano }} está {{ pct(pacote.regras.queda_minima, 0) }} ou mais abaixo de {{ pacote.ano - 1 }} inteiro (para quem comprou pelo menos {{ pacote.regras.base_minima | brl_curto }}). Valor = a queda, sem contar o que já entrou em "unidade parou".</li>
+            <li><b>Parou de comprar</b>: nenhum pedido em {{ pacote.ano }} depois de comprar em {{ pacote.ano - 1 }}. Valor = o que comprou em {{ pacote.ano - 1 }}.</li>
+            <li><b>Unidade do grupo parou</b>: um CNPJ comprou em {{ pacote.ano - 1 }} e nada em {{ pacote.ano }}, enquanto o grupo continua comprando.</li>
+            <li><b>Preço abaixo da tabela</b>: da tela Preços (sem IPI), convertido para com IPI pelo fator médio ({{ '%.3f' | format(pacote.regras.fator_ipi) | replace('.', ',') }}). Valor = quanto faltou para a tabela no volume de {{ pacote.ano }}. Não vale para quem parou.</li>
+            <li><b>Proposta parada</b>: pendente há mais de {{ pacote.regras.dias_proposta }} dias. Valor = valor da proposta.</li>
+            <li>Esta tela só enxerga quem já comprou ou tem proposta. Unidades ou empresas que nunca compraram são prospecção.</li>
+        </ul>
+    </details>
+</section>
+{% endif %}
+{% endblock %}
