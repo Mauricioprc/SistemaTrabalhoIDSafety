@@ -107,3 +107,65 @@ def serie_de_retratos(retratos):
     """Resumo semanal [(semana, qtd, centavos)] a partir de listar_retratos(); base da série histórica."""
     return [{'semana': semana, 'tirado_em': tirado_em, 'qtd': qtd, 'centavos': centavos}
             for _, semana, tirado_em, qtd, centavos in retratos]
+
+
+# Conversão aproximada: a planilha de pedidos não traz o número da proposta, então "aprovada" é
+# um indício (pedido do mesmo cliente perto da saída), nunca uma prova.
+DIAS_DEPOIS_DA_SAIDA = 60
+DIAS_ANTES_DA_SAIDA = 30
+
+
+def _dia(valor):
+    return valor.date() if isinstance(valor, datetime) else valor
+
+
+def classificar_saida(saida, datas_do_cliente, hoje, dias_depois=DIAS_DEPOIS_DA_SAIDA,
+                      dias_antes=DIAS_ANTES_DA_SAIDA):
+    """'aprovada' se o cliente tem pedido entre (saída - dias_antes, sem passar da criação da proposta)
+    e (saída + dias_depois); senão 'aguardando' enquanto a janela não fechou, depois 'perdida'.
+    datas_do_cliente: lista ORDENADA de datas (date) dos pedidos do cliente."""
+    from bisect import bisect_left
+    from datetime import timedelta
+    saiu = _dia(saida.saiu_em)
+    inicio = saiu - timedelta(days=dias_antes)
+    criada = _dia(saida.data_criacao_proposta)
+    if criada is not None and criada > inicio:
+        inicio = min(criada, saiu)
+    fim = saiu + timedelta(days=dias_depois)
+    posicao = bisect_left(datas_do_cliente, inicio)
+    if posicao < len(datas_do_cliente) and datas_do_cliente[posicao] <= fim:
+        return 'aprovada'
+    return 'aguardando' if hoje <= fim else 'perdida'
+
+
+def conversao_aproximada(saidas, pedidos, hoje, desde=None, ate=None):
+    """Resumo das propostas que saíram da lista (opcionalmente só as que saíram entre desde e ate,
+    datas inclusivas). taxa = aprovadas / (aprovadas + perdidas), em quantidade e em valor; as que
+    ainda estão na janela de 60 dias ficam de fora da taxa ('aguardando')."""
+    datas = defaultdict(list)
+    for pedido in pedidos:
+        if pedido.cliente_id is not None:
+            datas[pedido.cliente_id].append(_dia(pedido.data))
+    for lista in datas.values():
+        lista.sort()
+    resumo = {estado: {'qtd': 0, 'centavos': 0} for estado in ('aprovada', 'perdida', 'aguardando')}
+    for saida in saidas:
+        dia = _dia(saida.saiu_em)
+        if (desde is not None and dia < desde) or (ate is not None and dia > ate):
+            continue
+        estado = classificar_saida(saida, datas.get(saida.cliente_id, []), hoje)
+        resumo[estado]['qtd'] += 1
+        resumo[estado]['centavos'] += saida.valor_centavos
+    decididas = resumo['aprovada']['qtd'] + resumo['perdida']['qtd']
+    valor_decidido = resumo['aprovada']['centavos'] + resumo['perdida']['centavos']
+    return {
+        **resumo,
+        'taxa_qtd': resumo['aprovada']['qtd'] / decididas if decididas else None,
+        'taxa_valor': resumo['aprovada']['centavos'] / valor_decidido if valor_decidido else None,
+        'nao_sustenta': [
+            'Aproximação: a planilha de pedidos não traz o número da proposta. "Aprovada" = o mesmo CNPJ '
+            f'teve pedido entre {DIAS_ANTES_DA_SAIDA} dias antes e {DIAS_DEPOIS_DA_SAIDA} dias depois da saída da lista.',
+            'Cliente que compra todo mês tende a contar como aprovada mesmo quando a proposta foi perdida.',
+            'Propostas que entraram e saíram entre duas importações não aparecem.',
+        ],
+    }
