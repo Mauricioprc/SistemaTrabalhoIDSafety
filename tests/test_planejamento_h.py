@@ -462,3 +462,23 @@ def test_cache_de_versao_antiga_aparece_desatualizado(app, dados, monkeypatch):
     assert cache.ler()[1] is False
     monkeypatch.setattr(cache, 'VERSAO_CALCULO', cache.VERSAO_CALCULO + 1)
     assert cache.ler()[1] is True
+
+
+def test_tela_oportunidades_com_dados_mostra_queda_parou_e_cria_acao(logado, dados, db):
+    from datetime import timedelta
+    from app.models import Proposta
+    Proposta.query.filter_by(numero_proposta='P-D').first().data_criacao_proposta = date.today() - timedelta(days=45)
+    db.session.commit()
+    cache.recalcular()
+    html = logado.get('/planejamento/oportunidades').get_data(as_text=True)
+    assert 'Grupo B' in html and 'Volume caiu' in html          # B caiu 40%
+    assert 'Grupo C' in html and 'Parou de comprar' in html     # C parou em jun/2025
+    assert 'Cliente D' in html and 'Proposta parada' in html    # só proposta, 45 dias
+    filtrado = logado.get('/planejamento/oportunidades?motivo=parou').get_data(as_text=True)
+    assert 'Grupo C' in filtrado and 'Grupo B' not in filtrado
+    grupo_b = GrupoEconomico.query.filter_by(codigo='B').first()
+    r = logado.post('/planejamento/plano-clientes/nova', data={
+        'entidade': f'G:{grupo_b.id}', 'descricao': 'Entender a queda', 'tipo': 'recuperar', 'status': 'planejado',
+        'voltar': '/planejamento/oportunidades?motivo=queda#op-G-1'})
+    assert r.headers['Location'].endswith('/planejamento/oportunidades?motivo=queda#op-G-1')
+    assert PlanoCliente.query.filter_by(entidade=f'G:{grupo_b.id}').count() == 1

@@ -54,3 +54,22 @@ class CronogramaItem(db.Model):
     criado_em = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     atualizado_por = db.Column(db.String(100))
     atualizado_em = db.Column(db.DateTime)
+
+
+PRIORIDADES = (1, 2, 3)  # 1 alta, 2 média, 3 baixa
+LIMITE_PRIORITARIOS = 25
+
+
+class Prioritario(db.Model):
+    """Cliente (grupo ou CNPJ sem grupo) escolhido à mão como prioritário do ano, na tela Oportunidades.
+    Teto de LIMITE_PRIORITARIOS por ano: são só duas pessoas vendendo."""
+    __tablename__ = 'prioritario'
+
+    id = db.Column(db.Integer, primary_key=True)
+    ano = db.Column(db.Integer, nullable=False, index=True)
+    entidade = db.Column(db.String(20), nullable=False)
+    prioridade = db.Column(db.Integer, nullable=False, default=2)
+    criado_por = db.Column(db.String(100), nullable=False)
+    criado_em = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (db.UniqueConstraint('ano', 'entidade', name='uq_prioritario_ano_entidade'),)
