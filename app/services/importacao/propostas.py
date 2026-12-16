@@ -9,11 +9,11 @@ from datetime import datetime
 import pandas as pd
 
 from app.extensions import db
-from app.models import Cliente, Proposta
+from app.models import Cliente, Proposta, PropostaSaida
 from app.services.grupos import reajustar_vinculos_grupo
 from app.utils.formatters import limpar_cnpj
 from app.services.importacao.parsing import parse_valor_brl
-from app.services.retrato_propostas import tirar_retrato
+from app.services.retrato_propostas import centavos, tirar_retrato
 
 
 def _parse_data_proposta(data_str):
@@ -133,8 +133,18 @@ def importar_propostas(arquivo, usuario=None, confirmar_remocao=False):
             and len(removidas) * 2 > total_atual):
         db.session.rollback()
         raise RemocaoGrandeDemais(len(removidas), total_atual)
+    agora = datetime.utcnow()
     for proposta in removidas:
+        db.session.add(PropostaSaida(numero_proposta=proposta.numero_proposta, cliente_id=proposta.cliente_id,
+                                     valor_centavos=centavos(proposta.valor),
+                                     data_criacao_proposta=proposta.data_criacao_proposta,
+                                     status_cobranca=proposta.status_cobranca, saiu_em=agora,
+                                     registrado_por=usuario))
         db.session.delete(proposta)
+    # Voltou para a lista de pendentes: a saída registrada antes não era saída de verdade.
+    if numeros_no_import:
+        PropostaSaida.query.filter(PropostaSaida.numero_proposta.in_(numeros_no_import)).delete(
+            synchronize_session=False)
     propostas_removidas = len(removidas)
 
     if clientes_novos:
