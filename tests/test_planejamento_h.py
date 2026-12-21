@@ -260,7 +260,7 @@ def test_recalcular_pela_tela_e_post_com_csrf(logado, app, dados):
 def test_prioritarios_e_acoes_criar_editar_excluir(logado, app, db, dados):
     chave = f'G:{dados["A"].id}'
     texto = logado.get('/planejamento/plano-clientes').get_data(as_text=True)
-    assert 'Grupo A' in texto and 'ainda não têm ação planejada' in texto
+    assert 'Grupo A' in texto and 'sem ação' in texto and 'classe A de 2026' in texto
 
     resposta = logado.post('/planejamento/plano-clientes/nova', follow_redirects=True, data={
         'entidade': chave, 'tipo': 'reajustar', 'descricao': 'Propor reajuste de 8% em março', 'responsavel': 'Gutierre',

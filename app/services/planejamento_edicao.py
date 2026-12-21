@@ -67,7 +67,9 @@ def excluir_acao(acao_id, usuario):
     acao = db.session.get(PlanoCliente, acao_id)
     if acao is None:
         raise LookupError('Ação não encontrada.')
+    entidade = acao.entidade
     db.session.delete(acao)
+    return entidade
 
 
 def _dados_marco(form):

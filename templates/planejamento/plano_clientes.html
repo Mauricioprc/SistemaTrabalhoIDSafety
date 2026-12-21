@@ -1,34 +1,172 @@
 {% extends 'base.html' %}
-{% from 'planejamento/_macros.html' import topo, limites %}
-{% block title %}Plano por cliente · Planejamento{% endblock %}
+{% from '_bi.html' import variacao, aviso_cache %}
+{% from 'planejamento/_motivos.html' import texto_motivo %}
+{% block title %}Plano por cliente {{ ano }}{% endblock %}
+
+{% macro status_acao(a, situacao, voltar) %}
+<form method="post" action="{{ url_for('planejamento.acao_status', acao_id=a.id) }}" class="pc-status">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="voltar" value="{{ voltar }}">
+    <select name="status" class="form-select form-select-sm{{ ' is-atrasada' if situacao == 'atrasada' }}" onchange="this.form.submit()" aria-label="Situação da ação">
+        {% for k, r in STATUS.items() %}<option value="{{ k }}" {{ 'selected' if a.status == k }}>{{ 'Atrasada' if situacao == 'atrasada' and a.status == k else r }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn btn-sm btn-outline-primary">OK</button></noscript>
+</form>
+{% endmacro %}
+
 {% block content %}
-{{ topo('Plano por cliente', 'plano', conclusao if prioritarios is not none else None, none, false, false) }}
-{% if prioritarios is none %}<div class="alert alert-warning">Não há pedidos importados.</div>
-{% else %}
-{% if desatualizado %}<div class="alert alert-warning small">Os sinais mostrados vêm de métricas desatualizadas; recalcule em Oportunidades.</div>{% endif %}
-<p class="small text-muted">Prioritários = classe A da base de {{ ano - 1 }}. Meta = cenário realista (calculado agora, ainda não aprovada, se for o caso).</p>
-{% for item in prioritarios %}
-<div class="card p-3 mb-3" id="{{ item.chave | replace(':', '-') }}">
-    <div class="d-flex flex-wrap justify-content-between gap-2">
-        <h2 class="h6 mb-0">{{ item.nome }}</h2>
-        <div class="small text-muted">Base {{ ano - 1 }}: {{ item.base | brl }} · Meta realista {{ ano }}: <strong>{{ item.meta | brl }}</strong></div></div>
-    <div class="my-2">{% for s in item.sinais %}<span class="badge badge-soft-warning" title="{{ s.detalhe or '' }}">{{ s.rotulo }}</span> {% else %}<span class="small text-muted">Sem sinal de risco ou oportunidade no corte.</span>{% endfor %}</div>
-    {% if item.acoes %}
-    <table class="table table-sm align-middle"><thead><tr><th>Ação</th><th>Tipo</th><th>Responsável</th><th>Prazo</th><th>Situação</th><th></th></tr></thead><tbody>
-    {% for a in item.acoes %}
-    <tr><td>{{ a.descricao }}</td><td>{{ TIPOS[a.tipo] }}</td><td>{{ a.responsavel or '—' }}</td><td>{{ a.prazo.strftime('%d/%m/%Y') if a.prazo else '—' }}</td><td>{{ STATUS[a.status] }}</td>
-        <td class="text-nowrap"><details class="d-inline"><summary class="btn btn-sm btn-outline-secondary">Editar</summary>
-            {% include 'planejamento/_form_acao.html' %}</details>
-            <form method="post" action="{{ url_for('planejamento.acao_excluir', acao_id=a.id) }}" class="d-inline" onsubmit="return confirm('Excluir esta ação?')">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Excluir</button></form></td></tr>
-    <tr class="small text-muted"><td colspan="6" class="border-0 pt-0">Criada por {{ a.criado_por }} em {{ a.criado_em.strftime('%d/%m/%Y') }}{% if a.atualizado_por %}; alterada por {{ a.atualizado_por }} em {{ a.atualizado_em.strftime('%d/%m/%Y') }}{% endif %}</td></tr>
-    {% endfor %}</tbody></table>
-    {% endif %}
-    <details><summary class="btn btn-sm btn-primary-custom">Nova ação</summary>
-        {% set a = none %}{% include 'planejamento/_form_acao.html' %}</details>
+<div class="bi-topo">
+    <h1>Plano por cliente {{ ano }}<small>Os prioritários escolhidos em Oportunidades e o que vai ser feito com cada um · R$ com IPI</small></h1>
+    <div class="pc-vis" role="tablist">
+        <a class="{{ 'is-on' if vis != 'acoes' }}" href="{{ url_for('planejamento.plano_clientes', e=(atual.chave if atual else none)) }}">Por cliente</a>
+        <a class="{{ 'is-on' if vis == 'acoes' }}" href="{{ url_for('planejamento.plano_clientes', vis='acoes') }}">Todas as ações</a>
+        <a href="{{ url_for('planejamento.cronograma') }}">Cronograma</a>
+    </div>
 </div>
-{% else %}<div class="alert alert-info">Nenhum cliente prioritário na base.</div>{% endfor %}
-{% if fora %}<div class="card p-3 mb-3"><h2 class="h6">Ações de clientes que não são prioritários agora</h2>
-    {% for chave, nome, lista in fora %}<div class="small"><strong>{{ nome }}</strong>: {% for a in lista %}{{ a.descricao }} ({{ STATUS[a.status] }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endfor %}</div>{% endif %}
+
+{% if itens is none %}
+<div class="alert alert-warning">Não há pedidos importados.</div>
+{% else %}
+{% if not manual %}
+<div class="bi-nota-prev"><i class="bi bi-star"></i><span>Nenhum prioritário marcado ainda: a lista mostra a <b>classe A de {{ ano - 1 }}</b>, a mesma regra das Metas.
+    Marque os seus com a estrela em <a href="{{ url_for('planejamento.oportunidades') }}">Oportunidades</a> (até {{ LIMITE }}).</span></div>
+{% endif %}
+
+<section class="bi-grade pc-cards">
+    <div class="bi-card bi-kpi">
+        <div class="rot">Prioritários</div>
+        <div class="val">{{ itens | length }}{% if manual %} <small class="pc-de">de {{ LIMITE }}</small>{% endif %}</div>
+        <div class="cmp">{{ base_prio | brl_curto }} em {{ ano - 1 }}{% if carteira %} · {{ (base_prio * 100 / carteira) | round(0) | int }}% da carteira{% endif %}</div>
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Ações do plano</div>
+        <div class="val">{{ resumo.total }}</div>
+        <div class="cmp">{{ resumo.abertas }} aberta{{ 's' if resumo.abertas != 1 }} · <span class="{{ 'desce' if resumo.atrasadas }}">{{ resumo.atrasadas }} atrasada{{ 's' if resumo.atrasadas != 1 }}</span> · {{ resumo.concluidas }} concluída{{ 's' if resumo.concluidas != 1 }}
+            {% set sem = itens | selectattr('acoes', 'equalto', []) | list | length %}{% if sem %} · <span class="pc-amar">{{ sem }} prioritário{{ 's' if sem > 1 }} sem ação</span>{% endif %}</div>
+    </div>
+</section>
+
+{% if vis == 'acoes' %}
+<section class="bi-card">
+    <h2>Todas as ações de {{ ano }}</h2>
+    {% if linhas_acoes %}
+    <div class="table-responsive">
+    <table class="bi-tabela pc-acoes">
+        <thead><tr><th>Cliente / grupo</th><th>O que fazer</th><th>Tipo</th><th>Responsável</th><th>Prazo</th><th>Situação</th></tr></thead>
+        <tbody>
+        {% for l in linhas_acoes %}{% set a = l.acao %}
+        <tr>
+            <td class="nome"><a href="{{ url_for('planejamento.plano_clientes', e=a.entidade) }}">{{ l.nome }}</a>{% if not l.prioritario %}<span class="sec">não é prioritário</span>{% endif %}</td>
+            <td>{{ a.descricao }}</td><td>{{ TIPOS[a.tipo] }}</td><td>{{ a.responsavel or '—' }}</td>
+            <td class="{{ 'desce' if l.situacao == 'atrasada' }}">{{ a.prazo.strftime('%d/%m/%Y') if a.prazo else '—' }}</td>
+            <td>{{ status_acao(a, l.situacao, '/planejamento/plano-clientes?vis=acoes') }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}<p class="bi-nota mb-0">Nenhuma ação criada para {{ ano }}.</p>{% endif %}
+    <p class="bi-nota mt-2 mb-0">"Atrasada" é automático: prazo vencido e situação diferente de concluído ou cancelado.</p>
+</section>
+
+{% else %}
+<div class="pc-split">
+    <div class="pc-lista">
+        {% for i in itens %}
+        <a class="pc-cli{{ ' is-on' if atual and atual.chave == i.chave }}" href="{{ url_for('planejamento.plano_clientes', e=i.chave) }}">
+            <div class="t">{% if i.prioridade %}<span class="pc-pr pc-p{{ i.prioridade }}">{{ PRIORIDADES[i.prioridade] }}</span>{% endif %}{{ i.nome }}</div>
+            <div class="s"><span>{% if i.op %}{% for m in MOTIVOS if m in i.op.motivos %}{{ MOTIVOS[m] }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}Sem sinal{% endif %}</span>
+                <span>{% if i.acoes %}{{ i.acoes | length }} aç{{ 'ões' if i.acoes | length > 1 else 'ão' }}{% if i.resumo.atrasadas %} · <span class="desce">{{ i.resumo.atrasadas }} atrasada{{ 's' if i.resumo.atrasadas > 1 }}</span>{% endif %}{% else %}<span class="pc-amar">sem ação</span>{% endif %}</span></div>
+            <div class="s"><span>Meta {{ ano }}: {{ i.meta.meta | brl_curto if i.meta else '—' }}</span><span>{% if i.op %}Em jogo: {{ i.op.em_jogo | brl_curto }}{% endif %}</span></div>
+        </a>
+        {% else %}
+        <p class="bi-nota">Nenhum prioritário. Marque com a estrela em <a href="{{ url_for('planejamento.oportunidades') }}">Oportunidades</a>.</p>
+        {% endfor %}
+    </div>
+
+    {% if atual %}{% set voltar = '/planejamento/plano-clientes?e=' ~ atual.chave %}
+    <div class="bi-card pc-det" id="{{ atual.chave | replace(':', '-') }}">
+        <div class="pc-cab">
+            <h2>{{ atual.nome }}</h2>
+            {% if atual.op and atual.op.classe %}<span class="op-tag">Classe {{ atual.op.classe }}</span>{% endif %}
+            {% if atual.fora %}<span class="op-tag">não é prioritário</span>{% endif %}
+            <div class="ms-auto d-flex align-items-center gap-2">
+                {% if atual.prioridade %}
+                <form method="post" action="{{ url_for('planejamento.definir_prioridade') }}" class="d-flex align-items-center gap-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="entidade" value="{{ atual.chave }}">
+                    <label class="bi-nota" for="prio">Prioridade</label>
+                    <select id="prio" name="prioridade" class="form-select form-select-sm" onchange="this.form.submit()">
+                        {% for k, r in PRIORIDADES.items() %}<option value="{{ k }}" {{ 'selected' if atual.prioridade == k }}>{{ r }}</option>{% endfor %}
+                    </select>
+                    <noscript><button class="btn btn-sm btn-outline-primary">OK</button></noscript>
+                </form>
+                {% endif %}
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('clientes.ficha', entidade=atual.chave) }}">Abrir ficha</a>
+            </div>
+        </div>
+
+        <div class="pc-anos">
+            {% for a in anos %}{% set h = (atual.hist or {}).get(a, {'centavos': 0, 'pedidos': 0}) %}
+            <div><small>{{ a }}{% if loop.last and corte.year == a and (corte.month < 12 or corte.day < 31) %} até {{ corte.strftime('%d/%m') }}{% endif %}</small>
+                <b>{{ h.centavos | brl_curto if h.centavos else '—' }}</b><small>{{ h.pedidos | numero }} pedidos</small></div>
+            {% endfor %}
+            <div class="is-meta"><small>Meta {{ ano }}{{ ' (aprovada)' if vigente else ' (rascunho)' }}</small>
+                {% if atual.meta %}<b>{{ atual.meta.meta | brl_curto }}</b>
+                <small>{% if atual.meta.pedidos_meta is not none %}{{ atual.meta.pedidos_meta | numero }} pedidos{% endif %}
+{% if atual.sit and atual.sit.atual %} · {{ variacao((atual.meta.meta - atual.sit.atual) / atual.sit.atual) }} sobre {{ bi.ano }}{% endif %}</small>
+                {% else %}<b>—</b><small>fora da meta (sem base nem proposta)</small>{% endif %}
+            </div>
+        </div>
+
+        <div class="pc-txt">
+            <div><small>Situação atual</small>
+                {% if atual.sit %}
+                {{ bi.ano }}{{ ' (real + previsão dos meses que faltam)' if (bi.periodo or {}).get('primeiro_mes_previsto') }}: {{ atual.sit.atual | brl_curto }} contra {{ atual.sit.anterior | brl_curto }} em {{ bi.ano - 1 }} ({{ variacao(atual.sit.variacao) }}).
+                Último pedido em {{ atual.sit.ultimo | data_br }}{% if atual.sit.dias > 60 %}, há {{ atual.sit.dias }} dias{% endif %}.
+                {% else %}Sem pedidos em {{ ano - 2 }} nem {{ ano - 1 }}.{% endif %}
+            </div>
+            <div><small>Oportunidade{% if atual.op %} · valor em jogo {{ atual.op.em_jogo | brl_curto }}{% endif %}</small>
+                {% if atual.op %}
+                <ul>{% for m in MOTIVOS if m in atual.op.motivos %}<li><b>{{ MOTIVOS[m] }}:</b> {{ texto_motivo(m, atual.op.motivos[m], pacote.ano, nomes, pacote.regras.dias_proposta) }}</li>{% endfor %}</ul>
+                {% else %}Nenhum sinal de queda, parada, preço abaixo da tabela ou proposta parada. O foco é manter.{% endif %}
+            </div>
+        </div>
+
+        <div class="pc-acoes-cab"><h2>Ações</h2></div>
+        {% if atual.acoes %}
+        <div class="table-responsive">
+        <table class="bi-tabela pc-acoes">
+            <thead><tr><th>O que fazer</th><th>Tipo</th><th>Responsável</th><th>Prazo</th><th>Situação</th><th></th></tr></thead>
+            <tbody>
+            {% for a in atual.acoes %}{% set sit = 'atrasada' if (a.prazo and a.prazo < hoje and a.status in ('planejado', 'em_andamento')) else a.status %}
+            <tr>
+                <td>{{ a.descricao }}<span class="sec">Criada por {{ a.criado_por }} em {{ a.criado_em.strftime('%d/%m/%Y') }}{% if a.atualizado_por %}; alterada por {{ a.atualizado_por }} em {{ a.atualizado_em.strftime('%d/%m/%Y') }}{% endif %}</span></td>
+                <td>{{ TIPOS[a.tipo] }}</td><td>{{ a.responsavel or '—' }}</td>
+                <td class="{{ 'desce' if sit == 'atrasada' }}">{{ a.prazo.strftime('%d/%m/%Y') if a.prazo else '—' }}</td>
+                <td>{{ status_acao(a, sit, voltar) }}</td>
+                <td class="text-nowrap">
+                    <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#ed-{{ a.id }}">Editar</button>
+                    <form method="post" action="{{ url_for('planejamento.acao_excluir', acao_id=a.id) }}" class="d-inline" onsubmit="return confirm('Excluir esta ação?')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger" title="Excluir"><i class="bi bi-trash"></i></button></form>
+                </td>
+            </tr>
+            <tr class="collapse" id="ed-{{ a.id }}"><td colspan="6">{% set item = atual %}{% include 'planejamento/_form_acao.html' %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <p class="pc-amar small">{% if atual.fora %}Este cliente não é prioritário e não tem ação.{% else %}Cliente prioritário sem nenhuma ação. Ou cria uma, ou tira da lista de prioritários em Oportunidades.{% endif %}</p>
+        {% endif %}
+        <details class="mt-2" {{ 'open' if not atual.acoes }}><summary class="btn btn-sm btn-primary">+ Nova ação</summary>
+            {% set item = atual %}{% set a = none %}{% include 'planejamento/_form_acao.html' %}</details>
+        <p class="bi-nota mt-2 mb-0">"Atrasada" é automático: prazo vencido e situação diferente de concluído ou cancelado.
+            A meta do cliente vem da meta realista {{ 'aprovada (v' ~ vigente.versao ~ ')' if vigente else 'calculada agora (ainda não aprovada)' }}.
+            {{ anos[-1] }} na coluna é o real até o último pedido importado; a situação usa a projeção do ano, como no Painel.</p>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
 {% endif %}
 {% endblock %}

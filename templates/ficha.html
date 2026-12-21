@@ -204,7 +204,7 @@
         {% set a = none %}{% set item = {'chave': f.entidade_plano} %}{% set voltar = url_for('clientes.ficha', entidade=f.entidade) ~ '#acoes' %}
         {% include 'planejamento/_form_acao.html' %}
     </details>
-    <p class="bi-nota mt-2 mb-0">Para editar ou excluir, use <a href="{{ url_for('planejamento.plano_clientes') }}#{{ f.entidade_plano | replace(':', '-') }}">Ações por cliente</a>.</p>
+    <p class="bi-nota mt-2 mb-0">Para editar ou excluir, use <a href="{{ url_for('planejamento.plano_clientes', e=f.entidade_plano) }}">Plano por cliente</a>.</p>
 </div>
 </section>
 

@@ -1,7 +1,7 @@
 {% macro abas(ativa) %}
 <ul class="nav nav-pills mb-3 flex-wrap gap-1" aria-label="Telas do planejamento">
     {% for chave, endpoint, rotulo in [('metas', 'planejamento.metas', 'Metas e acompanhamento'),
-        ('plano', 'planejamento.plano_clientes', 'Ações por cliente'),
+        ('plano', 'planejamento.plano_clientes', 'Plano por cliente'),
         ('cronograma', 'planejamento.cronograma', 'Cronograma do ano')] %}
     <li class="nav-item"><a class="nav-link{% if ativa == chave %} active{% endif %}"
         {% if ativa == chave %}aria-current="page"{% endif %}
