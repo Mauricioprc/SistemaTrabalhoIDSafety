@@ -27,7 +27,7 @@
         <div class="cmp">de {{ k.clientes | numero }} clientes e grupos</div></div>
 </section>
 
-<section class="bi-card prc-sim" id="simulador" data-ipi="{{ '%.4f' | format(ipi) }}">
+<section class="bi-card prc-sim" id="simulador" data-ipi="{{ '%.4f' | format(ipi) }}" data-proprios="{{ proprios | tojson | forceescape }}" data-salvar="{{ url_for('precos.salvar_reajuste') }}" data-csrf="{{ csrf_token() }}">
     <div class="prc-sim-controle">
         <div class="prc-sim-linha">
             <label class="prc-sim-tit" for="prc-x-num"><i class="bi bi-sliders"></i> Reajuste geral</label>

@@ -63,25 +63,32 @@ def meses_fechados(ano, corte):
     return {mes for mes in range(1, 13) if ultimo_dia(ano, mes) <= corte}
 
 
-def _por_entidade_mes(pedidos, ano, nivel):
+def _por_entidade_mes(pedidos, ano, nivel, valor=lambda p: p.total_centavos):
     resultado = defaultdict(lambda: defaultdict(int))
     for pedido in pedidos:
         if pedido.data.year == ano:
-            resultado[chave_entidade(pedido, nivel)][pedido.data.month] += pedido.total_centavos
+            resultado[chave_entidade(pedido, nivel)][pedido.data.month] += valor(pedido)
     return resultado
+
+
+def _um(_pedido):
+    return 1
 
 
 def base_do_ano(pedidos, ano, corte, nivel='grupo'):
     """Base do ano por entidade: real nos meses fechados, mesmo mês do ano anterior nos abertos."""
     real, anterior = _por_entidade_mes(pedidos, ano, nivel), _por_entidade_mes(pedidos, ano - 1, nivel)
+    real_q, anterior_q = _por_entidade_mes(pedidos, ano, nivel, _um), _por_entidade_mes(pedidos, ano - 1, nivel, _um)
     fechados = meses_fechados(ano, corte)
     por_entidade = defaultdict(dict)
+    pedidos_por_entidade = defaultdict(int)
     for entidade in set(real) | set(anterior):
         for mes in range(1, 13):
-            origem = real if mes in fechados else anterior
+            origem, origem_q = (real, real_q) if mes in fechados else (anterior, anterior_q)
             valor = origem.get(entidade, {}).get(mes, 0)
             if valor:
                 por_entidade[entidade][mes] = valor
+                pedidos_por_entidade[entidade] += origem_q.get(entidade, {}).get(mes, 0)
     meses = {mes: {'estimado': mes not in fechados,
                    'centavos': sum(m.get(mes, 0) for m in por_entidade.values())} for mes in range(1, 13)}
     total = sum(m['centavos'] for m in meses.values())
@@ -91,12 +98,17 @@ def base_do_ano(pedidos, ano, corte, nivel='grupo'):
         avisos.append(f'Sem pedidos de {ano - 1}: os meses abertos de {ano} ficam sem estimativa.')
     return {'ano': ano, 'por_entidade': {e: dict(m) for e, m in por_entidade.items()},
             'totais': {e: sum(m.values()) for e, m in por_entidade.items()}, 'meses': meses,
+            'pedidos': dict(pedidos_por_entidade), 'pedidos_total': sum(pedidos_por_entidade.values()),
             'total_centavos': total, 'estimado_centavos': estimado,
             'meses_estimados': sorted(m for m, d in meses.items() if d['estimado']), 'avisos': avisos}
 
 
 def ano_cheio(pedidos, ano, nivel='grupo'):
     return {e: sum(m.values()) for e, m in _por_entidade_mes(pedidos, ano, nivel).items()}
+
+
+def ano_cheio_pedidos(pedidos, ano, nivel='grupo'):
+    return {e: sum(m.values()) for e, m in _por_entidade_mes(pedidos, ano, nivel, _um).items()}
 
 
 # ------------------------------------------------------------------ referências históricas
@@ -162,12 +174,20 @@ def referencias_historicas(pedidos, corte, ano, nivel='grupo'):
 
 # ------------------------------------------------------------------ plano de um cenário
 
-def plano_cenario(cenario, base, anterior, propostas, premissas, fontes=None, prioridade='A'):
+def plano_cenario(cenario, base, anterior, propostas, premissas, fontes=None, prioridade='A',
+                  reajustes_proprios=None, prioritarios=None, anterior_pedidos=None):
     """Meta do ano para um cenário.
 
     base: resultado de base_do_ano; anterior: {entidade: receita do ano cheio anterior};
-    propostas: {entidade: centavos pendentes}; premissas: {chave: valor|None} do cenário."""
+    propostas: {entidade: centavos pendentes}; premissas: {chave: valor|None} do cenário.
+    reajustes_proprios: {entidade: fração} definidos na tela Preços; quem tem usa o seu no lugar do reajuste
+    do cenário. Sem reajuste (0 ou vazio) não há perda de volume. prioritarios: conjunto escolhido à mão
+    (tela Oportunidades); vazio = classe A da base, como antes.
+    Também calcula a meta em PEDIDOS: o volume retido, menos a perda de volume quando há reajuste, mais
+    recuperação, propostas e novos convertidos em pedidos pelo preço médio (do próprio cliente ou o geral)."""
     fontes = fontes or {}
+    reajustes_proprios = reajustes_proprios or {}
+    anterior_pedidos = anterior_pedidos or {}
     pendencias = []
 
     def premissa(chave, necessaria=True):
@@ -177,25 +197,49 @@ def plano_cenario(cenario, base, anterior, propostas, premissas, fontes=None, pr
         return valor
 
     perda, reajuste = premissa('perda_base'), premissa('reajuste')
-    perda_volume, rec_perdidos = premissa('perda_volume_reajuste'), premissa('recuperacao_perdidos')
+    rec_perdidos = premissa('recuperacao_perdidos')
     rec_queda, conversao = premissa('recuperacao_queda'), premissa('conversao_propostas')
     novos_qtd, novos_media = premissa('novos_qtd'), premissa('novos_receita_media')
-    reajuste_ok = reajuste is not None and perda_volume is not None
-    fator_reajuste = (1 + _fracao(reajuste)) * (1 - _fracao(perda_volume)) - 1 if reajuste_ok else None
-
     totais = base['totais']
+    pedidos_base = base.get('pedidos', {})
+    ativos = [e for e, v in totais.items() if v > 0]
+    tem_reajuste = ((reajuste or 0) > 0 and any(e not in reajustes_proprios for e in ativos)) or any(
+        reajustes_proprios.get(e, 0) > 0 for e in ativos)
+    perda_volume = premissa('perda_volume_reajuste', necessaria=tem_reajuste)
+    soma_base = sum(v for v in totais.values() if v > 0)
+    soma_pedidos = sum(pedidos_base.get(e, 0) for e in ativos)
+    preco_geral = Fraction(soma_base, soma_pedidos) if soma_pedidos else None
+
+    def preco_medio(entidade):
+        if pedidos_base.get(entidade) and totais.get(entidade, 0) > 0:
+            return Fraction(totais[entidade], pedidos_base[entidade])
+        if anterior_pedidos.get(entidade) and anterior.get(entidade, 0) > 0:
+            return Fraction(anterior[entidade], anterior_pedidos[entidade])
+        return preco_geral
+
+    def em_pedidos(centavos, entidade):
+        preco = preco_medio(entidade)
+        return Fraction(centavos) / preco if preco else Fraction(0)
+
     linhas = []
     entidades = set(totais) | set(anterior) | set(propostas)
     for entidade in sorted(entidades, key=repr):
         valor_base, valor_anterior = totais.get(entidade, 0), anterior.get(entidade, 0)
         pendente = propostas.get(entidade, 0) if entidade != SEM_CLIENTE else 0
         linha = {'entidade': entidade, 'classe_plano': None, 'base': valor_base, 'retida': 0, 'reajuste': 0,
-                 'recuperacao': 0, 'propostas': 0}
+                 'recuperacao': 0, 'propostas': 0, 'pedidos_base': pedidos_base.get(entidade, 0),
+                 'reajuste_usado': None, 'reajuste_proprio': entidade in reajustes_proprios}
+        volume = Fraction(0)
         if valor_base > 0:
             linha['classe_plano'] = 'ativo'
             linha['retida'] = _aplicar(valor_base, 1 - perda) if perda is not None else valor_base
-            if fator_reajuste is not None:
-                linha['reajuste'] = int(round(Fraction(linha['retida']) * fator_reajuste))
+            volume = Fraction(linha['pedidos_base']) * (1 - _fracao(perda or 0))
+            taxa = reajustes_proprios.get(entidade, reajuste)
+            linha['reajuste_usado'] = taxa
+            if taxa:
+                pv = _fracao(perda_volume or 0)
+                linha['reajuste'] = int(round(Fraction(linha['retida']) * ((1 + _fracao(taxa)) * (1 - pv) - 1)))
+                volume *= 1 - pv
             if entidade != SEM_CLIENTE and rec_queda is not None and valor_anterior > valor_base:
                 linha['recuperacao'] = _aplicar(valor_anterior - valor_base, rec_queda)
         elif entidade != SEM_CLIENTE and pendente > 0:
@@ -209,6 +253,7 @@ def plano_cenario(cenario, base, anterior, propostas, premissas, fontes=None, pr
         else:
             continue
         linha['meta'] = linha['retida'] + linha['reajuste'] + linha['recuperacao'] + linha['propostas']
+        linha['pedidos_meta'] = int(round(volume + em_pedidos(linha['recuperacao'] + linha['propostas'], entidade)))
         linhas.append(linha)
 
     # prioritários: classe A da base do ano, pela mesma regra do sistema (só entidades com cliente)
@@ -217,7 +262,8 @@ def plano_cenario(cenario, base, anterior, propostas, premissas, fontes=None, pr
     classes = {e: c for e, (c, _, _) in classificar(ordenadas).items()}
     for linha in linhas:
         linha['classe_abc_base'] = classes.get(linha['entidade'])
-        linha['prioritario'] = classes.get(linha['entidade']) == prioridade
+        linha['prioritario'] = (linha['entidade'] in prioritarios if prioritarios
+                                else classes.get(linha['entidade']) == prioridade)
 
     novos = (int(round(Fraction(str(novos_qtd)) * Fraction(str(novos_media))))
              if novos_qtd is not None and novos_media is not None else 0)
@@ -225,6 +271,8 @@ def plano_cenario(cenario, base, anterior, propostas, premissas, fontes=None, pr
               'recuperacao': sum(l['recuperacao'] for l in linhas), 'novos': novos,
               'propostas': sum(l['propostas'] for l in linhas)}
     meta_total = sum(baldes.values())
+    pedidos_novos = int(round(Fraction(novos) / preco_geral)) if preco_geral and novos else 0
+    pedidos_meta = sum(l['pedidos_meta'] for l in linhas) + pedidos_novos
     fonte = lambda chave: 'estimativa' if fontes.get(chave, PREMISSAS[chave][1]) == 'premissa' else 'histórico'
     rotulo = lambda chave, valor: ('PENDENTE' if valor is None else f'{valor}') + f' ({fonte(chave)})'
     contas = [
@@ -233,9 +281,11 @@ def plano_cenario(cenario, base, anterior, propostas, premissas, fontes=None, pr
          'insumos': {'base dos ativos': sum(l['base'] for l in linhas if l['classe_plano'] == 'ativo'),
                      'perda da base': rotulo('perda_base', perda)}},
         {'balde': 'reajuste', 'resultado': baldes['reajuste'],
-         'formula': 'retida x ((1 + reajuste) x (1 - perda de volume) - 1)',
+         'formula': 'retida x ((1 + reajuste) x (1 - perda de volume) - 1); quem tem % próprio na tela Preços usa o '
+                    'dele; sem reajuste não há perda de volume',
          'insumos': {'retida': baldes['retida'], 'reajuste': rotulo('reajuste', reajuste),
-                     'perda de volume': rotulo('perda_volume_reajuste', perda_volume)}},
+                     'perda de volume': rotulo('perda_volume_reajuste', perda_volume),
+                     'clientes com % próprio': str(sum(1 for l in linhas if l['reajuste_proprio'] and l['classe_plano'] == 'ativo'))}},
         {'balde': 'recuperacao', 'resultado': baldes['recuperacao'],
          'formula': 'receita do ano anterior de quem parou x recuperação de perdidos + '
                     '(queda de quem segue ativo) x recuperação da queda',
@@ -252,6 +302,9 @@ def plano_cenario(cenario, base, anterior, propostas, premissas, fontes=None, pr
         'cenario': cenario, 'ano_base': base['ano'], 'base_centavos': base['total_centavos'],
         'base_estimada_centavos': base['estimado_centavos'], 'meses_estimados': base['meses_estimados'],
         'baldes': baldes, 'novos_centavos': novos, 'meta_total_centavos': meta_total,
+        'pedidos_base': soma_pedidos, 'pedidos_meta': pedidos_meta, 'pedidos_novos': pedidos_novos,
+        'preco_medio_base': round(preco_geral) if preco_geral else None,
+        'preco_medio_meta': round(meta_total / pedidos_meta) if pedidos_meta else None,
         'crescimento_sobre_base': (meta_total / base['total_centavos'] - 1) if base['total_centavos'] else None,
         'linhas': linhas, 'pendencias': pendencias, 'completo': not pendencias, 'contas': contas,
         'sem_perda_base': perda is None,
@@ -282,22 +335,26 @@ def pesos_mensais(pedidos, corte):
             'Sazonalidade incompleta (faltam meses fechados com pedidos): meta distribuída igualmente.')
 
 
-def plano_completo(pedidos, propostas_por_entidade, premissas, corte, ano_meta, nivel='grupo', fontes=None):
+def plano_completo(pedidos, propostas_por_entidade, premissas, corte, ano_meta, nivel='grupo', fontes=None,
+                   reajustes_proprios=None, prioritarios=None):
     """Os três cenários de `ano_meta`, a partir da base de `ano_meta - 1`, com meta mensal por linha.
     premissas: {cenario: {chave: valor|None}}; fontes: {cenario: {chave: 'historico'|'premissa'}}."""
     ano_base = ano_meta - 1
     base = base_do_ano(pedidos, ano_base, corte, nivel)
     anterior = ano_cheio(pedidos, ano_base - 1, nivel)
+    anterior_pedidos = ano_cheio_pedidos(pedidos, ano_base - 1, nivel)
     pesos, aviso_sazonal = pesos_mensais(pedidos, corte)
     cenarios = {}
     for cenario in CENARIOS:
         plano = plano_cenario(cenario, base, anterior, propostas_por_entidade, premissas.get(cenario, {}),
-                              (fontes or {}).get(cenario))
+                              (fontes or {}).get(cenario), reajustes_proprios=reajustes_proprios,
+                              prioritarios=prioritarios, anterior_pedidos=anterior_pedidos)
         for linha in plano['linhas']:
             linha['mensal'] = distribuir(linha['meta'], pesos)
         plano['novos_mensal'] = distribuir(plano['novos_centavos'], pesos)
         plano['mensal'] = {mes: sum(l['mensal'][mes] for l in plano['linhas']) + plano['novos_mensal'][mes]
                            for mes in range(1, 13)}
+        plano['pedidos_mensal'] = distribuir(plano['pedidos_meta'], pesos)
         cenarios[cenario] = plano
     avisos = list(base['avisos']) + ([aviso_sazonal] if aviso_sazonal else [])
     return {'ano_meta': ano_meta, 'ano_base': ano_base, 'corte': corte, 'base': base, 'pesos': pesos,

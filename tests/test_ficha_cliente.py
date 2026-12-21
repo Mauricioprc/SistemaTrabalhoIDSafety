@@ -129,7 +129,7 @@ def test_listas_levam_para_a_ficha(logado, app, dados):
 
 def test_menu_em_tres_grupos_e_importar_no_rodape(logado, app):
     html = logado.get('/').get_data(as_text=True)
-    for secao in ('Dia a dia', 'Análise', 'Acompanhamento', 'Ações por cliente'):
+    for secao in ('Dia a dia', 'Análise', 'Oportunidades', 'Ações por cliente', 'Metas'):
         assert secao in html
     principal, rodape = html.split('aria-label="Sistema"', 1)
     assert 'Importar relatórios' in rodape.split('</nav>')[0]

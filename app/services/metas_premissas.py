@@ -4,7 +4,7 @@ from datetime import date, datetime
 from app.extensions import db
 from app.models import MetaAprovada, PremissaMeta
 from app.services.planejamento.base import PropostaPendente, chave_entidade
-from app.services.planejamento.metas import (CENARIOS, PREMISSAS, ROTULOS, chave_texto, plano_completo,
+from app.services.planejamento.metas import (CENARIOS, PREMISSAS, ROTULOS, chave_de_texto, chave_texto, plano_completo,
                                              referencias_historicas)
 
 LIMITES = {'fracao': (0.0, 1.0), 'qtd': (0.0, 100000.0), 'centavos': (0.0, 10**12)}
@@ -84,9 +84,21 @@ def propostas_por_entidade(propostas, nivel='grupo'):
     return resultado
 
 
+def reajustes_proprios():
+    """{entidade (tupla): fração} definidos na tela Preços."""
+    from app.models import ReajusteCliente
+    return {chave_de_texto(r.entidade): r.fracao for r in ReajusteCliente.query.all()}
+
+
+def prioritarios_do_ano(ano):
+    from app.models import Prioritario
+    return {chave_de_texto(p.entidade) for p in Prioritario.query.filter_by(ano=ano)}
+
+
 def calcular_plano(pedidos, propostas, corte, ano_meta, nivel='grupo'):
     valores, fontes = premissas_para_plano()
-    return plano_completo(pedidos, propostas_por_entidade(propostas, nivel), valores, corte, ano_meta, nivel, fontes)
+    return plano_completo(pedidos, propostas_por_entidade(propostas, nivel), valores, corte, ano_meta, nivel, fontes,
+                          reajustes_proprios=reajustes_proprios(), prioritarios=prioritarios_do_ano(ano_meta))
 
 
 def _para_json(plano_cenario, plano):
@@ -95,10 +107,13 @@ def _para_json(plano_cenario, plano):
         'base_centavos': plano_cenario['base_centavos'], 'base_estimada_centavos': plano_cenario['base_estimada_centavos'],
         'meses_estimados': plano_cenario['meses_estimados'], 'baldes': plano_cenario['baldes'],
         'meta_total_centavos': plano_cenario['meta_total_centavos'], 'pendencias': plano_cenario['pendencias'],
+        'pedidos_base': plano_cenario['pedidos_base'], 'pedidos_meta': plano_cenario['pedidos_meta'],
+        'pedidos_mensal': {str(m): v for m, v in plano_cenario['pedidos_mensal'].items()},
         'pesos': {str(m): p for m, p in plano['pesos'].items()}, 'contas': plano_cenario['contas'],
         'novos_mensal': {str(m): v for m, v in plano_cenario['novos_mensal'].items()},
         'linhas': [{'entidade': chave_texto(l['entidade']), 'classe_plano': l['classe_plano'],
                     'prioritario': l['prioritario'], 'base': l['base'], 'meta': l['meta'],
+                    'pedidos_base': l['pedidos_base'], 'pedidos_meta': l['pedidos_meta'],
                     'mensal': {str(m): v for m, v in l['mensal'].items()}} for l in plano_cenario['linhas']],
     }
 

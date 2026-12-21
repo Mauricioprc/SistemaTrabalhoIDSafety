@@ -1,8 +1,11 @@
 """Preços: preço praticado por cliente/grupo contra a tabela da ID, com simulador de reajuste."""
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+import re
+from datetime import datetime
+
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 
 from app.extensions import db
-from app.models import LenteConfirmada, PrecoTabela
+from app.models import LenteConfirmada, PrecoTabela, ReajusteCliente
 from app.permissoes import exigir
 from app.services import precos as svc
 from app.services.importacao.parsing import parse_centavos_brl
@@ -43,8 +46,43 @@ def lista():
         x = max(0.0, min(float(request.args.get('x', '5').replace(',', '.')), 100.0))
     except ValueError:
         x = 5.0
+    proprios = {r.entidade: round(r.fracao * 100, 4) for r in ReajusteCliente.query.all()}
     return render_template('precos/lista.html', pacote=pacote, linhas=linhas, nomes=nomes, busca=busca,
-                           alerta=alerta, ALERTAS=ALERTAS, x=x, ipi=svc.fator_ipi() if pacote else 1.0)
+                           alerta=alerta, ALERTAS=ALERTAS, x=x, ipi=svc.fator_ipi() if pacote else 1.0,
+                           proprios=proprios)
+
+
+@bp.post('/precos/reajuste')
+def salvar_reajuste():
+    """Grava (ou apaga, com pct vazio) o % de reajuste próprio de uma linha. Chamado pelo simulador (fetch).
+    entidade='*' com pct vazio apaga todos."""
+    usuario = exigir('operar')
+    entidade = request.form.get('entidade', '')
+    texto = request.form.get('pct', '').strip().replace(',', '.')
+    if entidade == '*' and not texto:
+        ReajusteCliente.query.delete()
+        db.session.commit()
+        return jsonify(ok=True)
+    if not re.fullmatch(r'[GC]:\d+', entidade):
+        abort(400)
+    atual = ReajusteCliente.query.filter_by(entidade=entidade).first()
+    if not texto:
+        if atual:
+            db.session.delete(atual)
+            db.session.commit()
+        return jsonify(ok=True)
+    try:
+        pct = float(texto)
+    except ValueError:
+        abort(400)
+    if not 0 <= pct <= 100:
+        abort(400)
+    if atual is None:
+        atual = ReajusteCliente(entidade=entidade, fracao=0)
+        db.session.add(atual)
+    atual.fracao, atual.atualizado_por, atual.atualizado_em = pct / 100, getattr(usuario, 'nome', None), datetime.utcnow()
+    db.session.commit()
+    return jsonify(ok=True, pct=pct)
 
 
 @bp.route('/precos/cliente/<entidade>')

@@ -18,4 +18,4 @@ from app.models.registro_importacao import RegistroAcao
 from app.models.retrato import PropostaSaida, RetratoPropostas, RetratoPropostaItem
 from app.models.meta import MetaAprovada, PremissaMeta
 from app.models.planejamento import CronogramaItem, PlanejamentoCache, PlanoCliente, Prioritario
-from app.models.precos import LenteConfirmada, PrecoTabela
+from app.models.precos import LenteConfirmada, PrecoTabela, ReajusteCliente
