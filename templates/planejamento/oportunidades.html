@@ -2,14 +2,8 @@
 {% from '_bi.html' import variacao, pct, nome_entidade, aviso_cache, vazio, rotulo_ano, nota_previsao %}
 {% block title %}Oportunidades {{ ano_plano }}{% endblock %}
 
-{% macro texto_motivo(m, d) -%}
-{%- if m == 'queda' -%}Caiu {{ pct(-(d.variacao or 0), 0) }} contra {{ pacote.ano - 1 }}; a queda (sem contar unidade parada) vale {{ d.centavos | brl_curto }}.
-{%- elif m == 'parou' -%}Nenhum pedido em {{ pacote.ano }}; último em {{ d.ultimo | data_br }}. Comprou {{ d.centavos | brl_curto }} em {{ pacote.ano - 1 }}.
-{%- elif m == 'preco' -%}Preço principal {{ d.preco | brl_preco }} contra {{ d.tabela | brl_preco }} da tabela (sem IPI), desde {{ d.desde | data_br }}. Chegar à tabela no volume de {{ pacote.ano }} ({{ d.pares | numero }} pedidos): {{ d.centavos | brl_curto }} com IPI.
-{%- elif m == 'proposta' -%}{{ d.qtd }} proposta(s) pendente(s) há mais de {{ pacote.regras.dias_proposta }} dias; a mais antiga com {{ d.mais_antiga }} dias.
-{%- elif m == 'unidade' -%}{% for u in d.unidades %}{{ nomes.get(u.chave, u.chave) }} comprou {{ u.anterior | brl_curto }} em {{ pacote.ano - 1 }} e nada em {{ pacote.ano }} (último pedido {{ u.ultimo | data_br }}){{ '; ' if not loop.last }}{% endfor %}.
-{%- endif -%}
-{%- endmacro %}
+{% from 'planejamento/_motivos.html' import texto_motivo as _texto_motivo %}
+{% macro texto_motivo(m, d) %}{{ _texto_motivo(m, d, pacote.ano, nomes, pacote.regras.dias_proposta) }}{% endmacro %}
 
 {% block content %}
 <div class="bi-topo">

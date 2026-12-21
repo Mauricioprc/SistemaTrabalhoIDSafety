@@ -1,0 +1,10 @@
+{% from '_bi.html' import pct %}
+{# Texto de cada motivo de oportunidade, igual em Oportunidades e no Plano por cliente. #}
+{% macro texto_motivo(m, d, ano, nomes, dias_proposta) -%}
+{%- if m == 'queda' -%}Caiu {{ pct(-(d.variacao or 0), 0) }} contra {{ ano - 1 }}; a queda (sem contar unidade parada) vale {{ d.centavos | brl_curto }}.
+{%- elif m == 'parou' -%}Nenhum pedido em {{ ano }}; último em {{ d.ultimo | data_br }}. Comprou {{ d.centavos | brl_curto }} em {{ ano - 1 }}.
+{%- elif m == 'preco' -%}Preço principal {{ d.preco | brl_preco }} contra {{ d.tabela | brl_preco }} da tabela (sem IPI), desde {{ d.desde | data_br }}. Chegar à tabela no volume de {{ ano }} ({{ d.pares | numero }} pedidos): {{ d.centavos | brl_curto }} com IPI.
+{%- elif m == 'proposta' -%}{{ d.qtd }} proposta(s) pendente(s) há mais de {{ dias_proposta }} dias; a mais antiga com {{ d.mais_antiga }} dias.
+{%- elif m == 'unidade' -%}{% for u in d.unidades %}{{ nomes.get(u.chave, u.chave) }} comprou {{ u.anterior | brl_curto }} em {{ ano - 1 }} e nada em {{ ano }} (último pedido {{ u.ultimo | data_br }}){{ '; ' if not loop.last }}{% endfor %}.
+{%- endif -%}
+{%- endmacro %}

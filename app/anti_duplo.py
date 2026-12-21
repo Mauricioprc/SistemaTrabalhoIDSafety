@@ -15,7 +15,7 @@ from app.seguranca import destino_interno
 
 # Ações que podem ser repetidas de propósito ou que não mudam dados.
 LIVRES = {'auth.login', 'auth.logout', 'dashboard.backup',
-          'precos.salvar_reajuste'}  # definir um valor é idempotente; repetir de propósito (5 -> 3 -> 5) precisa valer
+          'precos.salvar_reajuste', 'planejamento.definir_prioridade', 'planejamento.acao_status'}  # definir um valor é idempotente; repetir de propósito (5 -> 3 -> 5) precisa valer
 
 _vistos = {}
 _trava = threading.Lock()

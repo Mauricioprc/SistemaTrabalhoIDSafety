@@ -1,12 +1,12 @@
 """Planejamento comercial: telas de leitura (métricas pré-calculadas na importação) e edição."""
 import re
-from datetime import date
+from datetime import date, datetime
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from app.extensions import db
 from app.models import CronogramaItem, MetaAprovada, PlanoCliente, PremissaMeta, Prioritario
-from app.models.planejamento import LIMITE_PRIORITARIOS
+from app.models.planejamento import LIMITE_PRIORITARIOS, PRIORIDADES
 from app.permissoes import exigir
 from app.services import planejamento_edicao as edicao
 from app.services.metas_premissas import (aprovar_meta, calcular_plano, definir_premissa, garantir_premissas,
@@ -287,35 +287,112 @@ def alternar_prioritario():
 
 # ------------------------------------------------------------------ plano por cliente
 
+PADRAO_CHAVE = re.compile(r'[GC]:\d+')
+
+
+def _pacote_oportunidades(bi):
+    """Motivos de oportunidade por cliente (mesma conta da tela Oportunidades)."""
+    from app.services import precos as precos_svc
+    from app.services.planejamento import oportunidades as svc
+    from app.services.planejamento.base import carregar_propostas as propostas_de_hoje
+    precos = precos_svc.analisar()
+    return svc.montar(bi, (precos or {}).get('linhas', []), precos_svc.fator_ipi() if precos else 1.0,
+                      propostas_de_hoje(), date.today())
+
+
 @bp.get('/plano-clientes')
 def plano_clientes():
+    from app.services.planejamento import oportunidades as svc_op
+    from app.services.planejamento import plano_cliente as svc
     exigir('ver')
-    _, desatualizado, oport, _ = _secao('oportunidades')
+    linha_cache, desatualizado = cache.ler()
+    bi = ((linha_cache.dados or {}) if linha_cache else {}).get('bi')
     pedidos, corte, plano = _plano_atual()
     ano = cache.ano_plano()
-    if plano is None:
-        return render_template('planejamento/plano_clientes.html', prioritarios=None)
-    linhas = [l for l in plano['cenarios']['realista']['linhas'] if l['prioritario']]
-    linhas.sort(key=lambda l: -l['meta'])
+    hoje = date.today()
+    todas = (PlanoCliente.query.filter_by(ano=ano)
+             .order_by(PlanoCliente.prazo.is_(None), PlanoCliente.prazo, PlanoCliente.id).all())
     acoes = {}
-    for acao in PlanoCliente.query.filter_by(ano=ano).order_by(PlanoCliente.prazo.is_(None), PlanoCliente.prazo, PlanoCliente.id):
+    for acao in todas:
         acoes.setdefault(acao.entidade, []).append(acao)
-    sinais = {l['entidade']: l for l in (oport or {}).get('linhas', [])}
-    nomes = cache.nomes_das([chave_texto(l['entidade']) for l in linhas] + list(acoes))
-    itens = [{'chave': chave_texto(l['entidade']), 'nome': nomes.get(chave_texto(l['entidade']), chave_texto(l['entidade'])),
-              'meta': l['meta'], 'base': l['base'], 'sinais': sinais.get(chave_texto(l['entidade']), {}).get('sinais', []),
-              'acoes': acoes.get(chave_texto(l['entidade']), [])} for l in linhas]
-    sem_acao = sum(1 for i in itens if not i['acoes'])
-    total_meta = sum(i['meta'] for i in itens)
-    conclusao = (f'{len(itens)} clientes prioritários (classe A de {plano["ano_base"]}) concentram {brl(total_meta)} da meta realista; '
-                 f'{sem_acao} ainda não têm ação planejada.' if itens else 'Nenhum cliente prioritário na base.')
-    fora = [(chave, nomes.get(chave, chave), lista) for chave, lista in acoes.items() if chave not in {i['chave'] for i in itens}]
-    return render_template('planejamento/plano_clientes.html', prioritarios=itens, conclusao=conclusao, fora=fora,
-                           desatualizado=desatualizado, TIPOS=edicao.ROTULOS_TIPO, STATUS=edicao.ROTULOS_STATUS, ano=ano)
+    if plano is None:
+        return render_template('planejamento/plano_clientes.html', itens=None, ano=ano)
+    linhas_plano = plano['cenarios']['realista']['linhas']
+    manuais = Prioritario.query.filter_by(ano=ano).all()
+    escolhidos, manual = svc.escolher_prioritarios(manuais, linhas_plano)
+    vigente = meta_vigente(ano, 'realista')
+    metas_cli = svc.metas_por_cliente(vigente, linhas_plano)
+    pacote = _pacote_oportunidades(bi) if bi and 'clientes' in bi else None
+    oport = {l['entidade']: l for l in (pacote or {}).get('linhas', [])}
+    situacao = {l['entidade']: l for l in ((bi or {}).get('clientes') or {}).get('grupo', [])}
+    anos = [ano - 3, ano - 2, ano - 1]
+    chaves = [c for c, _ in escolhidos]
+    hist = svc.historico(pedidos, set(chaves) | set(acoes), anos, corte)
+    nomes = cache.nomes_das(set(chaves) | set(acoes) | (svc_op.chaves_para_nomes(pacote) if pacote else set()))
+    itens = []
+    for chave, prioridade in escolhidos:
+        lista = acoes.get(chave, [])
+        itens.append({'chave': chave, 'nome': nomes.get(chave, chave), 'prioridade': prioridade,
+                      'meta': metas_cli.get(chave), 'hist': hist.get(chave), 'op': oport.get(chave),
+                      'sit': situacao.get(chave), 'acoes': lista, 'resumo': svc.resumo_acoes(lista, hoje)})
+    itens.sort(key=lambda i: (i['prioridade'] or 2, -((i['meta'] or {}).get('meta') or 0), i['nome']))
+    selecionado = request.args.get('e', '')
+    atual = next((i for i in itens if i['chave'] == selecionado), None)
+    if atual is None and PADRAO_CHAVE.fullmatch(selecionado) and selecionado in nomes:
+        lista = acoes.get(selecionado, [])
+        atual = {'chave': selecionado, 'nome': nomes[selecionado], 'prioridade': None, 'fora': True,
+                 'meta': metas_cli.get(selecionado), 'hist': hist.get(selecionado), 'op': oport.get(selecionado),
+                 'sit': situacao.get(selecionado), 'acoes': lista, 'resumo': svc.resumo_acoes(lista, hoje)}
+    if atual is None and itens:
+        atual = itens[0]
+    carteira = sum(g['atual'] for g in situacao.values())
+    base_prio = sum((i['sit'] or {}).get('atual', 0) for i in itens)
+    chaves_prio = {i['chave'] for i in itens}
+    linhas_acoes = [{'acao': a, 'nome': nomes.get(a.entidade, a.entidade), 'situacao': svc.situacao_acao(a, hoje),
+                     'prioritario': a.entidade in chaves_prio} for a in todas]
+    return render_template('planejamento/plano_clientes.html', itens=itens, atual=atual, manual=manual, ano=ano,
+                           vis=request.args.get('vis', ''), linhas_acoes=linhas_acoes,
+                           resumo=svc.resumo_acoes(todas, hoje), carteira=carteira, base_prio=base_prio,
+                           vigente=vigente, anos=anos, corte=corte, pacote=pacote, nomes=nomes, bi=bi,
+                           MOTIVOS=svc_op.MOTIVOS, LIMITE=LIMITE_PRIORITARIOS, PRIORIDADES=ROTULOS_PRIORIDADE,
+                           desatualizado=desatualizado, hoje=hoje,
+                           TIPOS=edicao.ROTULOS_TIPO, STATUS=edicao.ROTULOS_STATUS)
+
+
+ROTULOS_PRIORIDADE = {1: 'Alta', 2: 'Média', 3: 'Baixa'}
 
 
 def _voltar(destino, ancora=''):
     return redirect(url_for(destino) + ancora)
+
+
+def _voltar_plano(texto):
+    """Só aceita voltar para a própria tela Plano por cliente (com cliente/visão), nunca para outro endereço."""
+    return bool(re.fullmatch(r'/planejamento/plano-clientes(\?[\w=&%+.:-]*)?(#[\w-]*)?', texto or ''))
+
+
+def _ao_plano(entidade=''):
+    if PADRAO_CHAVE.fullmatch(entidade or ''):
+        return redirect(url_for('planejamento.plano_clientes', e=entidade))
+    return redirect(url_for('planejamento.plano_clientes'))
+
+
+@bp.post('/plano-clientes/prioridade')
+def definir_prioridade():
+    exigir('operar')
+    entidade = request.form.get('entidade', '')
+    try:
+        prioridade = int(request.form.get('prioridade', ''))
+    except ValueError:
+        abort(400)
+    if prioridade not in PRIORIDADES:
+        abort(400)
+    linha = Prioritario.query.filter_by(ano=cache.ano_plano(), entidade=entidade).first()
+    if linha is None:
+        abort(404)
+    linha.prioridade = prioridade
+    db.session.commit()
+    return _ao_plano(entidade)
 
 
 @bp.post('/plano-clientes/nova')
@@ -331,9 +408,9 @@ def acao_nova():
     voltar = request.form.get('voltar', '')
     if re.fullmatch(r'/ficha/[GC]:\d+#acoes', voltar):  # veio da ficha do cliente: volta para ela
         return redirect(voltar)
-    if _voltar_oportunidades(voltar):
+    if _voltar_oportunidades(voltar) or _voltar_plano(voltar):
         return redirect(voltar)
-    return _voltar('planejamento.plano_clientes', '#' + request.form.get('entidade', '').replace(':', '-'))
+    return _ao_plano(request.form.get('entidade', ''))
 
 
 @bp.post('/plano-clientes/<int:acao_id>/editar')
@@ -343,27 +420,44 @@ def acao_editar(acao_id):
         acao = edicao.atualizar_acao(acao_id, request.form, usuario)
         db.session.commit()
         flash('Ação atualizada.', 'success')
-        return _voltar('planejamento.plano_clientes', '#' + acao.entidade.replace(':', '-'))
+        voltar = request.form.get('voltar', '')
+        return redirect(voltar) if _voltar_plano(voltar) else _ao_plano(acao.entidade)
     except LookupError:
         db.session.rollback()
         abort(404)
     except ValueError as erro:
         db.session.rollback()
         flash(str(erro), 'danger')
-    return _voltar('planejamento.plano_clientes')
+    acao = db.session.get(PlanoCliente, acao_id)
+    return _ao_plano(acao.entidade if acao else '')
+
+
+@bp.post('/plano-clientes/<int:acao_id>/status')
+def acao_status(acao_id):
+    usuario = exigir('operar').nome
+    acao = db.session.get(PlanoCliente, acao_id)
+    if acao is None:
+        abort(404)
+    status = request.form.get('status', '')
+    if status not in edicao.ROTULOS_STATUS:
+        abort(400)
+    acao.status, acao.atualizado_por, acao.atualizado_em = status, usuario, datetime.utcnow()
+    db.session.commit()
+    voltar = request.form.get('voltar', '')
+    return redirect(voltar) if _voltar_plano(voltar) else _ao_plano(acao.entidade)
 
 
 @bp.post('/plano-clientes/<int:acao_id>/excluir')
 def acao_excluir(acao_id):
     usuario = exigir('excluir').nome
     try:
-        edicao.excluir_acao(acao_id, usuario)
+        entidade = edicao.excluir_acao(acao_id, usuario)
         db.session.commit()
         flash('Ação excluída.', 'success')
     except LookupError:
         db.session.rollback()
         abort(404)
-    return _voltar('planejamento.plano_clientes')
+    return _ao_plano(entidade)
 
 
 # ------------------------------------------------------------------ cronograma

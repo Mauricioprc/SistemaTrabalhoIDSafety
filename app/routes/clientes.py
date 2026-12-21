@@ -15,7 +15,7 @@ DESTINOS_VOLTAR = [
     ('/em-risco', 'dashboard.em_risco', 'Voltar para Em risco'),
     ('/clientes', 'clientes.lista', 'Voltar para Clientes'),
     ('/precos', 'precos.lista', 'Voltar para Preços'),
-    ('/planejamento/plano-clientes', 'planejamento.plano_clientes', 'Voltar para Ações por cliente'),
+    ('/planejamento/plano-clientes', 'planejamento.plano_clientes', 'Voltar para Plano por cliente'),
     ('/raizen', 'raizen.raizen', 'Voltar para Raízen'),
     ('/cobranca', 'cobranca.cobranca', 'Voltar para Propostas pendentes'),
 ]
