@@ -1,5 +1,6 @@
 // Simulador da tela Preços: ganho no ano se o preço subir X%, com o mesmo volume.
-// Cada linha usa o reajuste geral, a menos que tenha um % próprio (guardado no navegador).
+// Cada linha usa o reajuste geral, a menos que tenha um % próprio. O % próprio fica no banco (vale para
+// todos e entra na meta); o que estava guardado só neste navegador é enviado uma vez e apagado daqui.
 (function () {
     'use strict';
     var faixa = document.getElementById('prc-x');
@@ -11,10 +12,25 @@
     var ipi = parseFloat(sim.getAttribute('data-ipi')) || 1;
     var linhas = document.querySelectorAll('#prc-tabela-clientes tbody tr');
     var CHAVE = 'precos.reajuste_linha';
+    var URL = sim.getAttribute('data-salvar');
+    var CSRF = sim.getAttribute('data-csrf');
     var proprios = {};
-    try { proprios = JSON.parse(localStorage.getItem(CHAVE) || '{}') || {}; } catch (e) { proprios = {}; }
+    try { proprios = JSON.parse(sim.getAttribute('data-proprios') || '{}') || {}; } catch (e) { proprios = {}; }
 
-    function guardar() { try { localStorage.setItem(CHAVE, JSON.stringify(proprios)); } catch (e) { /* sem armazenamento */ } }
+    function enviar(ent, pct) {
+        var corpo = new URLSearchParams({ entidade: ent, pct: pct === null ? '' : String(pct), csrf_token: CSRF });
+        return fetch(URL, { method: 'POST', body: corpo, credentials: 'same-origin', headers: { 'X-CSRF-Token': CSRF } })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); })
+            .catch(function () { window.alert('Não foi possível salvar o reajuste. Atualize a página e tente de novo.'); });
+    }
+    function guardar(ent) { return enviar(ent, Object.prototype.hasOwnProperty.call(proprios, ent) ? proprios[ent] : null); }
+    // Migração única do que estava só no navegador.
+    try {
+        var locais = JSON.parse(localStorage.getItem(CHAVE) || '{}') || {};
+        var pend = Object.keys(locais).filter(function (k) { return !Object.prototype.hasOwnProperty.call(proprios, k); });
+        pend.forEach(function (k) { proprios[k] = locais[k]; });
+        Promise.all(pend.map(guardar)).then(function () { localStorage.removeItem(CHAVE); });
+    } catch (e) { /* sem armazenamento */ }
     function brl(centavos) {
         var r = centavos / 100;
         if (Math.abs(r) >= 1e6) return 'R$ ' + (r / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mi';
@@ -89,7 +105,7 @@
     document.querySelectorAll('.prc-atalho').forEach(function (b) {
         b.addEventListener('click', function () { definirGeral(parseFloat(b.getAttribute('data-x'))); });
     });
-    document.getElementById('prc-limpar').addEventListener('click', function () { proprios = {}; guardar(); atualizar(); });
+    document.getElementById('prc-limpar').addEventListener('click', function () { proprios = {}; enviar('*', null); atualizar(); });
     linhas.forEach(function (tr) {
         var ent = tr.getAttribute('data-entidade');
         var chip = tr.querySelector('.prc-pct-chip');
@@ -100,7 +116,7 @@
             if (salvar) {
                 var v = lerNum(inp.value);
                 if (inp.value === '' || isNaN(v) || v === geral()) delete proprios[ent]; else proprios[ent] = v;
-                guardar();
+                guardar(ent);
             }
             inp.hidden = true; chip.hidden = false;
             atualizar();
@@ -114,7 +130,7 @@
             if (e.key === 'Escape') fechar(false);
         });
         inp.addEventListener('blur', function () { if (!inp.hidden) fechar(true); });
-        volta.addEventListener('click', function () { delete proprios[ent]; guardar(); atualizar(); });
+        volta.addEventListener('click', function () { delete proprios[ent]; guardar(ent); atualizar(); });
     });
     atualizar();
 })();

@@ -344,8 +344,8 @@ def test_numero_aceita_formato_brasileiro():
 
 def test_metas_mostra_tres_cenarios_calculo_e_premissas_pendentes(logado, app, dados):
     texto = logado.get('/planejamento/metas').get_data(as_text=True)
-    for trecho in ('Meta de 2027', 'Conservador', 'Realista', 'Agressivo', 'PENDENTE', 'Como a meta Realista foi calculada',
-                   'Ainda não aprovada', 'estimados'):
+    for trecho in ('Metas 2027', 'Conservador', 'Realista', 'Agressivo', 'aguarda tabela 2027', 'De onde vem a meta · Realista',
+                   'Meta em pedidos', 'não aprovada', 'estimados'):
         assert trecho in texto
     assert logado.get('/planejamento/metas?cenario=outro').status_code == 404
 
@@ -367,7 +367,7 @@ def test_salvar_sem_editar_nao_muda_a_fonte_historica_e_editar_vira_estimativa(l
     perda = {p.cenario: p for p in PremissaMeta.query.filter_by(chave='perda_base')}
     assert perda['realista'].fonte == 'historico' and perda['realista'].valor is not None
     texto = logado.get('/planejamento/metas').get_data(as_text=True)
-    assert 'HISTÓRICO' in texto
+    assert '>histórico<' in texto
     mostrado = f'{perda["realista"].valor * 100:.2f}'.replace('.', ',')
     logado.post('/planejamento/metas/premissa', data={'chave': 'perda_base', 'valor_realista': mostrado, 'atual_realista': mostrado})
     assert perda['realista'].fonte == 'historico' and not premissas_editadas()
@@ -392,7 +392,7 @@ def test_aprovar_exige_premissas_ou_aceite_de_piso_e_versiona(logado, app, db, d
     versoes = [(m.versao, m.aprovada_por) for m in MetaAprovada.query.order_by(MetaAprovada.versao)]
     assert versoes == [(1, 'teste'), (2, 'teste')]
     texto = logado.get('/planejamento/metas').get_data(as_text=True)
-    assert 'Aprovada: versão 2' in texto and 'Acompanhamento' in texto
+    assert 'Aprovada: realista v2' in texto and 'Meta aprovada x realizado' in texto
     assert logado.post('/planejamento/metas/aprovar', data={'cenario': 'x'}).status_code == 400
 
 
@@ -404,7 +404,7 @@ def test_acompanhamento_aparece_com_meta_aprovada_e_pedidos_do_ano(logado, app, 
            date(2027, 2, 20), 1000, 1)
     db.session.commit()
     texto = logado.get('/planejamento/metas').get_data(as_text=True)
-    assert 'Acompanhamento: meta aprovada Realista (versão 1)' in texto and 'Grupo A' in texto
+    assert 'Meta aprovada x realizado (versão 1)' in texto and 'Grupo A' in texto
     assert 'é parcial' not in texto or 'Até 19/02/2027' in texto
 
 

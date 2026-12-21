@@ -137,10 +137,20 @@ def metas():
     conclusao = (f'Meta de {ano}: {brl(metas_totais["realista"])} no cenário realista '
                  f'({_filtro_pct_sinal(metas_totais["realista"] / base_total - 1) if base_total else "sem base"} sobre a base de '
                  f'{plano["ano_base"]}, {brl(base_total)}); faixa de {brl(metas_totais["conservador"])} a {brl(metas_totais["agressivo"])}.')
+    cen = plano['cenarios'][cenario]
+    ativos = [l for l in cen['linhas'] if l['classe_plano'] == 'ativo' and l['entidade'][1] is not None]
+    estresse = None
+    if ativos and cen['base_centavos']:
+        maior = max(ativos, key=lambda l: (l['base'], repr(l['entidade'])))
+        chave = chave_texto(maior['entidade'])
+        estresse = {'nome': cache.nomes_das([chave]).get(chave, chave), 'base': maior['base'], 'meta': maior['meta'],
+                    'peso': maior['base'] / cen['base_centavos']}
+    from app.models import ReajusteCliente
     return render_template('planejamento/metas.html', plano=plano, premissas=premissas, vigentes=vigentes, acomp=acomp,
                            cenario=cenario, nomes=nomes_marcados, historico=historico, conclusao=conclusao, corte=corte,
-                           grafico={'metas': {c: plano['cenarios'][c]['mensal'] for c in CENARIOS},
+                           grafico={'meta': cen['mensal'],
                                     'base': {m: d['centavos'] for m, d in plano['base']['meses'].items()}},
+                           estresse=estresse, proprios_qtd=ReajusteCliente.query.count(),
                            BALDES=BALDES, ROTULOS=ROTULOS, CENARIOS=CENARIOS)
 
 
