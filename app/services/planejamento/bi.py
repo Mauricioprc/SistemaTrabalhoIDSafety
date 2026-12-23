@@ -43,6 +43,9 @@ def _kpis(pedidos, corte):
     atual, anterior = no_intervalo(pedidos, *janela_ano(corte)), no_intervalo(pedidos, *janela_ano(corte, anterior=True))
     _, f = projetar(((p.data, 0, p.total_centavos) for p in pedidos), corte)
     _, q = projetar(((p.data, 0, 1) for p in pedidos), corte)
+    # Em segundo plano: o mesmo faturamento sem imposto (IPI até 2026, CBS/IBS depois), que mostra se a venda
+    # cresceu de verdade quando o imposto muda de um ano para o outro.
+    _, fs = projetar(((p.data, 0, p.sem_imposto_centavos) for p in pedidos), corte)
     fat, fat_ant, ped, ped_ant = f['projetado'], f['anterior'], q['projetado'], q['anterior']
     # Clientes não têm previsão: compara quem comprou até o corte com o mesmo período do ano anterior.
     cli = {p.cliente_id for p in atual if p.cliente_id is not None}
@@ -57,7 +60,10 @@ def _kpis(pedidos, corte):
     ticket_ant = round(fat_ant / ped_ant) if ped_ant else None
     return {
         'faturamento': {'valor': fat, 'anterior': fat_ant, 'variacao': _var(fat, fat_ant), 'serie': fat_m,
-                        'real': f['real'], 'previsao': f['previsao'], 'taxa': f['taxa']},
+                        'real': f['real'], 'previsao': f['previsao'], 'taxa': f['taxa'],
+                        'sem_imposto': {'valor': fs['projetado'], 'anterior': fs['anterior'],
+                                        'variacao': _var(fs['projetado'], fs['anterior']),
+                                        'imposto': fat - fs['projetado'], 'imposto_anterior': fat_ant - fs['anterior']}},
         'pedidos': {'valor': ped, 'anterior': ped_ant, 'variacao': _var(ped, ped_ant), 'serie': ped_m,
                     'real': q['real'], 'previsao': q['previsao'], 'taxa': q['taxa']},
         'ticket': {'valor': ticket, 'anterior': ticket_ant,

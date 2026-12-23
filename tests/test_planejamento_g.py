@@ -214,7 +214,8 @@ def test_garantir_cria_todas_pendentes_ou_do_historico(app):
     garantir_premissas()
     garantir_premissas()   # idempotente
     assert PremissaMeta.query.count() == len(PREMISSAS) * len(CENARIOS)
-    assert all(p.valor is None for p in PremissaMeta.query.all())
+    assert all(p.valor is None for p in PremissaMeta.query.all() if p.chave != 'imposto_meta')
+    assert {p.valor for p in PremissaMeta.query.filter_by(chave='imposto_meta')} == {0.0845}
     assert {p.fonte for p in PremissaMeta.query.filter_by(chave='conversao_propostas')} == {'premissa'}
     assert {p.fonte for p in PremissaMeta.query.filter_by(chave='perda_base')} == {'historico'}
 

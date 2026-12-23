@@ -129,14 +129,17 @@ def metas():
     nomes = cache.nomes_das([chave_texto(l['entidade']) for l in plano['cenarios'][cenario]['linhas']]
                             + ([a['linha'] for a in acomp['linhas'] if ':' in a['linha']] if acomp else []))
     nomes_marcados = {'demais': 'Demais clientes do plano (não prioritários)', 'novos_fora_do_plano': 'Novos / fora do plano', **nomes}
-    historico = {c: [(v.versao, v.meta_total_centavos, v.aprovada_por, v.aprovada_em)
+    historico = {c: [(v.versao, (v.dados or {}).get('meta_com_imposto_centavos', v.meta_total_centavos), v.aprovada_por, v.aprovada_em)
                      for v in MetaAprovada.query.filter_by(ano=ano, cenario=c).order_by(MetaAprovada.versao.desc()).limit(5)]
                  for c in CENARIOS}
     base_total = plano['base']['total_centavos']
     metas_totais = {c: plano['cenarios'][c]['meta_total_centavos'] for c in CENARIOS}
-    conclusao = (f'Meta de {ano}: {brl(metas_totais["realista"])} no cenário realista '
-                 f'({_filtro_pct_sinal(metas_totais["realista"] / base_total - 1) if base_total else "sem base"} sobre a base de '
-                 f'{plano["ano_base"]}, {brl(base_total)}); faixa de {brl(metas_totais["conservador"])} a {brl(metas_totais["agressivo"])}.')
+    metas_com = {c: plano['cenarios'][c]['meta_com_imposto_centavos'] for c in CENARIOS}
+    conclusao = (f'Meta de {ano}: {brl(metas_com["realista"])} com impostos no cenário realista '
+                 f'({brl(metas_totais["realista"])} sem impostos, '
+                 f'{_filtro_pct_sinal(metas_totais["realista"] / base_total - 1) if base_total else "sem base"} sobre a base de '
+                 f'{plano["ano_base"]} sem impostos, {brl(base_total)}); faixa de {brl(metas_com["conservador"])} a '
+                 f'{brl(metas_com["agressivo"])} com impostos.')
     cen = plano['cenarios'][cenario]
     ativos = [l for l in cen['linhas'] if l['classe_plano'] == 'ativo' and l['entidade'][1] is not None]
     estresse = None

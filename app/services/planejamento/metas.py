@@ -1,6 +1,10 @@
 """Etapa G — metas 2027 em baldes exclusivos, três cenários, distribuição mensal e acompanhamento.
 
-Tudo em centavos inteiros, COM IPI, sobre pedidos. Cada entidade (grupo ou cliente sem grupo) cai em
+Tudo em centavos inteiros, SEM IMPOSTO, sobre pedidos: a partir de 2027 o IPI sai e entram CBS/IBS, então
+comparar valores com imposto misturaria mudança de imposto com venda. A meta é calculada sem imposto e
+MOSTRADA com o imposto do ano da meta (premissa `imposto_meta`), porque a comissão é paga sobre o valor com
+imposto. O acompanhamento compara sem imposto (meta aprovada antes desta regra, sem `unidade`, segue com
+imposto, como foi aprovada). Cada entidade (grupo ou cliente sem grupo) cai em
 UMA classe do plano e cada balde só puxa da sua classe, então nada é contado duas vezes:
 
   ativo      faturou na base do ano     -> (a) base retida  e (b) reajuste; se caiu, (c) recuperação da queda
@@ -14,7 +18,7 @@ from collections import defaultdict
 from fractions import Fraction
 
 from app.services.curva import classificar
-from app.services.planejamento.base import chave_entidade, corte_no_ano, ultimo_dia
+from app.services.planejamento.base import chave_entidade, corte_no_ano, sem_imposto, ultimo_dia
 from app.services.planejamento.faturamento import sazonalidade
 
 CENARIOS = ('conservador', 'realista', 'agressivo')
@@ -29,12 +33,17 @@ PREMISSAS = {
     'novos_qtd': ('qtd', 'premissa', 'Clientes (grupos) novos esperados no ano.'),
     'novos_receita_media': ('centavos', 'historico', 'Receita média, no ano de entrada, de um cliente novo.'),
     'conversao_propostas': ('fracao', 'premissa', 'Conversão das propostas pendentes de quem não tem faturamento.'),
+    'imposto_meta': ('fracao', 'premissa', 'Imposto sobre o preço no ano da meta (CBS + IBS em 2027). Só para MOSTRAR a '
+                                           'meta com imposto; não muda o cálculo.'),
 }
+# Exemplo do Financeiro no treinamento de 18/12/2026: CBS + IBS de R$ 14,20 sobre o preço de R$ 168,00 (a base da
+# CBS/IBS não tem ICMS, então o peso real varia com a UF). Valor inicial da premissa; trocar pelo real de 2027.
+IMPOSTO_META_PADRAO = 0.0845
 ROTULOS = {
     'perda_base': 'perda da base', 'reajuste': 'reajuste', 'perda_volume_reajuste': 'perda de volume após reajuste',
     'recuperacao_perdidos': 'recuperação de perdidos', 'recuperacao_queda': 'recuperação da queda',
     'novos_qtd': 'quantidade de novos', 'novos_receita_media': 'receita média de novo',
-    'conversao_propostas': 'conversão de propostas',
+    'conversao_propostas': 'conversão de propostas', 'imposto_meta': 'imposto sobre o preço no ano da meta',
 }
 SEM_CLIENTE = ('S', None)
 
@@ -335,11 +344,19 @@ def pesos_mensais(pedidos, corte):
             'Sazonalidade incompleta (faltam meses fechados com pedidos): meta distribuída igualmente.')
 
 
+def com_imposto(centavos, fator):
+    return int(round(Fraction(centavos) * (1 + _fracao(fator))))
+
+
 def plano_completo(pedidos, propostas_por_entidade, premissas, corte, ano_meta, nivel='grupo', fontes=None,
                    reajustes_proprios=None, prioritarios=None):
     """Os três cenários de `ano_meta`, a partir da base de `ano_meta - 1`, com meta mensal por linha.
-    premissas: {cenario: {chave: valor|None}}; fontes: {cenario: {chave: 'historico'|'premissa'}}."""
+    premissas: {cenario: {chave: valor|None}}; fontes: {cenario: {chave: 'historico'|'premissa'}}.
+    `pedidos` vêm com imposto: o cálculo usa o valor sem imposto e cada cenário ganha também os valores
+    com imposto (meta x (1 + imposto_meta)); a base com imposto é a real, com o imposto do ano-base."""
     ano_base = ano_meta - 1
+    base_com = base_do_ano(pedidos, ano_base, corte, nivel)
+    pedidos = sem_imposto(pedidos)
     base = base_do_ano(pedidos, ano_base, corte, nivel)
     anterior = ano_cheio(pedidos, ano_base - 1, nivel)
     anterior_pedidos = ano_cheio_pedidos(pedidos, ano_base - 1, nivel)
@@ -355,9 +372,19 @@ def plano_completo(pedidos, propostas_por_entidade, premissas, corte, ano_meta, 
         plano['mensal'] = {mes: sum(l['mensal'][mes] for l in plano['linhas']) + plano['novos_mensal'][mes]
                            for mes in range(1, 13)}
         plano['pedidos_mensal'] = distribuir(plano['pedidos_meta'], pesos)
+        fator = premissas.get(cenario, {}).get('imposto_meta')
+        fator = IMPOSTO_META_PADRAO if fator is None else fator
+        plano['fator_imposto'] = fator
+        plano['meta_com_imposto_centavos'] = com_imposto(plano['meta_total_centavos'], fator)
+        plano['imposto_meta_centavos'] = plano['meta_com_imposto_centavos'] - plano['meta_total_centavos']
+        plano['mensal_com_imposto'] = distribuir(plano['meta_com_imposto_centavos'], pesos)
+        for linha in plano['linhas']:
+            linha['meta_com_imposto'] = com_imposto(linha['meta'], fator)
         cenarios[cenario] = plano
     avisos = list(base['avisos']) + ([aviso_sazonal] if aviso_sazonal else [])
     return {'ano_meta': ano_meta, 'ano_base': ano_base, 'corte': corte, 'base': base, 'pesos': pesos,
+            'base_com_imposto_centavos': base_com['total_centavos'],
+            'imposto_base_centavos': base_com['total_centavos'] - base['total_centavos'],
             'cenarios': cenarios, 'avisos': avisos, 'nao_sustenta': NAO_SUSTENTA}
 
 
@@ -368,7 +395,11 @@ NAO_SUSTENTA = [
     'Clientes que começaram no meio do ano-base têm ano cheio no ano seguinte (annualização): não é um balde '
     'pedido e fica fora; a base os subestima um pouco.',
     'Meta mensal segue a sazonalidade real; para clientes novos é uma simplificação (a receita deles não segue a mesma curva).',
-    'O valor das propostas é o da cotação; se ele não incluir o IPI de 3,25%, a conversão fica subestimada em relação a metas com IPI.',
+    'O valor das propostas é o da cotação e entra como se fosse sem imposto; se a cotação incluir imposto, a conversão fica um pouco superestimada.',
+    'A meta com imposto usa a premissa de imposto do ano da meta (CBS + IBS em 2027, valor inicial do exemplo do '
+    'Financeiro); o peso real varia com a UF do cliente, porque a base da CBS/IBS não tem ICMS.',
+    'Sem imposto = total do pedido menos a soma dos itens, que vêm sem imposto no relatório; diferenças do cabeçalho '
+    '(arredondamento) entram como imposto.',
     'Perdidos e queda usam a receita do ano cheio anterior; o histórico de recuperação vem de uma única observação de três anos.',
 ]
 
@@ -378,16 +409,21 @@ NAO_SUSTENTA = [
 def acompanhamento(dados_aprovados, pedidos, corte, nivel='grupo'):
     """Meta APROVADA x realizado, por mês e por grupo prioritário. `dados_aprovados` é o JSON da
     MetaAprovada. Linhas: cada grupo prioritário; 'demais' (do plano, não prioritários); 'novos_fora_do_plano'
-    (quem não estava no plano). Mês fechado / parcial (contém o corte) / futuro."""
+    (quem não estava no plano). Mês fechado / parcial (contém o corte) / futuro.
+    `pedidos` vêm com imposto. Meta aprovada sem imposto (`unidade`) compara com o realizado sem imposto;
+    a antiga, com o total. Os totais com imposto (meta x fator e realizado real) vêm à parte."""
     ano = dados_aprovados['ano']
+    sem = dados_aprovados.get('unidade') == 'sem_imposto'
     linhas = {l['entidade']: l for l in dados_aprovados['linhas']}
     realizado = defaultdict(lambda: defaultdict(int))
+    realizado_com_imposto = 0
     for pedido in pedidos:
         if pedido.data.year == ano and pedido.data <= corte:
             entidade = chave_texto(chave_entidade(pedido, nivel))
             grupo = entidade if entidade in linhas and linhas[entidade]['prioritario'] else (
                 'demais' if entidade in linhas else 'novos_fora_do_plano')
-            realizado[grupo][pedido.data.month] += pedido.total_centavos
+            realizado[grupo][pedido.data.month] += pedido.sem_imposto_centavos if sem else pedido.total_centavos
+            realizado_com_imposto += pedido.total_centavos
 
     def status(mes):
         if ultimo_dia(ano, mes) <= corte:
@@ -420,8 +456,12 @@ def acompanhamento(dados_aprovados, pedidos, corte, nivel='grupo'):
                           'atingimento_fechados': real_f / meta_f if meta_f else None,
                           'meta_ano': sum(meta_mensal.values()), 'realizado_ate_corte': sum(real.values())})
     resultado.sort(key=lambda r: (r['linha'] in ('demais', 'novos_fora_do_plano'), -r['meta_ano'], r['linha']))
+    meta_ano = sum(r['meta_ano'] for r in resultado)
     return {'ano': ano, 'corte': corte, 'cenario': dados_aprovados['cenario'], 'versao': dados_aprovados.get('versao'),
-            'linhas': resultado, 'meta_ano': sum(r['meta_ano'] for r in resultado),
+            'sem_imposto': sem, 'realizado_com_imposto': realizado_com_imposto,
+            'meta_ano_com_imposto': (dados_aprovados.get('meta_com_imposto_centavos', com_imposto(meta_ano, dados_aprovados.get('fator_imposto', 0)))
+                                     if sem else meta_ano),
+            'linhas': resultado, 'meta_ano': meta_ano,
             'realizado_ate_corte': sum(r['realizado_ate_corte'] for r in resultado),
             'parcial': [mes for mes, s in estados.items() if s == 'parcial'],
             'nao_sustenta': ['O mês parcial mostra só o realizado até o corte; não é comparado com a meta do mês inteiro.',

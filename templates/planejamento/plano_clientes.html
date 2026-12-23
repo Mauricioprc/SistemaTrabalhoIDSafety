@@ -16,7 +16,7 @@
 
 {% block content %}
 <div class="bi-topo">
-    <h1>Plano por cliente {{ ano }}<small>Os prioritários escolhidos em Oportunidades e o que vai ser feito com cada um · R$ com IPI</small></h1>
+    <h1>Plano por cliente {{ ano }}<small>Os prioritários escolhidos em Oportunidades e o que vai ser feito com cada um · R$ com impostos (IPI até 2026, CBS/IBS a partir de 2027)</small></h1>
     <div class="pc-vis" role="tablist">
         <a class="{{ 'is-on' if vis != 'acoes' }}" href="{{ url_for('planejamento.plano_clientes', e=(atual.chave if atual else none)) }}">Por cliente</a>
         <a class="{{ 'is-on' if vis == 'acoes' }}" href="{{ url_for('planejamento.plano_clientes', vis='acoes') }}">Todas as ações</a>
@@ -114,7 +114,7 @@
             <div class="is-meta"><small>Meta {{ ano }}{{ ' (aprovada)' if vigente else ' (rascunho)' }}</small>
                 {% if atual.meta %}<b>{{ atual.meta.meta | brl_curto }}</b>
                 <small>{% if atual.meta.pedidos_meta is not none %}{{ atual.meta.pedidos_meta | numero }} pedidos{% endif %}
-{% if atual.sit and atual.sit.atual %} · {{ variacao((atual.meta.meta - atual.sit.atual) / atual.sit.atual) }} sobre {{ bi.ano }}{% endif %}</small>
+{% if atual.meta.crescimento is not none %} · {{ variacao(atual.meta.crescimento) }} sobre {{ ano - 1 }} sem impostos{% elif atual.sit and atual.sit.atual %} · {{ variacao((atual.meta.meta - atual.sit.atual) / atual.sit.atual) }} sobre {{ bi.ano }}{% endif %}</small>
                 {% else %}<b>—</b><small>fora da meta (sem base nem proposta)</small>{% endif %}
             </div>
         </div>
