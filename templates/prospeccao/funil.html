@@ -1,0 +1,199 @@
+{% extends 'base.html' %}
+{% block title %}Prospecção {{ ano }}{% endblock %}
+
+{% macro filtros_ocultos() %}{% for k, v in f.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endmacro %}
+
+{% macro campos_alvo(a) %}
+<div class="row g-2">
+    <div class="col-12"><label class="form-label">Empresa</label><input class="form-control form-control-sm" name="empresa" maxlength="150" required value="{{ a.empresa if a else '' }}" placeholder="Razão social ou nome conhecido"></div>
+    <div class="col-12"><label class="form-label">CNPJ <span class="pp-dica">opcional no começo, obrigatório a partir de "Proposta enviada"</span></label>
+        <input class="form-control form-control-sm" name="cnpj" value="{{ (a.cnpj | cnpj_fmt) if a and a.cnpj else '' }}" placeholder="00.000.000/0000-00"></div>
+    <div class="col-6"><label class="form-label">Segmento</label><select class="form-select form-select-sm" name="segmento"><option value="">—</option>
+        {% for s in SEGMENTOS %}<option {{ 'selected' if a and a.segmento == s }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="col-6"><label class="form-label">Cidade / UF</label><input class="form-control form-control-sm" name="cidade" maxlength="80" value="{{ a.cidade or '' if a else '' }}" placeholder="Piracicaba/SP"></div>
+    <div class="col-6"><label class="form-label">Origem</label><select class="form-select form-select-sm" name="origem">
+        {% for k, r in ORIGENS.items() %}<option value="{{ k }}" {{ 'selected' if a and a.origem == k }}>{{ r }}</option>{% endfor %}</select></div>
+    <div class="col-6"><label class="form-label">Grupo que já compra <span class="pp-dica">se for unidade nova</span></label><select class="form-select form-select-sm" name="grupo_id"><option value="">—</option>
+        {% for g in grupos %}<option value="{{ g.id }}" {{ 'selected' if a and a.grupo_id == g.id }}>{{ g.nome }}</option>{% endfor %}</select></div>
+    <div class="col-4"><label class="form-label">Funcionários</label><input class="form-control form-control-sm" name="funcionarios" inputmode="numeric" value="{{ a.funcionarios or '' if a else '' }}" placeholder="ex.: 800"></div>
+    <div class="col-4"><label class="form-label">Potencial R$/ano</label><input class="form-control form-control-sm" name="potencial" inputmode="decimal" value="{{ ('%.0f' | format(a.potencial_centavos / 100)) if a and a.potencial_centavos else '' }}" placeholder="estimativa"></div>
+    <div class="col-4"><label class="form-label">Responsável</label><select class="form-select form-select-sm" name="responsavel">
+        {% for r in responsaveis %}<option {{ 'selected' if a and a.responsavel == r }}>{{ r }}</option>{% endfor %}</select></div>
+    <div class="col-12"><label class="form-label">Contato</label><input class="form-control form-control-sm" name="contato" maxlength="200" value="{{ a.contato or '' if a else '' }}" placeholder="Nome, cargo, e-mail ou telefone"></div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="bi-topo">
+    <h1>Prospecção {{ ano }}<small>Empresas que ainda não compram e que vocês querem conquistar · cadastro manual</small></h1>
+    <div class="pc-vis">
+        <a class="{{ 'is-on' if f.vis != 'lista' }}" href="{{ url_for('prospeccao.funil', busca=f.busca or none, segmento=f.segmento or none, responsavel=f.responsavel or none, origem=f.origem or none) }}">Funil</a>
+        <a class="{{ 'is-on' if f.vis == 'lista' }}" href="{{ url_for('prospeccao.funil', vis='lista', busca=f.busca or none, segmento=f.segmento or none, responsavel=f.responsavel or none, origem=f.origem or none) }}">Lista</a>
+        <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#pp-novo" {% if andamento | length >= LIMITE %}disabled title="Já são {{ LIMITE }} em andamento"{% endif %}>+ Novo alvo</button>
+    </div>
+</div>
+
+<section class="bi-grade pp-cards">
+    <div class="bi-card bi-kpi">
+        <div class="rot">Novos clientes em {{ ano }}</div>
+        <div class="val">{{ novos | length }}{% if meta_qtd %} <small class="pc-de">de {{ meta_qtd | int }} (meta realista)</small>{% endif %}</div>
+        <div class="cmp">{{ faturado.values() | sum | brl_curto }} faturados{% if meta_qtd and meta_media %} · meta {{ (meta_qtd * meta_media) | brl_curto }}{% elif not meta_qtd %} · premissa de novos clientes ainda pendente nas Metas{% endif %}</div>
+        {% if meta_qtd %}<div class="op-prog mt-2"><i style="width: {{ [100, (novos | length) * 100 / meta_qtd] | min | round(0) }}%"></i></div>{% endif %}
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Alvos em andamento</div>
+        <div class="val">{{ andamento | length }} <small class="pc-de">de {{ LIMITE }}</small></div>
+        <div class="cmp">teto: são só duas pessoas vendendo</div>
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Em proposta</div>
+        <div class="val">{{ em_proposta | length }}</div>
+        <div class="cmp">aguardando decisão do cliente</div>
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Sem próximo passo ou parados</div>
+        {% set venc = atencao | selectattr('id', 'in', vencidos) | list %}
+        <div class="val {{ 'pc-amar' if atencao }}">{{ atencao | length }}</div>
+        <div class="cmp"><span class="{{ 'desce' if venc }}">{{ venc | length }} com passo vencido</span> · {{ atencao | length - venc | length }} parado{{ 's' if atencao | length - venc | length != 1 }} ou sem passo</div>
+    </div>
+</section>
+
+<form class="bi-filtros pp-filtros" method="get">
+    {% if f.vis %}<input type="hidden" name="vis" value="{{ f.vis }}">{% endif %}
+    <input class="form-control form-control-sm" type="search" name="busca" value="{{ f.busca }}" placeholder="Buscar empresa">
+    <select class="form-select form-select-sm" name="segmento"><option value="">Todos os segmentos</option>{% for s in SEGMENTOS %}<option {{ 'selected' if f.segmento == s }}>{{ s }}</option>{% endfor %}</select>
+    <select class="form-select form-select-sm" name="responsavel"><option value="">Todos os responsáveis</option>{% for r in responsaveis %}<option {{ 'selected' if f.responsavel == r }}>{{ r }}</option>{% endfor %}</select>
+    <select class="form-select form-select-sm" name="origem"><option value="">Todas as origens</option>{% for k, r in ORIGENS.items() %}<option value="{{ k }}" {{ 'selected' if f.origem == k }}>{{ r }}</option>{% endfor %}</select>
+    <button class="btn btn-sm btn-primary" type="submit">Filtrar</button>
+    {% if f.busca or f.segmento or f.responsavel or f.origem %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('prospeccao.funil', vis=f.vis or none) }}">Limpar</a>{% endif %}
+    <span class="ms-auto bi-nota"><span class="pp-chip is-g">grupo já cliente</span> = unidade nova de um grupo que já compra</span>
+</form>
+
+{% macro rodape(a) -%}
+{%- set s = situacoes[a.id] -%}
+{%- if a.etapa == 'cliente' -%}<span class="sobe">✓ Primeiro pedido em {{ a.primeiro_pedido.strftime('%d/%m/%Y') }}</span>
+{%- elif a.proximo_passo -%}<span class="{{ 'desce' if s == 'vencido' else ('pc-amar' if s == 'parado' else '') }}">{{ a.proximo_passo | truncate(42, true, '…') }}{% if a.proximo_prazo %} · {{ a.proximo_prazo.strftime('%d/%m') }}{% endif %}</span>
+{%- else -%}<span class="{{ 'pc-amar' if s }}">sem próximo passo{% if s == 'parado' %} há {{ (hoje - a.etapa_desde).days }} dias{% endif %}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro link_alvo(a) %}{{ url_for('prospeccao.funil', a=a.id, vis=f.vis or none, busca=f.busca or none, segmento=f.segmento or none, responsavel=f.responsavel or none, origem=f.origem or none) }}{% endmacro %}
+
+{% if f.vis == 'lista' %}
+<section class="bi-card">
+    {% if visiveis %}
+    <div class="table-responsive"><table class="bi-tabela">
+        <thead><tr><th>Empresa</th><th>Etapa</th><th>Segmento</th><th>Origem</th><th>Responsável</th><th>Próximo passo</th><th class="n">Potencial</th></tr></thead>
+        <tbody>{% for a in visiveis %}
+        <tr><td class="nome"><a href="{{ link_alvo(a) }}">{{ a.empresa }}</a><span class="sec">{{ a.cidade or '' }}</span></td>
+            <td>{{ ROTULOS[a.etapa] }}</td><td>{{ a.segmento or '—' }}</td><td>{{ ORIGENS[a.origem] }}</td><td>{{ a.responsavel or '—' }}</td>
+            <td>{{ rodape(a) }}</td><td class="n">{{ a.potencial_centavos | brl_curto if a.potencial_centavos else '—' }}</td></tr>
+        {% endfor %}</tbody></table></div>
+    {% else %}<p class="bi-nota mb-0">Nenhum alvo com esses filtros.</p>{% endif %}
+</section>
+{% else %}
+<div class="pp-funil">
+    {% for e in ETAPAS %}{% set lista = colunas[e] %}
+    <div class="pp-col">
+        <h3>{{ ROTULOS[e] }}<span>{{ lista | length }}</span></h3>
+        <div class="pp-tot">{% if e == 'cliente' %}faturado em {{ ano }}: {{ faturado.values() | sum | brl_curto }}{% else %}potencial estimado: {{ lista | map(attribute='potencial_centavos') | select | sum | brl_curto }}/ano{% endif %}</div>
+        {% for a in lista %}
+        <a class="pp-alvo is-{{ situacoes[a.id] or 'ok' }}{{ ' is-aberto' if aberto and aberto.id == a.id }}" href="{{ link_alvo(a) }}">
+            <b>{{ a.empresa }}</b>
+            <small>{{ a.segmento or 'Sem segmento' }}{% if a.cidade %} · {{ a.cidade }}{% endif %}</small>
+            <span class="pp-chip{{ ' is-g' if a.origem == 'grupo' }}">{{ 'grupo já cliente' if a.origem == 'grupo' else ORIGENS[a.origem] | lower }}</span>{% if a.responsavel %}<span class="pp-chip">{{ a.responsavel }}</span>{% endif %}
+            <div class="rod">{{ rodape(a) }}</div>
+        </a>
+        {% else %}<p class="bi-nota">{{ 'Ninguém virou cliente ainda.' if e == 'cliente' else 'Vazio.' }}</p>{% endfor %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if descartados %}
+<details class="mt-3"><summary class="bi-nota">Descartados: {{ descartados | length }}</summary>
+    <table class="bi-tabela mt-2"><thead><tr><th>Empresa</th><th>Quando</th><th>Motivo</th><th></th></tr></thead><tbody>
+    {% for a in descartados %}<tr><td class="nome"><a href="{{ link_alvo(a) }}">{{ a.empresa }}</a></td><td>{{ a.descartado_em.strftime('%d/%m/%Y') }}</td><td>{{ a.motivo_descarte }}</td>
+        <td class="n"><form method="post" action="{{ url_for('prospeccao.reabrir', alvo_id=a.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{{ filtros_ocultos() }}<button class="btn btn-sm btn-outline-primary">Reabrir</button></form></td></tr>{% endfor %}
+    </tbody></table></details>
+{% endif %}
+
+<details class="mt-3"><summary class="bi-nota">Como esta tela funciona</summary><ul class="bi-nota mt-2">
+    <li><b>Etapas</b>: Alvo (ainda não falou) → Contato feito → Amostra / visita → Proposta enviada → Cliente. Descartar pede o motivo.</li>
+    <li><b>Virou cliente sozinho</b>: se o CNPJ do alvo aparece num pedido importado a partir do dia do cadastro, ele passa para "Cliente" com a data do primeiro pedido. O card "Novos clientes" compara com a premissa de clientes novos (cenário realista) das Metas.</li>
+    <li><b>Próximo passo</b> é obrigatório fora de "Alvo". Passo vencido fica vermelho; sem passo ou mais de 30 dias na mesma etapa fica amarelo.</li>
+    <li><b>CNPJ</b> é obrigatório a partir de "Proposta enviada". Um CNPJ que já comprou no ano passado ou neste não entra: é cliente, não alvo.</li>
+    <li><b>Teto de {{ LIMITE }} alvos em andamento</b>: lista grande demais vira lista morta. Para incluir outro, descarte um.</li>
+</ul></details>
+
+{% if aberto %}{% set a = aberto %}
+<div class="pp-drawer" role="dialog" aria-label="{{ a.empresa }}">
+    <a class="pp-fecha" href="{{ url_for('prospeccao.funil', vis=f.vis or none, busca=f.busca or none, segmento=f.segmento or none, responsavel=f.responsavel or none, origem=f.origem or none) }}" aria-label="Fechar">×</a>
+    <h2>{{ a.empresa }}</h2>
+    <div class="mb-2"><span class="pp-chip{{ ' is-g' if a.origem == 'grupo' }}">{{ ORIGENS[a.origem] }}</span>{% if a.grupo %}<span class="pp-chip">{{ a.grupo.nome }}</span>{% endif %}
+        {% if a.descartado_em %}<span class="pp-chip is-v">descartado em {{ a.descartado_em.strftime('%d/%m/%Y') }}: {{ a.motivo_descarte }}</span>{% endif %}</div>
+
+    {% if not a.descartado_em and a.etapa != 'cliente' %}
+    <form method="post" action="{{ url_for('prospeccao.etapa', alvo_id=a.id) }}" class="pp-bloco">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{{ filtros_ocultos() }}
+        <div class="pp-etapas">{% for e in ETAPAS if e != 'cliente' %}<label class="{{ 'is-on' if a.etapa == e }}"><input type="radio" name="etapa" value="{{ e }}" {{ 'checked' if a.etapa == e }}>{{ ROTULOS[e] }}</label>{% endfor %}</div>
+        <div class="row g-2 mt-1">
+            <div class="col-8"><input class="form-control form-control-sm" name="proximo_passo" maxlength="200" value="{{ a.proximo_passo or '' }}" placeholder="Próximo passo"></div>
+            <div class="col-4"><input type="date" class="form-control form-control-sm" name="proximo_prazo" value="{{ a.proximo_prazo.isoformat() if a.proximo_prazo else '' }}" aria-label="Prazo"></div>
+        </div>
+        <button class="btn btn-sm btn-primary mt-2">Salvar etapa e próximo passo</button>
+    </form>
+    {% elif a.etapa == 'cliente' %}
+    <p class="sobe small">✓ Virou cliente: primeiro pedido em {{ a.primeiro_pedido.strftime('%d/%m/%Y') }}. <a href="{{ url_for('clientes.ficha', entidade='C:' ~ a.cliente_id) }}">Abrir ficha</a></p>
+    {% endif %}
+
+    <dl class="pp-dados">
+        <dt>Segmento</dt><dd>{{ a.segmento or '—' }}</dd><dt>Cidade</dt><dd>{{ a.cidade or '—' }}</dd>
+        <dt>CNPJ</dt><dd>{{ a.cnpj | cnpj_fmt }}</dd><dt>Funcionários</dt><dd>{{ a.funcionarios | numero if a.funcionarios else '—' }}</dd>
+        <dt>Potencial</dt><dd>{{ (a.potencial_centavos | brl_curto) ~ '/ano (estimativa de vocês)' if a.potencial_centavos else '—' }}</dd>
+        <dt>Responsável</dt><dd>{{ a.responsavel or '—' }}</dd><dt>Contato</dt><dd>{{ a.contato or '—' }}</dd>
+        <dt>Na etapa desde</dt><dd>{{ a.etapa_desde.strftime('%d/%m/%Y') }}</dd>
+    </dl>
+    <details class="mb-3"><summary class="btn btn-sm btn-outline-primary">Editar dados</summary>
+        <form method="post" action="{{ url_for('prospeccao.editar', alvo_id=a.id) }}" class="mt-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{{ filtros_ocultos() }}
+            {{ campos_alvo(a) }}<button class="btn btn-sm btn-primary mt-2">Salvar dados</button></form>
+    </details>
+
+    <h3 class="pp-h3">Histórico</h3>
+    <form method="post" action="{{ url_for('prospeccao.contato', alvo_id=a.id) }}" class="mb-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{{ filtros_ocultos() }}
+        <textarea class="form-control form-control-sm" name="texto" rows="2" maxlength="500" placeholder="Registrar contato: o que aconteceu?" required></textarea>
+        <button class="btn btn-sm btn-primary mt-1">Registrar</button>
+    </form>
+    <div class="pp-hist">{% for r in a.historico %}<div><small>{{ r.em.strftime('%d/%m/%Y') }} · {{ r.usuario }}</small>{{ r.texto }}</div>{% endfor %}</div>
+
+    <div class="d-flex gap-2 mt-3 flex-wrap">
+        {% if not a.descartado_em and a.etapa != 'cliente' %}
+        <details class="flex-grow-1"><summary class="btn btn-sm btn-outline-danger">Descartar…</summary>
+            <form method="post" action="{{ url_for('prospeccao.descartar', alvo_id=a.id) }}" class="mt-2 d-flex gap-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{{ filtros_ocultos() }}
+                <input class="form-control form-control-sm" name="motivo" maxlength="200" required placeholder="Motivo (ex.: contrato com outro fornecedor)">
+                <button class="btn btn-sm btn-danger">Descartar</button></form></details>
+        {% endif %}
+        <form method="post" action="{{ url_for('prospeccao.excluir', alvo_id=a.id) }}" onsubmit="return confirm('Excluir este alvo e o histórico? Use só para cadastro errado; para quem não deu certo, use Descartar.')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{{ filtros_ocultos() }}<button class="btn btn-sm btn-outline-secondary" title="Excluir cadastro errado"><i class="bi bi-trash"></i></button></form>
+    </div>
+</div>
+{% endif %}
+
+<div class="modal fade" id="pp-novo" tabindex="-1" aria-labelledby="pp-novo-t" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
+    <form method="post" action="{{ url_for('prospeccao.novo') }}">
+        <div class="modal-header"><h2 class="modal-title h5" id="pp-novo-t">Novo alvo</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{{ filtros_ocultos() }}
+            {{ campos_alvo(none) }}
+            <div class="row g-2 mt-1">
+                <div class="col-8"><label class="form-label">Próximo passo</label><input class="form-control form-control-sm" name="proximo_passo" maxlength="200" placeholder="Ligar para a segurança do trabalho"></div>
+                <div class="col-4"><label class="form-label">Até</label><input type="date" class="form-control form-control-sm" name="proximo_prazo"></div>
+            </div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-sm btn-primary">Salvar</button></div>
+    </form>
+</div></div></div>
+{% endblock %}
