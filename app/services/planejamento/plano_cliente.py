@@ -45,8 +45,16 @@ def escolher_prioritarios(manuais, linhas_plano):
 
 
 def metas_por_cliente(vigente, linhas_plano):
-    """{chave: {'meta', 'pedidos_meta'}} da meta aprovada (se houver) ou do cálculo realista atual."""
+    """{chave: {'meta', 'meta_sem_imposto', 'base', 'crescimento', 'pedidos_meta'}} da meta aprovada (se houver)
+    ou do cálculo realista atual. 'meta' é com imposto (o que a comissão usa); 'crescimento' é sem imposto, sobre
+    a base do ano-base sem imposto. Meta aprovada antes da regra dos impostos não tem 'meta_com_imposto': o
+    valor dela já era com IPI."""
+    def item(linha, entidade):
+        sem = linha['meta'] if linha.get('meta_com_imposto') is not None else None
+        base = linha.get('base') or 0
+        return {'meta': linha.get('meta_com_imposto', linha['meta']), 'meta_sem_imposto': sem, 'base': base,
+                'crescimento': (sem / base - 1) if sem is not None and base else None,
+                'pedidos_meta': linha.get('pedidos_meta')}
     if vigente is not None:
-        return {l['entidade']: {'meta': l['meta'], 'pedidos_meta': l.get('pedidos_meta')}
-                for l in vigente.dados.get('linhas', [])}
-    return {chave_texto(l['entidade']): {'meta': l['meta'], 'pedidos_meta': l['pedidos_meta']} for l in linhas_plano}
+        return {l['entidade']: item(l, l['entidade']) for l in vigente.dados.get('linhas', [])}
+    return {chave_texto(l['entidade']): item(l, l['entidade']) for l in linhas_plano}

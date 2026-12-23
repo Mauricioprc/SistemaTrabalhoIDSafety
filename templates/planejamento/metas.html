@@ -9,8 +9,8 @@
 {% set cen = plano.cenarios[cenario] %}
 {% set vig = vigentes[cenario] %}
 <div class="bi-topo">
-    <h1>Metas {{ plano.ano_meta }}<small>Montagem da meta a partir da base de {{ plano.ano_base }} · R$ com IPI · pedidos até {{ corte.strftime('%d/%m/%Y') }}</small></h1>
-    {% if vig %}<span class="bi-selo">Aprovada: {{ ROTULOS_CENARIO[cenario] | lower }} v{{ vig.versao }} · {{ vig.meta_total_centavos | brl_curto }}</span>
+    <h1>Metas {{ plano.ano_meta }}<small>Montagem da meta a partir da base de {{ plano.ano_base }} · R$ com impostos (IPI até 2026, CBS/IBS a partir de 2027) · crescimento sem impostos · pedidos até {{ corte.strftime('%d/%m/%Y') }}</small></h1>
+    {% if vig %}<span class="bi-selo">Aprovada: {{ ROTULOS_CENARIO[cenario] | lower }} v{{ vig.versao }} · {{ vig.dados.get('meta_com_imposto_centavos', vig.meta_total_centavos) | brl_curto }}</span>
     {% else %}<span class="bi-selo is-alerta">Rascunho · {{ ROTULOS_CENARIO[cenario] | lower }} não aprovada</span>{% endif %}
 </div>
 {% for aviso in plano.avisos %}<div class="alert alert-warning small">{{ aviso }}</div>{% endfor %}
@@ -23,8 +23,9 @@
     {% for c in CENARIOS %}{% set x = plano.cenarios[c] %}
     <a class="bi-card bi-kpi text-reset{{ ' is-ativo' if c == cenario }}" href="{{ url_for('planejamento.metas', cenario=c) }}">
         <div class="rot text-uppercase">{{ ROTULOS_CENARIO[c] }}</div>
-        <div class="val">{{ x.meta_total_centavos | brl_curto }}</div>
-        <div class="cmp"><span class="{{ 'sobe' if (x.crescimento_sobre_base or 0) >= 0 else 'desce' }}">{{ x.crescimento_sobre_base | pct_sinal }}</span> sobre {{ plano.ano_base }} · {{ x.pedidos_meta | numero }} pedidos</div>
+        <div class="val">{{ x.meta_com_imposto_centavos | brl_curto }}</div>
+        <div class="cmp"><span class="{{ 'sobe' if (x.crescimento_sobre_base or 0) >= 0 else 'desce' }}">{{ x.crescimento_sobre_base | pct_sinal }}</span> sobre {{ plano.ano_base }} sem impostos · {{ x.pedidos_meta | numero }} pedidos</div>
+        <div class="bi-prev">{{ x.meta_total_centavos | brl_curto }} sem impostos + {{ x.imposto_meta_centavos | brl_curto }} de impostos ({{ x.fator_imposto | pct(2) }})</div>
         {% if 'reajuste' in x.pendencias %}<div class="mt-pend">sem reajuste até a tabela {{ plano.ano_meta }} sair</div>{% endif %}
         {% set outras = x.pendencias | reject('equalto', 'reajuste') | list %}
         {% if outras %}<div class="mt-pend">pendente: {% for p in outras %}{{ ROTULOS[p] }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
@@ -35,6 +36,7 @@
 <section class="bi-grade bi-r2">
     <div class="bi-card">
         <h2>De onde vem a meta · {{ ROTULOS_CENARIO[cenario] }}</h2>
+        <p class="bi-nota">Sem impostos, para não confundir troca de imposto com venda. Base {{ plano.ano_base }} com impostos: {{ plano.base_com_imposto_centavos | brl_curto }} ({{ plano.imposto_base_centavos | brl_curto }} de IPI).</p>
         {% set perda = cen.base_centavos - cen.baldes.retida %}
         {% set ponte = [('Base ' ~ plano.ano_base, cen.base_centavos, 'base'), ('Perda da base (quem para)', -perda, 'neg'),
                         ('Reajuste (já sem a perda de volume)', cen.baldes.reajuste, 'reaj'), ('Recuperação', cen.baldes.recuperacao, 'pos'),
@@ -109,12 +111,12 @@
 <section class="bi-card mb-3">
     <h2>Meta mês a mês · {{ ROTULOS_CENARIO[cenario] }}</h2>
     <canvas id="graficoMetas" style="max-height: 280px;" aria-label="Meta mensal"></canvas>
-    <p class="bi-nota mb-0 mt-2">Distribuída pela sazonalidade real. Linha tracejada = {{ plano.ano_base }} (meses ainda abertos estimados).</p>
+    <p class="bi-nota mb-0 mt-2">Valores sem impostos, para comparar os dois anos. Distribuída pela sazonalidade real. Linha tracejada = {{ plano.ano_base }} (meses ainda abertos estimados).</p>
 </section>
 
 <section class="bi-card mb-3">
     <div class="d-flex flex-wrap align-items-center gap-3">
-        <form method="post" action="{{ url_for('planejamento.aprovar') }}" class="d-flex flex-wrap align-items-center gap-3" onsubmit="return confirm('Aprovar a meta {{ ROTULOS_CENARIO[cenario] }} de {{ cen.meta_total_centavos | brl }}? Isso cria uma nova versão congelada.')">
+        <form method="post" action="{{ url_for('planejamento.aprovar') }}" class="d-flex flex-wrap align-items-center gap-3" onsubmit="return confirm('Aprovar a meta {{ ROTULOS_CENARIO[cenario] }} de {{ cen.meta_com_imposto_centavos | brl }} com impostos ({{ cen.meta_total_centavos | brl }} sem impostos)? Isso cria uma nova versão congelada.')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cenario" value="{{ cenario }}">
             {% if cen.pendencias %}<label class="bi-nota"><input type="checkbox" name="permitir_pendentes" value="sim"> aprovar mesmo com premissa pendente (vale como piso)</label>{% endif %}
             <button class="btn btn-primary">Aprovar cenário {{ ROTULOS_CENARIO[cenario] | lower }}</button>
@@ -126,7 +128,8 @@
 
 {% if acomp %}
 <details class="bi-card mb-3"><summary><b>Meta aprovada x realizado (versão {{ acomp.versao }})</b> <span class="bi-nota">— vai virar a tela Acompanhamento</span></summary>
-    <p class="bi-nota mt-2">Até {{ acomp.corte.strftime('%d/%m/%Y') }}: realizado {{ acomp.realizado_ate_corte | brl }} de {{ acomp.meta_ano | brl }} no ano.</p>
+    <p class="bi-nota mt-2">Até {{ acomp.corte.strftime('%d/%m/%Y') }}: realizado {{ acomp.realizado_com_imposto | brl }} de {{ acomp.meta_ano_com_imposto | brl }} no ano, com impostos.
+        {% if acomp.sem_imposto %}Sem impostos: {{ acomp.realizado_ate_corte | brl }} de {{ acomp.meta_ano | brl }}. A tabela abaixo compara sem impostos.{% else %}Meta aprovada antes da regra dos impostos: a tabela compara com impostos.{% endif %}</p>
     <table class="bi-tabela"><thead><tr><th>Grupo</th><th class="n">Meta do ano</th><th class="n">Meta (fechados)</th><th class="n">Realizado (fechados)</th><th class="n">Atingimento</th></tr></thead><tbody>
     {% for l in acomp.linhas %}<tr><td>{{ nomes.get(l.linha, l.linha) }}</td><td class="n">{{ l.meta_ano | brl }}</td><td class="n">{{ l.meta_fechados | brl }}</td><td class="n">{{ l.realizado_fechados | brl }}</td><td class="n">{{ l.atingimento_fechados | pct }}</td></tr>{% endfor %}
     </tbody></table>

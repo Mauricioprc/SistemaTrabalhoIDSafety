@@ -1,13 +1,14 @@
 """Tipos puros, carregador de pedidos e a definição de "entidade" (grupo ou CNPJ)."""
 import calendar
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.models import Cliente, IndicadorRetencao, LoteImportacao, PedidoVenda, Proposta, RetratoPropostas
+from app.models import (Cliente, IndicadorRetencao, LoteImportacao, PedidoVenda, PedidoVendaItem, Proposta,
+                        RetratoPropostas)
 from app.utils.texto import normalizar
 
 NIVEIS = ('grupo', 'cnpj')
@@ -17,7 +18,7 @@ NIVEIS = ('grupo', 'cnpj')
 class ItemVenda:
     modelo: str          # linha do produto + texto do Item normalizado
     quantidade: int      # pares
-    centavos: int        # total da linha, com IPI
+    centavos: int        # total da linha, com imposto (IPI até 2026)
 
 
 @dataclass(frozen=True)
@@ -26,15 +27,33 @@ class Pedido:
     data: date
     cliente_id: int | None
     grupo_id: int | None
-    total_centavos: int          # total OFICIAL (cabeçalho), com IPI
+    total_centavos: int          # total OFICIAL (cabeçalho), com imposto (IPI até 2026)
     diferenca_centavos: int = 0  # cabeçalho - soma dos itens (arredondamento do importador)
     itens: tuple = field(default_factory=tuple)
     canal: str | None = None             # B2B, B2O, B2D, B2C (categoria do cadastro de empresas)
     data_conversao: date | None = None   # Dt. Conversão do cliente (retenção)
+    imposto_centavos: int = 0            # imposto dentro do total: IPI até 2026, CBS/IBS a partir de 2027
 
     @property
     def pares(self):
         return sum(item.quantidade for item in self.itens)
+
+    @property
+    def sem_imposto_centavos(self):
+        """Preço do produto, sem imposto: compara anos com impostos diferentes (IPI até 2026, CBS/IBS
+        depois) sem misturar mudança de imposto com venda."""
+        return self.total_centavos - self.imposto_centavos
+
+
+def imposto_do_pedido(total_centavos, soma_itens_sem_imposto):
+    """Imposto dentro do total do cabeçalho = total oficial - soma dos itens, que vêm sem imposto no
+    relatório da ID. Sem itens (soma None ou 0) não há como separar: imposto 0."""
+    return total_centavos - soma_itens_sem_imposto if soma_itens_sem_imposto else 0
+
+
+def sem_imposto(pedidos):
+    """Os mesmos pedidos com o total trocado pelo valor sem imposto (base das metas)."""
+    return [replace(p, total_centavos=p.sem_imposto_centavos, imposto_centavos=0) for p in pedidos]
 
 
 @dataclass(frozen=True)
@@ -158,7 +177,9 @@ def carregar_pedidos(incluir_ausentes=False):
             diferenca_centavos=pedido.diferenca_cabecalho_itens_centavos,
             itens=tuple(ItemVenda(chave_modelo(i.linha_produto, i.item), i.quantidade, i.total_com_ipi_centavos)
                         for i in pedido.itens),
-            canal=canal, data_conversao=conversao))
+            canal=canal, data_conversao=conversao,
+            imposto_centavos=imposto_do_pedido(pedido.total_com_ipi_centavos,
+                                               sum(i.total_sem_ipi_centavos for i in pedido.itens))))
     lotes = LoteImportacao.query.filter_by(status='publicado').all()
     return pedidos, {
         'ausentes': ausentes,
@@ -169,16 +190,23 @@ def carregar_pedidos(incluir_ausentes=False):
 
 def carregar_pedidos_leves():
     """Pedidos sem itens e canal (só o que as metas usam): leitura rápida, sempre atual.
-    Pedidos marcados como ausentes ficam fora, como em `carregar_pedidos`."""
+    Pedidos marcados como ausentes ficam fora, como em `carregar_pedidos`. Traz o imposto de cada
+    pedido (total - soma dos itens sem imposto)."""
+    itens = (db.session.query(PedidoVendaItem.pedido_venda_id.label('pid'),
+                              db.func.sum(PedidoVendaItem.total_sem_ipi_centavos).label('sem'))
+             .group_by(PedidoVendaItem.pedido_venda_id).subquery())
     consulta = (db.session.query(PedidoVenda.id, PedidoVenda.data_aprovacao, PedidoVenda.cliente_id,
-                                 PedidoVenda.total_com_ipi_centavos, Cliente.grupo_id, IndicadorRetencao.data_conversao)
+                                 PedidoVenda.total_com_ipi_centavos, Cliente.grupo_id, IndicadorRetencao.data_conversao,
+                                 itens.c.sem)
                 .outerjoin(Cliente, PedidoVenda.cliente_id == Cliente.id)
                 .outerjoin(IndicadorRetencao, IndicadorRetencao.cliente_id == Cliente.id)
+                .outerjoin(itens, itens.c.pid == PedidoVenda.id)
                 .filter(PedidoVenda.lote_ausencia_id.is_(None)))
     return [Pedido(id=pid, data=data, cliente_id=cliente_id,
                    grupo_id=grupo_id,
-                   total_centavos=total, data_conversao=conversao)
-            for pid, data, cliente_id, total, grupo_id, conversao in consulta]
+                   total_centavos=total, data_conversao=conversao,
+                   imposto_centavos=imposto_do_pedido(total, int(sem) if sem is not None else None))
+            for pid, data, cliente_id, total, grupo_id, conversao, sem in consulta]
 
 
 def carregar_retencao():

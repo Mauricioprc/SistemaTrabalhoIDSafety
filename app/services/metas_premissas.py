@@ -3,21 +3,22 @@ from datetime import date, datetime
 
 from app.extensions import db
 from app.models import MetaAprovada, PremissaMeta
-from app.services.planejamento.base import PropostaPendente, chave_entidade
-from app.services.planejamento.metas import (CENARIOS, PREMISSAS, ROTULOS, chave_de_texto, chave_texto, plano_completo,
-                                             referencias_historicas)
+from app.services.planejamento.base import PropostaPendente, chave_entidade, sem_imposto
+from app.services.planejamento.metas import (CENARIOS, IMPOSTO_META_PADRAO, PREMISSAS, ROTULOS, chave_de_texto, chave_texto,
+                                             plano_completo, referencias_historicas)
 
 LIMITES = {'fracao': (0.0, 1.0), 'qtd': (0.0, 100000.0), 'centavos': (0.0, 10**12)}
 
 
 def garantir_premissas():
-    """Cria as 8 premissas x 3 cenários que ainda não existem (valor vazio = pendente)."""
+    """Cria as premissas x 3 cenários que ainda não existem (valor vazio = pendente)."""
     existentes = {(p.chave, p.cenario) for p in PremissaMeta.query.all()}
     for chave, (unidade, fonte, descricao) in PREMISSAS.items():
         for cenario in CENARIOS:
             if (chave, cenario) not in existentes:
                 db.session.add(PremissaMeta(chave=chave, cenario=cenario, unidade=unidade, fonte=fonte,
-                                            descricao=descricao))
+                                            descricao=descricao,
+                                            valor=IMPOSTO_META_PADRAO if chave == 'imposto_meta' else None))
     db.session.flush()
 
 
@@ -25,7 +26,7 @@ def atualizar_referencias(pedidos, corte, ano_meta, nivel='grupo'):
     """Recalcula a referência histórica de cada premissa e, nas que seguem o histórico, o valor.
     Premissa que alguém definiu (fonte 'premissa') mantém o valor; só a referência é atualizada."""
     garantir_premissas()
-    referencias = referencias_historicas(pedidos, corte, ano_meta - 1, nivel)
+    referencias = referencias_historicas(sem_imposto(pedidos), corte, ano_meta - 1, nivel)
     for premissa in PremissaMeta.query.all():
         por_cenario = referencias.get(premissa.chave)
         if not isinstance(por_cenario, dict):
@@ -107,12 +108,15 @@ def _para_json(plano_cenario, plano):
         'base_centavos': plano_cenario['base_centavos'], 'base_estimada_centavos': plano_cenario['base_estimada_centavos'],
         'meses_estimados': plano_cenario['meses_estimados'], 'baldes': plano_cenario['baldes'],
         'meta_total_centavos': plano_cenario['meta_total_centavos'], 'pendencias': plano_cenario['pendencias'],
+        'unidade': 'sem_imposto', 'fator_imposto': plano_cenario['fator_imposto'],
+        'meta_com_imposto_centavos': plano_cenario['meta_com_imposto_centavos'],
         'pedidos_base': plano_cenario['pedidos_base'], 'pedidos_meta': plano_cenario['pedidos_meta'],
         'pedidos_mensal': {str(m): v for m, v in plano_cenario['pedidos_mensal'].items()},
         'pesos': {str(m): p for m, p in plano['pesos'].items()}, 'contas': plano_cenario['contas'],
         'novos_mensal': {str(m): v for m, v in plano_cenario['novos_mensal'].items()},
         'linhas': [{'entidade': chave_texto(l['entidade']), 'classe_plano': l['classe_plano'],
                     'prioritario': l['prioritario'], 'base': l['base'], 'meta': l['meta'],
+                    'meta_com_imposto': l['meta_com_imposto'],
                     'pedidos_base': l['pedidos_base'], 'pedidos_meta': l['pedidos_meta'],
                     'mensal': {str(m): v for m, v in l['mensal'].items()}} for l in plano_cenario['linhas']],
     }

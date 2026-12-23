@@ -43,6 +43,7 @@
         <div class="rot">{{ rotulo }}</div>
         <div class="val">{{ valor }}</div>
         <div class="cmp">{{ variacao(k[chave].variacao) }} {{ comp }}</div>
+        {% if chave == 'faturamento' and k.faturamento.sem_imposto %}{% set si = k.faturamento.sem_imposto %}<div class="bi-prev" title="Impostos dentro do faturamento: IPI até 2026, CBS/IBS a partir de 2027. Sem impostos é a comparação justa entre anos com impostos diferentes.">Sem impostos: {{ si.valor | brl_curto }} ({{ variacao(si.variacao) }}) · impostos {{ si.imposto | brl_curto }}</div>{% endif %}
         {% if k[chave].previsao %}<div class="bi-prev">{{ (k[chave].real | brl_curto) if chave == 'faturamento' else (k[chave].real | numero) }} real + {{ (k[chave].previsao | brl_curto) if chave == 'faturamento' else (k[chave].previsao | numero) }} previsto</div>{% endif %}
         <svg class="js-spark" data-serie="{{ k[chave].serie | tojson | forceescape }}"
              data-cor="{{ 'desce' if (k[chave].variacao or 0) < 0 else 'sobe' }}" viewBox="0 0 200 46"
