@@ -217,6 +217,44 @@ def aprovar():
     return redirect(url_for('planejamento.metas', cenario=cenario))
 
 
+# ------------------------------------------------------------------ acompanhamento
+
+@bp.get('/acompanhamento')
+def acompanhamento_ano():
+    from app.models import PropostaSaida
+    from app.services.planejamento import acompanhamento as svc
+    from app.services.planejamento import plano_cliente as svc_plano
+    from app.services.planejamento.propostas import conversao_aproximada
+    exigir('ver')
+    ano = cache.ano_plano()
+    pedidos = carregar_pedidos_leves()
+    corte = corte_padrao(pedidos)
+    vigentes = {c: meta_vigente(ano, c) for c in CENARIOS}
+    pedido_cenario = request.args.get('cenario', '')
+    if pedido_cenario and pedido_cenario not in CENARIOS:
+        abort(404)
+    cenario = pedido_cenario or ('realista' if vigentes['realista'] else next((c for c in CENARIOS if vigentes[c]), 'realista'))
+    vigente = vigentes[cenario]
+    if vigente is None or corte is None:
+        return render_template('planejamento/acompanhamento.html', pacote=None, ano=ano, cenario=cenario,
+                               vigentes=vigentes, corte=corte)
+    hoje = date.today()
+    todas = PlanoCliente.query.filter_by(ano=ano).order_by(PlanoCliente.prazo).all()
+    acoes = {}
+    for acao in todas:
+        acoes.setdefault(acao.entidade, []).append(acao)
+    pacote = svc.montar(vigente.dados, pedidos, corte, acoes, hoje)
+    atrasadas = [a for a in todas if svc_plano.atrasada(a, hoje)]
+    conversao = conversao_aproximada(PropostaSaida.query.all(), pedidos, hoje, desde=date(ano, 1, 1))
+    chaves = ({p['entidade'] for p in pacote['prioritarios']} | {f['entidade'] for f in pacote['fora']}
+              | {a.entidade for a in atrasadas})
+    nomes = cache.nomes_das(chaves)
+    return render_template('planejamento/acompanhamento.html', pacote=pacote, ano=ano, cenario=cenario,
+                           vigentes=vigentes, vigente=vigente, corte=corte, atrasadas=atrasadas, hoje=hoje,
+                           conversao=conversao, nomes=nomes, cor=svc.cor_desvio,
+                           resumo=svc_plano.resumo_acoes, MESES=MESES)
+
+
 # ------------------------------------------------------------------ oportunidades
 
 def _voltar_oportunidades(texto):
