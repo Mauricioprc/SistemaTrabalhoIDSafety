@@ -67,7 +67,7 @@
             <tr><td>Meta de pedidos {{ plano.ano_meta }}</td><td class="n"><b>{{ cen.pedidos_meta | numero }}</b></td></tr>
             {% set vv = (cen.pedidos_meta / cen.pedidos_base - 1) if cen.pedidos_base else none %}
             <tr><td>Variação de volume</td><td class="n"><span class="{{ 'sobe' if (vv or 0) >= 0 else 'desce' }}">{{ vv | pct_sinal }}</span></td></tr>
-            <tr><td>Preço médio por pedido</td><td class="n">{{ cen.preco_medio_base | brl }} → {{ cen.preco_medio_meta | brl }}</td></tr>
+            <tr><td>Preço médio por pedido (sem impostos)</td><td class="n">{{ cen.preco_medio_base | brl }} → {{ cen.preco_medio_meta | brl }}</td></tr>
         </tbody></table>
         <p class="bi-nota mt-2">Se o R$ cresce e os pedidos caem, a meta está vindo só de preço.</p>
         {% if estresse %}

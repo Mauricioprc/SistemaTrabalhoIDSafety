@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="bi-topo">
-    <h1>Visão geral comercial<small>Valores com IPI · pedidos aprovados{% if bi %} · {{ ano }} contra {{ ano_ant }}{% if ano_em_andamento %} · dados até {{ bi.corte | data_br }}{% endif %}{% endif %}</small></h1>
+    <h1>Visão geral comercial<small>Valores com impostos (IPI até 2026, CBS/IBS a partir de 2027) · pedidos aprovados{% if bi %} · {{ ano }} contra {{ ano_ant }}{% if ano_em_andamento %} · dados até {{ bi.corte | data_br }}{% endif %}{% endif %}</small></h1>
     {% if bi %}
     <form class="bi-anos" method="get" aria-label="Anos comparados">
         {% if canal != 'todos' %}<input type="hidden" name="canal" value="{{ canal }}">{% endif %}
