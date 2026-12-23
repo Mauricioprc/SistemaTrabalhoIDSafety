@@ -41,7 +41,9 @@ def importacao():
     clientes = Cliente.query.order_by(Cliente.razao_social).all()
     passos, outros, em_dia, proximo = montar_passos()
     abc_inicio, abc_fim = periodo_sugerido_abc()
-    return render_template('importacao.html', anos=anos_carregados(), passos=passos, outros=outros, em_dia=em_dia, proximo=proximo,
+    anos = anos_carregados()
+    return render_template('importacao.html', anos=anos, remocoes=[resumo_do_ano(a['ano']) for a in anos],
+                           passos=passos, outros=outros, em_dia=em_dia, proximo=proximo,
                            abc_inicio=abc_inicio, abc_fim=abc_fim,
                            aliases_sem_match=aliases_sem_match, aliases_ambiguos=aliases_ambiguos,
                            clientes=clientes, qtd_raizes_em_varios_grupos=len(raizes_em_varios_grupos()))
@@ -179,23 +181,12 @@ def importar_pedidos_venda():
     return redirect(url_for('importacao.lote_vendas', lote_id=lote.id))
 
 
-@bp.get('/importacao/vendas/ano/<int:ano>/remover')
-def confirmar_remocao_ano(ano):
-    """Tela de confirmação: mostra o que será apagado antes de apagar."""
-    _autorizar_vendas()
-    resumo = resumo_do_ano(ano)
-    if not resumo['pedidos']:
-        flash(f'Não há pedidos de {ano} no sistema.', 'info')
-        return redirect(url_for('importacao.importacao'))
-    return render_template('remover_ano.html', resumo=resumo)
-
-
 @bp.post('/importacao/vendas/ano/<int:ano>/remover')
 def remover_ano_vendas(ano):
     _autorizar_vendas()
     if request.form.get('confirmacao', '').strip() != str(ano):
-        flash(f'Para remover, digite {ano} no campo de confirmação.', 'warning')
-        return redirect(url_for('importacao.confirmar_remocao_ano', ano=ano))
+        flash(f'Nada foi apagado. Para remover, digite {ano} no campo de confirmação.', 'warning')
+        return redirect(url_for('importacao.importacao'))
     resultado = remover_ano(ano)
     db.session.commit()
     _avisar_planejamento()

@@ -22,12 +22,12 @@ def test_lista_filtrada_leva_o_filtro_no_link_do_cliente(client, db):
     cliente = _cliente_parado(db)
     _logar(client)
 
-    pagina = html.unescape(client.get('/cobranca?filtro=parada_60_mais&q=Teste&ordenar=dias').get_data(as_text=True))
+    pagina = html.unescape(client.get('/cobranca?filtro=parada_60_mais&q=Teste&ordenar=valor').get_data(as_text=True))
 
     link = f'/cliente/{cliente.id}/propostas?'
     assert link in pagina
     trecho = pagina[pagina.index(link):pagina.index(link) + 120]
-    assert 'filtro=parada_60_mais' in trecho and 'q=Teste' in trecho and 'ordenar=dias' in trecho
+    assert 'filtro=parada_60_mais' in trecho and 'q=Teste' in trecho and 'ordenar=valor' in trecho
 
 
 def test_lista_sem_filtro_nao_suja_o_link(client, db):

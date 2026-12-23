@@ -30,7 +30,7 @@
                 <tbody>{% for a in anos %}
                 <tr><td><b>{{ a.ano }}</b></td><td>{{ a.pedidos | numero }}</td><td>{{ a.centavos | brl_curto }}</td>
                     <td>{{ a.ultimo.strftime('%d/%m/%Y') }}</td><td>{{ a.importado_em.strftime('%d/%m/%Y') if a.importado_em else '—' }}</td>
-                    <td class="text-end"><a class="imp-remover" href="{{ url_for('importacao.confirmar_remocao_ano', ano=a.ano) }}" title="Remover os pedidos de {{ a.ano }}"><i class="bi bi-trash3" aria-hidden="true"></i> Remover</a></td></tr>
+                    <td class="text-end"><button type="button" class="imp-remover" data-bs-toggle="modal" data-bs-target="#remover-{{ a.ano }}" title="Remover os pedidos de {{ a.ano }}"><i class="bi bi-trash3" aria-hidden="true"></i> Remover</button></td></tr>
                 {% endfor %}</tbody>
             </table>
             {% else %}<p class="imp-ultima">Nenhum ano importado ainda.</p>{% endif %}
@@ -147,6 +147,31 @@
     {% if aliases_sem_match %}<p class="bi-sub mt-3">Nenhum cliente com esse nome ({{ aliases_sem_match | length }}). Escolha o cliente certo.</p>{{ tabela_pendentes(aliases_sem_match) }}{% endif %}
 </section>
 {% endif %}
+
+{% for r in remocoes %}
+<div class="modal fade" id="remover-{{ r.ano }}" tabindex="-1" aria-labelledby="titulo-remover-{{ r.ano }}">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" data-carregando="Removendo os pedidos de {{ r.ano }}…" action="{{ url_for('importacao.remover_ano_vendas', ano=r.ano) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-header">
+                <h2 id="titulo-remover-{{ r.ano }}" class="modal-title fs-5 fw-bold">Apagar os {{ r.pedidos | numero }} pedidos de {{ r.ano }}?</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p>São {{ r.centavos | brl_curto }} com IPI. Os outros anos, os clientes e as demais importações não mudam.</p>
+                {% if r.lotes %}<ul class="bi-nota">{% for l in r.lotes %}<li>{{ l.nome_arquivo }} · importado em {{ l.importado_em.strftime('%d/%m/%Y') }} por {{ l.importado_por }}</li>{% endfor %}</ul>{% endif %}
+                <p class="imp-alerta"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Não dá para desfazer pelo sistema. Para trazer de volta, importe o arquivo de {{ r.ano }} de novo.</p>
+                <label class="form-label mb-0">Para confirmar, digite <b>{{ r.ano }}</b>
+                    <input class="form-control mt-1" name="confirmacao" inputmode="numeric" autocomplete="off" pattern="{{ r.ano }}" title="Digite {{ r.ano }}" required></label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button class="btn btn-danger" type="submit"><i class="bi bi-trash3" aria-hidden="true"></i> Apagar {{ r.ano }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endfor %}
 {% endblock %}
 
 {% block scripts %}

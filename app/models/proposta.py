@@ -30,6 +30,9 @@ class Proposta(db.Model):
     # conta a partir daqui, não da criação — senão uma proposta que mudou de
     # status continuaria acumulando dias como se nunca tivesse sido tocada.
     data_ultima_mudanca_status = db.Column(db.DateTime, nullable=True)
+    # Último OK (= cobrei o cliente). Só o OK grava; a importação não mexe, então a data continua
+    # disponível depois que a proposta é reaberta e volta para a fila.
+    data_ultima_cobranca = db.Column(db.DateTime, nullable=True)
     contato = db.Column(db.String(100))
     celular = db.Column(db.String(20))
     telefone = db.Column(db.String(20))
