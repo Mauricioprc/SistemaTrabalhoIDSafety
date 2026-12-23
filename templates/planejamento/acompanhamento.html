@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% from '_bi.html' import variacao, nome_entidade %}
+{% block title %}Acompanhamento {{ ano }}{% endblock %}
+
+{% macro desvio(v) -%}
+{%- if v is none -%}<span class="text-muted">—</span>
+{%- else -%}<span class="ac-{{ cor(v) }}">{{ '+' if v >= 0 }}{{ '%.1f' | format(v * 100) | replace('.', ',') }}%</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="bi-topo">
+    <h1>Acompanhamento {{ ano }}<small>Meta aprovada x realizado · valores com impostos</small></h1>
+    {% if vigentes.values() | select | list | length > 1 %}
+    <div class="pc-vis">{% for c, v in vigentes.items() if v %}<a class="{{ 'is-on' if c == cenario }}" href="{{ url_for('planejamento.acompanhamento_ano', cenario=c) }}">{{ ROTULOS_CENARIO[c] }}</a>{% endfor %}</div>
+    {% endif %}
+</div>
+
+{% if not pacote %}
+<div class="bi-card">
+    {% if corte is none %}<p class="mb-0">Ainda não há pedidos importados.</p>
+    {% else %}<p class="mb-2"><b>Ainda não há meta de {{ ano }} aprovada.</b> O acompanhamento compara o realizado com uma versão congelada da meta, para que mudar uma premissa depois não reescreva o passado.</p>
+    <a class="btn btn-sm btn-primary" href="{{ url_for('planejamento.metas') }}">Ir para Metas e aprovar</a>{% endif %}
+</div>
+{% else %}{% set k = pacote.cards %}
+<p class="bi-nota mb-3">Meta aprovada: <b>cenário {{ ROTULOS_CENARIO[pacote.cenario] | lower }}, versão {{ pacote.versao }}</b>
+    ({{ pacote.meta_ano | brl_curto }}{% if pacote.meta_pedidos_ano %} · {{ pacote.meta_pedidos_ano | numero }} pedidos{% endif %}),
+    aprovada por {{ vigente.aprovada_por }} em {{ vigente.aprovada_em.strftime('%d/%m/%Y') }}. Pedidos importados até <b>{{ corte.strftime('%d/%m/%Y') }}</b>.
+    <a href="{{ url_for('planejamento.metas', cenario=pacote.cenario) }}">Ver meta</a></p>
+
+{% if not k.meses_fechados %}
+<div class="bi-nota-prev"><i class="bi bi-hourglass-split"></i><span>Nenhum mês de {{ ano }} fechou ainda. Os números aparecem quando janeiro fechar e a planilha de pedidos de {{ ano }} for importada (começo de fevereiro). Até lá, o gráfico mostra só a meta{% if pacote.parcial %} e o mês em andamento{% endif %}.</span></div>
+{% endif %}
+
+<section class="bi-grade ac-cards">
+    <div class="bi-card bi-kpi">
+        <div class="rot">Acumulado{% if pacote.ultimo_fechado %} até {{ MESES[pacote.ultimo_fechado - 1] }}{% endif %} (meses fechados)</div>
+        <div class="val">{{ k.acumulado.real | brl_curto if k.meses_fechados else '—' }}</div>
+        <div class="cmp">{% if k.meses_fechados %}{{ desvio(k.acumulado.desvio) }} da meta ({{ k.acumulado.meta | brl_curto }})
+            {% if k.acumulado.desvio_sem_imposto is not none %}<span class="ac-sec">sem impostos: {{ '%+.1f' | format(k.acumulado.desvio_sem_imposto * 100) | replace('.', ',') }}%</span>{% endif %}
+            {% else %}nenhum mês fechado{% endif %}</div>
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Pedidos acumulados</div>
+        <div class="val">{{ k.pedidos.real | numero if k.meses_fechados else '—' }}</div>
+        <div class="cmp">{% if k.meses_fechados and k.pedidos.meta %}{{ desvio(k.pedidos.desvio) }} da meta ({{ k.pedidos.meta | numero }}){% elif k.meses_fechados %}meta sem pedidos (aprovada antes da meta em pedidos){% else %}—{% endif %}</div>
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Preço médio por pedido</div>
+        <div class="val">{{ k.preco.real | brl if k.preco.real else '—' }}</div>
+        <div class="cmp">{% if k.preco.desvio is not none %}{{ desvio(k.preco.desvio) }} sobre a meta ({{ k.preco.meta | brl }}){% else %}—{% endif %}</div>
+    </div>
+    <div class="bi-card bi-kpi">
+        {% if k.parcial %}
+        <div class="rot">{{ MESES[k.parcial.mes - 1] | capitalize }} até dia {{ k.parcial.dia }}</div>
+        <div class="val">{{ k.parcial.real | brl_curto }}</div>
+        <div class="cmp">{{ ((k.parcial.fracao or 0) * 100) | round(0) | int }}% da meta do mês ({{ k.parcial.meta | brl_curto }}) · sem projeção</div>
+        {% else %}
+        <div class="rot">Mês em andamento</div><div class="val">—</div><div class="cmp">o último mês importado está fechado</div>
+        {% endif %}
+    </div>
+    <div class="bi-card bi-kpi">
+        <div class="rot">Conversão de propostas (aprox.)</div>
+        <div class="val">{{ ((conversao.taxa_qtd * 100) | round(0) | int ~ '%') if conversao.taxa_qtd is not none else '—' }}</div>
+        <div class="cmp">{{ conversao.aprovada.qtd }} de {{ conversao.aprovada.qtd + conversao.perdida.qtd }} que saíram da lista em {{ ano }}{% if conversao.aguardando.qtd %} · {{ conversao.aguardando.qtd }} aguardando{% endif %}</div>
+    </div>
+</section>
+
+<section class="bi-grade bi-r2 ac-graficos">
+    <div class="bi-card"><h2>Faturamento (com impostos)</h2><div class="ac-g"><canvas id="ac-rs" aria-label="Faturamento meta x real por mês"></canvas></div></div>
+    <div class="bi-card"><h2>Pedidos</h2><div class="ac-g">{% if pacote.meses[0].meta_pedidos is none %}<p class="bi-nota">A meta aprovada não tem meta em pedidos. Aprove uma nova versão em Metas para ver esta linha.</p>{% endif %}<canvas id="ac-ped" aria-label="Pedidos meta x real por mês"></canvas></div></div>
+</section>
+{% if pacote.parcial %}<p class="bi-nota">{{ MESES[pacote.parcial - 1] | capitalize }} está em andamento: a linha pontilhada e o ponto vazado mostram o real até dia {{ corte.day }}, sem projeção. Ele só entra no acumulado quando fechar.</p>{% endif %}
+
+<section class="bi-grade ac-baixo">
+    <div class="bi-card">
+        <h2>Clientes prioritários ({{ pacote.prioritarios | length }})</h2>
+        {% if pacote.prioritarios %}
+        <div class="table-responsive"><table class="bi-tabela">
+            <thead><tr><th>Cliente / grupo</th><th class="n">Meta{% if pacote.ultimo_fechado %} até {{ MESES[pacote.ultimo_fechado - 1] }}{% endif %}</th><th class="n">Real</th><th class="n">Desvio</th><th class="n" title="Pedidos: real / meta">Pedidos</th><th>Ações</th></tr></thead>
+            <tbody>{% for p in pacote.prioritarios %}{% set r = resumo(p.acoes, hoje) %}
+            <tr><td class="nome"><span class="ac-bol ac-b-{{ cor(p.desvio) or 'nada' }}"></span><a href="{{ url_for('planejamento.plano_clientes', e=p.entidade) }}">{{ nome_entidade(p.entidade, nomes) }}</a></td>
+                <td class="n">{{ p.meta | brl_curto if k.meses_fechados else '—' }}</td><td class="n">{{ p.real | brl_curto if k.meses_fechados else '—' }}</td>
+                <td class="n">{{ desvio(p.desvio) if k.meses_fechados else '—' }}</td>
+                <td class="n">{{ (p.pedidos | numero) ~ ' / ' ~ (p.pedidos_meta | numero if p.pedidos_meta is not none else '—') if k.meses_fechados else '—' }}</td>
+                <td>{% if r.atrasadas %}<span class="pp-chip is-v">{{ r.atrasadas }} atrasada{{ 's' if r.atrasadas > 1 }}</span>{% elif r.abertas %}<span class="pp-chip">{{ r.abertas }} aberta{{ 's' if r.abertas > 1 }}</span>{% elif r.total %}<span class="pp-chip is-g">concluídas</span>{% else %}<span class="pc-amar small">sem ação</span>{% endif %}</td></tr>
+            {% endfor %}</tbody></table></div>
+        <p class="bi-nota mt-2 mb-0">Ordem: maior perda em R$ primeiro. Verde = no ritmo ou acima; amarelo = até 15% abaixo; vermelho = mais de 15% abaixo. O desvio é calculado sem impostos, como a meta.</p>
+        {% else %}<p class="bi-nota mb-0">A meta aprovada não tem prioritários. Marque-os em Oportunidades e aprove uma nova versão da meta.</p>{% endif %}
+    </div>
+    <div>
+        <div class="bi-card">
+            <h2>Ações atrasadas ({{ atrasadas | length }})</h2>
+            {% for a in atrasadas %}
+            <div class="ac-item"><b>{{ nome_entidade(a.entidade, nomes) }}</b> · {{ a.descricao }}
+                <small>{{ a.responsavel or 'sem responsável' }} · prazo {{ a.prazo.strftime('%d/%m') }} · {{ (hoje - a.prazo).days }} dia{{ 's' if (hoje - a.prazo).days != 1 }} de atraso</small></div>
+            {% else %}<p class="bi-nota mb-0">Nenhuma ação atrasada.</p>{% endfor %}
+        </div>
+        <div class="bi-card mt-3">
+            <h2>Fora do plano</h2>
+            {% for f in pacote.fora[:12] %}
+            <div class="ac-item"><b>{{ nome_entidade(f.entidade, nomes) }}</b>
+                {% if f.tipo == 'novo' %}<span class="pp-chip is-g">cliente novo</span><small>{{ f.real | brl_curto }} em {{ ano }} · 1º pedido em {{ f.primeiro.strftime('%d/%m') }}</small>
+                {% elif f.tipo == 'voltou' %}<span class="pp-chip">voltou a comprar</span><small>Estava parado; {{ f.real | brl_curto }} em {{ ano }} · sem ação registrada</small>
+                {% else %}<span class="pp-chip is-g">cresceu sem ação</span><small>+{{ f.acima | brl_curto }} sobre a meta nos meses fechados</small>{% endif %}</div>
+            {% else %}<p class="bi-nota mb-0">Nada fora do plano até agora.</p>{% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if pacote %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+(function () {
+    const meses = {{ MESES | tojson }};
+    const dados = {{ pacote.meses | tojson }};
+    const css = getComputedStyle(document.documentElement);
+    const tinta = css.getPropertyValue('--ink-2').trim() || '#a5b8ac', grade = css.getPropertyValue('--grade').trim() || 'rgba(255,255,255,.06)';
+    const verde = css.getPropertyValue('--acento').trim() || '#2bb24c';
+    function grafico(id, campoMeta, campoReal, cor, fmt, inteiro) {
+        const el = document.getElementById(id);
+        if (!el || typeof Chart === 'undefined') return;
+        const real = dados.map(m => m[campoReal]);
+        const parcial = dados.map(m => m.estado === 'parcial');
+        new Chart(el, {
+            type: 'line',
+            data: { labels: meses, datasets: [
+                { label: 'Meta', data: dados.map(m => m[campoMeta]), borderColor: tinta, backgroundColor: tinta, borderWidth: 2, pointRadius: 2.5, tension: 0 },
+                { label: 'Real', data: real, borderColor: cor, backgroundColor: cor, borderWidth: 3, tension: 0,
+                  pointRadius: 4, pointBackgroundColor: real.map((v, i) => parcial[i] ? 'transparent' : cor), pointBorderColor: cor, pointBorderWidth: 2,
+                  segment: { borderDash: c => parcial[c.p1DataIndex] ? [3, 5] : undefined } },
+            ] },
+            options: { maintainAspectRatio: false, animation: false, spanGaps: false,
+                plugins: { legend: { labels: { color: tinta, boxWidth: 12 } },
+                    tooltip: { callbacks: { label: c => c.dataset.label + ': ' + fmt(c.parsed.y) + (c.datasetIndex === 1 && parcial[c.dataIndex] ? ' (mês em andamento)' : '') } } },
+                scales: { x: { ticks: { color: tinta }, grid: { color: grade } },
+                          y: { ticks: { color: tinta, callback: v => fmt(v), precision: inteiro ? 0 : undefined }, grid: { color: grade } } } }
+        });
+    }
+    const brl = v => v == null ? '—' : 'R$ ' + Math.round(v / 100000).toLocaleString('pt-BR') + ' mil';
+    grafico('ac-rs', 'meta', 'real', verde, brl);
+    grafico('ac-ped', 'meta_pedidos', 'real_pedidos', '#2fa9c4', v => v == null ? '—' : Math.round(v).toLocaleString('pt-BR'), true);
+})();
+</script>
+{% endif %}
+{% endblock %}
