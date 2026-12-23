@@ -178,10 +178,11 @@
 <div class="bi-card">
     <h2 class="ficha-h2">Propostas pendentes</h2>
     {% if f.propostas.lista %}
-    <table class="bi-tabela"><thead><tr><th>Proposta</th>{% if f.tipo == 'G' %}<th>Unidade</th>{% endif %}<th>Solicitante</th><th class="n">Dias parada</th><th class="n">Valor</th><th></th></tr></thead>
+    <table class="bi-tabela"><thead><tr><th>Proposta</th>{% if f.tipo == 'G' %}<th>Unidade</th>{% endif %}<th>Solicitante</th><th class="n">Dias desde a criação</th><th>Última cobrança</th><th class="n">Valor</th><th></th></tr></thead>
     <tbody>{% for p in f.propostas.lista %}
         <tr><td>{{ p.numero }}</td>{% if f.tipo == 'G' %}<td>{{ p.cliente }}</td>{% endif %}<td>{{ p.solicitante or '—' }}</td>
-            <td class="n"><span class="bi-st {{ 'vermelho' if p.dias > 60 else ('amarelo' if p.dias > 30 else 'verde') }}">{{ p.dias }}</span></td>
+            <td class="n"><span class="bi-st {{ 'vermelho' if p.dias >= 60 else ('queda' if p.dias >= 30 else 'amarelo' if p.dias >= 15 else 'verde') }}">{{ p.dias }}</span></td>
+            <td>{% if p.cobrada_ha is none %}<span class="text-muted">sem registro</span>{% else %}{{ 'hoje' if p.cobrada_ha == 0 else 'ontem' if p.cobrada_ha == 1 else 'há ' ~ p.cobrada_ha ~ ' dias' }}{% endif %}</td>
             <td class="n">{{ p.valor | brl_curto }}</td>
             <td class="n"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('clientes.propostas_cliente', id=p.cliente_id) }}">Cobrar</a></td></tr>{% endfor %}</tbody></table>
     <p class="bi-nota mt-2 mb-0">"Cobrar" abre a mesma tela de Propostas pendentes, com a mensagem pronta e os e-mails.</p>

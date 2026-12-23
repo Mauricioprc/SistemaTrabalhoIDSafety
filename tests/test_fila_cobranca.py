@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.models import Proposta
-from app.services.cobranca import (data_de_retorno, filtro_fila_cobranca, hoje_brasilia, proposta_na_fila, resumo_abertas_e_fila)
+from app.services.cobranca import (data_de_retorno, dias_desde_cobranca, filtro_fila_cobranca, hoje_brasilia, proposta_na_fila, resumo_abertas_e_fila)
 from app.services.painel_acao import montar_painel, resumo_propostas_paradas
 from tests.conftest import cria_cliente, cria_proposta
 
@@ -93,7 +93,7 @@ def test_lista_soma_so_a_fila_e_ordena_da_mais_antiga(db, cliente):
     assert [l['cliente'].id for l in montar_painel(todos, 'parada_15_30', '', hoje=HOJE)] == [recente.id]
 
     resumo = resumo_propostas_paradas(todos, HOJE)
-    assert resumo['fila'] == {'qtd': 2, 'valor': 1050, 'clientes': 2}
+    assert resumo['fila'] == {'qtd': 2, 'valor': 1050, 'clientes': 2, 'ja_cobradas': 0}
     assert sum(f['valor'] for f in resumo['faixas']) == resumo['abertas']['valor'] == 1071
     # O Painel usa a versão SQL: os totais têm de bater com os da tela.
     painel = resumo_abertas_e_fila(HOJE)
@@ -135,3 +135,39 @@ def test_ok_todas_ok_e_remover_so_por_post(logado, db, cliente):
                 '/importacao/vendas/ano/2025/remover'):
         assert logado.get(url).status_code == 405
     assert db.session.get(Proposta, p.id).status_cobranca == 'Pendente'
+
+
+def test_data_da_cobranca_sobrevive_a_reabertura_pela_importacao(logado, db, cliente):
+    from app.services.importacao.propostas import importar_propostas
+    from tests.test_importacao import _arquivo, _csv_propostas
+
+    hoje = hoje_brasilia()
+    p = _proposta(db, cliente, 90, numero='1001', hoje=hoje)
+    logado.post(f'/proposta/{p.id}/status/Ok')
+    p = db.session.get(Proposta, p.id)
+    assert p.data_ultima_cobranca == p.data_ultima_mudanca_status
+    p.data_ultima_cobranca = p.data_ultima_mudanca_status = _ha(12, hoje)   # o OK foi há 12 dias
+    db.session.commit()
+
+    criada = p.data_criacao_proposta
+    importar_propostas(_arquivo(_csv_propostas([
+        f'1001,{cliente.cnpj},CLIENTE,"R$ 100,00",{criada:%d/%m/%Y %H:%M},V,F,1,2,a@b.com,c@d.com,e@f.com']), 'p.csv'))
+    p = db.session.get(Proposta, p.id)
+    assert p.status_cobranca == 'Pendente' and dias_desde_cobranca(p, hoje) == 12
+
+    linha, = montar_painel([cliente], '', '', hoje=hoje)
+    assert (linha['dias'], linha['cobrada_ha'], linha['sem_cobranca']) == (90, 12, 0)
+    assert 'há 12 dias' in logado.get('/cobranca').get_data(as_text=True)
+    assert 'cobrada há 12 dias' in logado.get(f'/cliente/{cliente.id}/propostas').get_data(as_text=True)
+
+
+def test_ficha_conta_da_criacao_e_mostra_a_cobranca(db, cliente):
+    from app.services.ficha import _propostas
+
+    hoje = hoje_brasilia()
+    p = _proposta(db, cliente, 90, ok=3, hoje=hoje)
+    p.data_ultima_cobranca = p.data_ultima_mudanca_status
+    db.session.commit()
+    dados = _propostas([cliente.id], {})
+    assert (dados['qtd'], dados['mais_antiga']['dias'], dados['mais_antiga']['cobrada_ha']) == (1, 90, 3)
+    assert dados['mais_antiga_na_fila'] is None      # cobrada há 3 dias: não vira alerta

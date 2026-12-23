@@ -4,6 +4,7 @@
 
 {% set TOM = {'parada_0_15': 'verde', 'parada_15_30': 'amarelo', 'parada_30_60': 'queda', 'parada_60_mais': 'vermelho'} %}
 {% macro tom_dias(d) -%}{{ 'verde' if d < 15 else 'amarelo' if d < 30 else 'queda' if d < 60 else 'vermelho' }}{%- endmacro %}
+{% macro ha(d) -%}{{ 'hoje' if d == 0 else 'ontem' if d == 1 else 'há ' ~ d ~ ' dias' }}{%- endmacro %}
 
 {% block content %}
 <div class="bi-topo">
@@ -19,6 +20,7 @@
         <span class="rot">Na fila de cobrança hoje</span>
         <span class="val">{{ resumo.fila.valor | moeda }}</span>
         <span class="cmp">{{ resumo.fila.qtd }} proposta{{ 's' if resumo.fila.qtd != 1 }} de {{ resumo.fila.clientes }} cliente{{ 's' if resumo.fila.clientes != 1 }}</span>
+        {% if resumo.fila.ja_cobradas %}<span class="cmp">{{ resumo.fila.ja_cobradas }} já cobrada{{ 's' if resumo.fila.ja_cobradas != 1 }} antes · {{ resumo.fila.qtd - resumo.fila.ja_cobradas }} sem cobrança registrada</span>{% endif %}
     </a>
     <div class="pp-geral">
         <p class="bi-nota">Visão geral por idade · tudo em aberto no ID PRO: <b class="text-body">{{ resumo.abertas.valor | moeda }}</b> em {{ resumo.abertas.qtd }} propostas. A fila é só {{ dias_minimos }}+ dias.</p>
@@ -58,7 +60,7 @@
     <div class="table-responsive">
     <table class="bi-tabela pp-tabela">
         <thead><tr>
-            <th>Cliente</th><th class="n">{{ 'Propostas recentes' if fora_da_fila else 'Propostas na fila' }}</th><th>Mais antiga</th><th class="n">{{ 'Valor' if fora_da_fila else 'Valor na fila' }}</th><th></th>
+            <th>Cliente</th><th class="n">{{ 'Propostas recentes' if fora_da_fila else 'Propostas na fila' }}</th><th>Mais antiga</th><th>Última cobrança</th><th class="n">{{ 'Valor' if fora_da_fila else 'Valor na fila' }}</th><th></th>
         </tr></thead>
         <tbody>
         {% for linha in linhas %}
@@ -69,6 +71,7 @@
                 <span class="sec">{{ cliente.cnpj | cnpj }}</span></td>
             <td class="n">{{ linha.qtd }}</td>
             <td><span class="bi-st {{ tom_dias(d) }}">{{ d }} dias</span></td>
+            <td>{% if linha.cobrada_ha is none %}<span class="text-muted">sem registro</span>{% else %}{{ ha(linha.cobrada_ha) }}{% if linha.sem_cobranca %}<span class="sec">{{ linha.sem_cobranca }} sem registro</span>{% endif %}{% endif %}</td>
             <td class="n"><b>{{ linha.valor | moeda }}</b></td>
             <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('clientes.propostas_cliente', id=cliente.id, filtro=filtro or None, q=q or None, ordenar=ordenar or None) }}">Abrir <i class="bi bi-arrow-right"></i></a></td>
         </tr>

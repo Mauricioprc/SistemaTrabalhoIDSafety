@@ -37,6 +37,13 @@ def data_do_ok(proposta):
     return (proposta.data_ultima_mudanca_status + FUSO_BRASILIA).date()
 
 
+def dias_desde_cobranca(proposta, hoje):
+    """Dias desde o último OK, mesmo que a proposta já tenha voltado para a fila. None = sem registro."""
+    if proposta.data_ultima_cobranca is None:
+        return None
+    return max((hoje - (proposta.data_ultima_cobranca + FUSO_BRASILIA).date()).days, 0)
+
+
 def data_de_retorno(proposta):
     """Dia em que a proposta com OK entra (de novo) na fila. Se o OK veio antes dos 30 dias da criação, ela
     só entra quando completar os 30."""

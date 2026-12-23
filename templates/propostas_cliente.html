@@ -47,7 +47,8 @@
                 <div class="fw-semibold">Proposta #{{ proposta.numero_proposta }}</div>
                 <div class="sec">{% if proposta.data_criacao_proposta %}criada em {{ proposta.data_criacao_proposta.strftime('%d/%m/%Y') }}{% else %}sem data de criação no arquivo{% endif %}</div>
                 {% if i.aguardando %}<div class="pp-situacao"><i class="bi bi-hourglass-split" aria-hidden="true"></i> cobrada em {{ i.cobrada_em.strftime('%d/%m') }}, volta em {{ i.volta_em.strftime('%d/%m') }}</div>
-                {% elif not i.na_fila %}<div class="pp-situacao"><i class="bi bi-clock" aria-hidden="true"></i> ainda não está na fila (menos de {{ dias_minimos }} dias)</div>{% endif %}
+                {% elif not i.na_fila %}<div class="pp-situacao"><i class="bi bi-clock" aria-hidden="true"></i> ainda não está na fila (menos de {{ dias_minimos }} dias)</div>
+                {% elif i.cobrada_ha is not none %}<div class="pp-situacao"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> cobrada há {{ i.cobrada_ha }} dias, em {{ i.p.data_ultima_cobranca | dia_brasilia }}</div>{% endif %}
             </div>
             <span class="bi-st {{ tom_dias(i.dias or 0) }}">{{ i.dias if i.dias is not none else '—' }} dias</span>
             <b class="pp-valor">{{ proposta.valor | moeda }}</b>

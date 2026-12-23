@@ -6,10 +6,15 @@ from sqlalchemy.orm import joinedload
 
 from app.config import DIAS_MINIMOS_COBRANCA, DIAS_RETORNO_APOS_OK
 from app.models import Cliente
-from app.services.cobranca import (aguardando_retorno, data_de_retorno, data_do_ok, dias_desde_criacao, hoje_brasilia,
-                                   proposta_na_fila)
+from app.services.cobranca import (FUSO_BRASILIA, aguardando_retorno, data_de_retorno, data_do_ok, dias_desde_cobranca,
+                                   dias_desde_criacao, hoje_brasilia, proposta_na_fila)
 
 bp = Blueprint('clientes', __name__)
+
+
+@bp.app_template_filter('dia_brasilia')
+def dia_brasilia(momento_utc):
+    return (momento_utc + FUSO_BRASILIA).strftime('%d/%m')
 
 # Path -> (endpoint, rótulo do botão "Voltar") na ficha do cliente, que é aberta de vários lugares.
 # Cobrimos pelo path porque request.referrer é uma URL completa (com querystring).
@@ -103,6 +108,7 @@ def propostas_cliente(id):
     hoje = hoje_brasilia()
     itens = sorted(({'p': p, 'dias': dias_desde_criacao(p, hoje), 'na_fila': proposta_na_fila(p, hoje),
                      'aguardando': aguardando_retorno(p, hoje), 'cobrada_em': data_do_ok(p),
+                     'cobrada_ha': dias_desde_cobranca(p, hoje),
                      'volta_em': data_de_retorno(p)} for p in c.propostas),
                    key=lambda i: -(i['dias'] or 0))
     fila = [i['p'] for i in itens if i['na_fila']]

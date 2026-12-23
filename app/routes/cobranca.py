@@ -90,6 +90,8 @@ def marcar_status_proposta(id, status):
     if p:
         p.status_cobranca = status
         p.data_ultima_mudanca_status = datetime.utcnow()
+        if status == 'Ok':
+            p.data_ultima_cobranca = p.data_ultima_mudanca_status
         db.session.commit()
         if status == 'Ok':
             flash(f'Proposta #{p.numero_proposta} cobrada. Volta para a fila em '
@@ -115,6 +117,8 @@ def marcar_status_propostas_lote(id, status):
         if proposta_na_fila(p, hoje):
             p.status_cobranca = status
             p.data_ultima_mudanca_status = agora
+            if status == 'Ok':
+                p.data_ultima_cobranca = agora
             atualizadas += 1
     db.session.commit()
     if status == 'Ok':

@@ -3,7 +3,8 @@
 Não introduz nenhum dado novo: tudo é derivado de Cliente/Proposta já existentes, na hora da
 requisição. Quem decide o que está na fila é app/services/cobranca.py.
 """
-from app.services.cobranca import aguardando_retorno, dias_desde_criacao, hoje_brasilia, proposta_na_fila
+from app.services.cobranca import (aguardando_retorno, dias_desde_cobranca, dias_desde_criacao, hoje_brasilia,
+                                   proposta_na_fila)
 
 # Faixas de idade (dias desde a Data Criação) para o resumo/filtro da tela. Intervalos semiabertos
 # [minimo, maximo) — 15 e 30 e 60 caem na faixa de cima, não na de baixo
@@ -47,7 +48,8 @@ def resumo_propostas_paradas(clientes, hoje=None):
     for p in abertas:
         por_faixa[_faixa(p, hoje)].append(p)
     return {
-        'fila': {'qtd': len(fila), 'valor': _soma(fila), 'clientes': len({p.cliente_id for p in fila})},
+        'fila': {'qtd': len(fila), 'valor': _soma(fila), 'clientes': len({p.cliente_id for p in fila}),
+                 'ja_cobradas': sum(1 for p in fila if p.data_ultima_cobranca)},
         'abertas': {'qtd': len(abertas), 'valor': _soma(abertas)},
         'faixas': [{'chave': chave, 'rotulo': rotulo, 'qtd': len(por_faixa[chave]), 'valor': _soma(por_faixa[chave])}
                    for chave, rotulo, *_ in FAIXAS_DIAS_PARADO],
@@ -55,7 +57,7 @@ def resumo_propostas_paradas(clientes, hoje=None):
 
 
 def montar_painel(clientes, filtro, q, ordenar=None, hoje=None):
-    """Linhas da lista: {'cliente', 'qtd', 'valor', 'dias'}, só com as propostas que estão na fila.
+    """Linhas da lista: {'cliente', 'qtd', 'valor', 'dias', 'cobrada_ha', 'sem_cobranca'}, só com as propostas que estão na fila.
 
     ?filtro= restringe a uma faixa de idade. As faixas abaixo de 30 dias não fazem parte da fila: servem
     para consultar as recentes (menos as que já receberam OK e estão esperando)."""
@@ -73,7 +75,9 @@ def montar_painel(clientes, filtro, q, ordenar=None, hoje=None):
         if filtro in CHAVES_FAIXAS_DIAS_PARADO:
             propostas = [p for p in propostas if _faixa(p, hoje) == filtro]
         if propostas:
+            cobrancas = [d for d in (dias_desde_cobranca(p, hoje) for p in propostas) if d is not None]
             linhas.append({'cliente': c, 'qtd': len(propostas), 'valor': _soma(propostas),
-                           'dias': max(dias_desde_criacao(p, hoje) or 0 for p in propostas)})
+                           'dias': max(dias_desde_criacao(p, hoje) or 0 for p in propostas),
+                           'cobrada_ha': min(cobrancas, default=None), 'sem_cobranca': len(propostas) - len(cobrancas)})
     linhas.sort(key=ORDENACOES.get(ordenar, ORDENACOES[ORDENACAO_PADRAO]))
     return linhas

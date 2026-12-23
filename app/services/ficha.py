@@ -8,11 +8,11 @@ from datetime import date
 from app.extensions import db
 from app.models import Cliente, GrupoEconomico, PedidoVenda, PlanoCliente, Proposta, Unidade
 from app.utils.formatters import formatar_cnpj
+from app.services.cobranca import dias_desde_cobranca, dias_desde_criacao, hoje_brasilia, proposta_na_fila
 from app.services.planejamento.base import corte_no_ano
 from app.services.planejamento.metas import chave_de_texto
 
 MAX_ALERTAS = 4
-DIAS_PROPOSTA_PARADA = 30
 DIAS_UNIDADE_PARADA = 90
 PESO_MINIMO_UNIDADE = 0.10      # unidade com 10% ou mais das compras do ano anterior
 SEM_REAJUSTE_DIAS = 365
@@ -115,12 +115,16 @@ def cidades_dos_clientes(clientes):
 
 
 def _propostas(cliente_ids, nomes_clientes):
-    pendentes = (Proposta.query.filter(Proposta.cliente_id.in_(cliente_ids), Proposta.status_cobranca == 'Pendente').all())
+    """Todas as propostas abertas, com a idade pela Data Criação (não zera no OK) e a última cobrança."""
+    hoje = hoje_brasilia()
     lista = sorted(({'numero': p.numero_proposta, 'cliente_id': p.cliente_id, 'cliente': nomes_clientes.get(p.cliente_id),
-                     'solicitante': p.email_solicit, 'dias': p.dias_parado, 'valor': round((p.valor or 0) * 100)}
-                    for p in pendentes), key=lambda p: -p['dias'])
+                     'solicitante': p.email_solicit, 'dias': dias_desde_criacao(p, hoje) or 0,
+                     'cobrada_ha': dias_desde_cobranca(p, hoje), 'na_fila': proposta_na_fila(p, hoje),
+                     'valor': round((p.valor or 0) * 100)}
+                    for p in Proposta.query.filter(Proposta.cliente_id.in_(cliente_ids))), key=lambda p: -p['dias'])
     return {'lista': lista, 'qtd': len(lista), 'valor': sum(p['valor'] for p in lista),
-            'mais_antiga': lista[0] if lista else None}
+            'mais_antiga': lista[0] if lista else None,
+            'mais_antiga_na_fila': next((p for p in lista if p['na_fila']), None)}
 
 
 def _alertas(dados):
@@ -159,10 +163,11 @@ def _alertas(dados):
         alertas.append({'titulo': f'Preço sem reajuste há {preco["meses_sem_reajuste"]} meses', 'aba': 'preco',
                         'detalhe': (f'{round(preco["abaixo_tabela"] * 100)}% abaixo da tabela'
                                     if preco['abaixo_tabela'] and preco['abaixo_tabela'] > 0 else 'veja a aba Preço')})
-    antiga = dados['propostas']['mais_antiga']
-    if antiga and antiga['dias'] > DIAS_PROPOSTA_PARADA:
-        alertas.append({'titulo': f'Proposta parada há {antiga["dias"]} dias', 'aba': 'propostas',
-                        'detalhe': f'{dados["propostas"]["qtd"]} pendente(s) no total'})
+    antiga = dados['propostas']['mais_antiga_na_fila']
+    if antiga:
+        cobranca = '' if antiga['cobrada_ha'] is None else f', cobrada há {antiga["cobrada_ha"]} dias'
+        alertas.append({'titulo': f'Proposta para cobrar: aberta há {antiga["dias"]} dias{cobranca}', 'aba': 'propostas',
+                        'detalhe': f'{dados["propostas"]["qtd"]} em aberto no total'})
     return alertas[:MAX_ALERTAS]
 
 
