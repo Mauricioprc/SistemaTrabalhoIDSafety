@@ -4,8 +4,10 @@ from urllib.parse import urlparse
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 from sqlalchemy.orm import joinedload
 
+from app.config import DIAS_MINIMOS_COBRANCA, DIAS_RETORNO_APOS_OK
 from app.models import Cliente
-from app.services.painel_acao import CRITICO_DIAS
+from app.services.cobranca import (aguardando_retorno, data_de_retorno, data_do_ok, dias_desde_criacao, hoje_brasilia,
+                                   proposta_na_fila)
 
 bp = Blueprint('clientes', __name__)
 
@@ -95,23 +97,26 @@ def lista():
 
 @bp.route('/cliente/<int:id>/propostas')
 def propostas_cliente(id):
-    """Tela enxuta de Propostas Paradas do cliente — só propostas
-    pendentes, valores totais, contato de cobrança e a mensagem de acompanhamento.
-    É pra onde o Painel de Ação (/cobranca) leva ao clicar em "Ver
-    proposta"; o Cliente 360 completo continua em /cliente/<id>."""
+    """Propostas abertas do cliente (na fila, esperando retorno do OK e recentes), contato de cobrança e a
+    mensagem de acompanhamento. É pra onde a lista de /cobranca leva."""
     c = Cliente.query.options(joinedload(Cliente.propostas)).get_or_404(id)
-    pendentes = sorted(
-        (proposta for proposta in c.propostas if proposta.status_cobranca == 'Pendente'),
-        key=lambda proposta: proposta.dias_parado,
-        reverse=True,
-    )
+    hoje = hoje_brasilia()
+    itens = sorted(({'p': p, 'dias': dias_desde_criacao(p, hoje), 'na_fila': proposta_na_fila(p, hoje),
+                     'aguardando': aguardando_retorno(p, hoje), 'cobrada_em': data_do_ok(p),
+                     'volta_em': data_de_retorno(p)} for p in c.propostas),
+                   key=lambda i: -(i['dias'] or 0))
+    fila = [i['p'] for i in itens if i['na_fila']]
+    # Os destinatários são os das propostas da mensagem; sem fila, os de qualquer proposta aberta.
+    pendentes = fila or [i['p'] for i in itens]
     solicitantes = _emails_distintos(proposta.email_solicit for proposta in pendentes)
     cobranca = _emails_distintos([*(proposta.email_aprov for proposta in pendentes), c.emails_cobranca])
     para = solicitantes or cobranca
     copia = [email for chave, email in cobranca.items() if chave not in para]
 
     return render_template(
-        'propostas_cliente.html', cliente=c, critico_dias=CRITICO_DIAS, pendentes=pendentes,
+        'propostas_cliente.html', cliente=c, itens=itens, fila=fila,
+        total_aberto=sum(i['p'].valor or 0 for i in itens), total_fila=sum(p.valor or 0 for p in fila),
+        dias_minimos=DIAS_MINIMOS_COBRANCA, dias_retorno=DIAS_RETORNO_APOS_OK,
         emails_para=', '.join(para.values()), emails_copia=', '.join(copia),
         emails_cobranca=', '.join(cobranca.values()),
         url_voltar=_url_voltar_propostas(),

@@ -8,6 +8,7 @@ from datetime import datetime
 
 import pandas as pd
 
+from app.config import DIAS_RETORNO_APOS_OK
 from app.extensions import db
 from app.models import Cliente, Proposta, PropostaSaida
 from app.services.grupos import reajustar_vinculos_grupo
@@ -110,10 +111,11 @@ def importar_propostas(arquivo, usuario=None, confirmar_remocao=False):
             proposta.email_nf = email_nf
             proposta.vendedor = vendedor
             # A planilha importada traz apenas propostas ainda pendentes na
-            # Raizen. Se aqui ela já estava marcada Ok há mais de 10 dias e
+            # Raizen. Se aqui ela já estava marcada Ok há mais de
+            # DIAS_RETORNO_APOS_OK dias e
             # continua aparecendo como pendente na origem, o Ok era engano
             # (ou a proposta voltou a ficar parada) — volta para Pendente.
-            if proposta.status_cobranca == 'Ok' and proposta.dias_parado > 10:
+            if proposta.status_cobranca == 'Ok' and proposta.dias_parado > DIAS_RETORNO_APOS_OK:
                 proposta.status_cobranca = 'Pendente'
                 proposta.data_ultima_mudanca_status = datetime.utcnow()
             propostas_atualizadas += 1

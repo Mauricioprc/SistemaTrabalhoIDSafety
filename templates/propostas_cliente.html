@@ -4,7 +4,7 @@
 
 {% block content %}
 {% set referencias = [] %}
-{% for proposta in pendentes %}
+{% for proposta in fila %}
     {% set _ = referencias.append('• Proposta #' ~ proposta.numero_proposta) %}
 {% endfor %}
 
@@ -19,11 +19,11 @@
 </div>
 
 <section class="bi-grade bi-k3">
-    <div class="bi-card bi-kpi"><div class="rot">Total pendente</div><div class="val">{{ cliente.valor_pendente | moeda }}</div>
-        <div class="cmp">{{ pendentes | length }} proposta{{ 's' if pendentes | length != 1 }} em aberto</div></div>
+    <div class="bi-card bi-kpi"><div class="rot">Na fila de cobrança</div><div class="val">{{ total_fila | moeda }}</div>
+        <div class="cmp">{{ fila | length }} proposta{{ 's' if fila | length != 1 }} · total em aberto {{ total_aberto | moeda }} ({{ itens | length }})</div></div>
     <div class="bi-card bi-kpi"><div class="rot">Mais antiga</div>
-        <div class="val">{{ cliente.dias_parado_maximo }} dias</div>
-        <div class="cmp">{% if pendentes and pendentes[0].data_criacao_proposta %}desde {{ pendentes[0].data_criacao_proposta.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</div></div>
+        <div class="val">{{ (itens[0].dias or 0) if itens else 0 }} dias</div>
+        <div class="cmp">{% if itens and itens[0].p.data_criacao_proposta %}criada em {{ itens[0].p.data_criacao_proposta.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</div></div>
     <div class="bi-card bi-kpi"><div class="rot">Quem recebe a mensagem</div>
         <div class="val pp-val-texto">{{ emails_para or 'Sem e-mail' }}</div>
         <div class="cmp">{% if emails_copia %}cópia: {{ emails_copia }}{% else %}{{ 'do solicitante da proposta' if emails_para else 'adicione o destinatário no Gmail' }}{% endif %}</div></div>
@@ -32,39 +32,44 @@
 <div class="pp-detalhe">
     <section class="bi-card pp-lista" aria-labelledby="titulo-propostas">
         <div class="bi-cab">
-            <div><h2 id="titulo-propostas">Propostas em aberto</h2><p class="bi-sub">Marque OK quando o cliente responder</p></div>
-            {% if pendentes | length > 1 %}
+            <div><h2 id="titulo-propostas">Propostas em aberto</h2><p class="bi-sub">Marque OK quando cobrar. A proposta volta para a fila em {{ dias_retorno }} dias se continuar aberta.</p></div>
+            {% if fila | length > 1 %}
             <form action="{{ url_for('cobranca.marcar_status_propostas_lote', id=cliente.id, status='Ok') }}" method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-check2-all"></i> Todas OK</button>
+                <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap" title="Marca OK nas {{ fila | length }} propostas que estão na fila"><i class="bi bi-check2-all"></i> Todas OK</button>
             </form>
             {% endif %}
         </div>
-        {% for proposta in pendentes %}
-        <div class="pp-proposta">
+        {% for i in itens %}
+        {% set proposta = i.p %}
+        <div class="pp-proposta {{ 'is-fora' if not i.na_fila }}">
             <div class="text-break">
                 <div class="fw-semibold">Proposta #{{ proposta.numero_proposta }}</div>
-                <div class="sec">{% if proposta.data_criacao_proposta %}{{ proposta.data_criacao_proposta.strftime('%d/%m/%Y') }}{% endif %}</div>
+                <div class="sec">{% if proposta.data_criacao_proposta %}criada em {{ proposta.data_criacao_proposta.strftime('%d/%m/%Y') }}{% else %}sem data de criação no arquivo{% endif %}</div>
+                {% if i.aguardando %}<div class="pp-situacao"><i class="bi bi-hourglass-split" aria-hidden="true"></i> cobrada em {{ i.cobrada_em.strftime('%d/%m') }}, volta em {{ i.volta_em.strftime('%d/%m') }}</div>
+                {% elif not i.na_fila %}<div class="pp-situacao"><i class="bi bi-clock" aria-hidden="true"></i> ainda não está na fila (menos de {{ dias_minimos }} dias)</div>{% endif %}
             </div>
-            <span class="bi-st {{ tom_dias(proposta.dias_parado) }}">{{ proposta.dias_parado }} dias</span>
+            <span class="bi-st {{ tom_dias(i.dias or 0) }}">{{ i.dias if i.dias is not none else '—' }} dias</span>
             <b class="pp-valor">{{ proposta.valor | moeda }}</b>
+            {% if i.aguardando %}<span></span>{% else %}
             <form action="{{ url_for('cobranca.marcar_status_proposta', id=proposta.id, status='Ok') }}" method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Marcar proposta {{ proposta.numero_proposta }} como OK"><i class="bi bi-check-lg" aria-hidden="true"></i> OK</button>
             </form>
+            {% endif %}
             <div class="pp-solicitante">{% if proposta.email_solicit %}<i class="bi bi-person" aria-hidden="true"></i> <span class="visually-hidden">Solicitante:</span><a href="mailto:{{ proposta.email_solicit }}">{{ proposta.email_solicit }}</a>{% else %}<span class="text-muted">Sem e-mail do solicitante no relatório</span>{% endif %}</div>
         </div>
         {% else %}
-        <p class="bi-nota mb-0">Nenhuma proposta pendente para este cliente.</p>
+        <p class="bi-nota mb-0">Nenhuma proposta em aberto para este cliente.</p>
         {% endfor %}
     </section>
 
-    {% if pendentes %}
+    {% if fila %}
     {% set assunto = 'Propostas em aberto - ' ~ cliente.razao_social %}
     {% set mensagem = 'Olá! Tudo bem?\n\nEstou acompanhando as propostas em aberto da ' ~ cliente.razao_social ~ ':\n\n' ~ (referencias | join('\n')) ~ '\n\nVocê poderia me informar se já houve alguma definição? Se precisar de algum ajuste ou esclarecimento, estou à disposição.\n\nObrigado!' %}
     <section class="bi-card pp-mensagem" aria-labelledby="titulo-mensagem">
         <div class="bi-cab">
-            <div><h2 id="titulo-mensagem">Mensagem de acompanhamento</h2><p class="bi-sub">Edite o texto e abra no Gmail ou copie</p></div>
+            <div><h2 id="titulo-mensagem">Mensagem de acompanhamento</h2><p class="bi-sub">Só as propostas que estão na fila. Edite o texto e abra no Gmail ou copie</p></div>
         </div>
         <div class="pp-para"><span>Para</span>{{ emails_para or '—' }}{% if emails_cobranca %}<span class="ms-3">Cobrança</span>{{ emails_cobranca }}{% endif %}</div>
         <label class="visually-hidden" for="mensagem-acompanhamento">Mensagem editável</label>
@@ -78,12 +83,14 @@
         </div>
         <p id="status-mensagem" class="small text-muted mt-2 mb-0" role="status" hidden></p>
     </section>
+    {% elif itens %}
+    <section class="bi-card"><p class="bi-nota mb-0">Nenhuma proposta deste cliente está na fila hoje, por isso não há mensagem pronta.</p></section>
     {% endif %}
 </div>
 {% endblock %}
 
 {% block scripts %}
-{% if pendentes %}
+{% if fila %}
 <script>
     const mensagem = document.getElementById('mensagem-acompanhamento');
     const gmail = document.getElementById('abrir-gmail');

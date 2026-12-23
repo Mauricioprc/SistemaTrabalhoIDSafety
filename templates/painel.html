@@ -142,14 +142,19 @@
         </div>
         {% endif %}
     </div>
-    {% set p = bi.propostas %}
     {% set r = bi.risco %}
     <div class="bi-coluna">
         <a class="bi-card bi-conc bi-atalho" href="{{ url_for('cobranca.cobranca') }}">
-            <div><h2>Propostas pendentes hoje</h2><p class="bi-sub mb-0">Todas, sem filtro de ano ou canal</p></div>
-            <div class="bi-conc-lin">
-                <div class="bi-grande">{{ p.centavos | brl_curto }}</div>
-                <div class="bi-nota"><b class="text-body">{{ p.qtd | numero }} propostas</b>{% set velhas = p.faixas[1:] %}, {{ (velhas | sum(attribute='centavos')) | brl_curto }} com mais de 30 dias</div>
+            <div><h2>Propostas pendentes hoje</h2><p class="bi-sub mb-0">Sem filtro de ano ou canal</p></div>
+            <div class="bi-conc-lin is-valor">
+                <div class="bi-grande">{{ (propostas.fila.valor * 100) | brl_curto }}</div>
+                <div><b class="text-body">Na fila de cobrança</b>
+                    <div class="bi-nota">{{ propostas.fila.qtd | numero }} propostas com {{ dias_minimos }} dias ou mais, sem OK nos últimos {{ dias_retorno }} dias</div></div>
+            </div>
+            <div class="bi-conc-lin is-valor">
+                <div class="bi-grande">{{ (propostas.abertas.valor * 100) | brl_curto }}</div>
+                <div><b class="text-body">Total aberto no ID PRO</b>
+                    <div class="bi-nota">{{ propostas.abertas.qtd | numero }} propostas no último arquivo importado</div></div>
             </div>
             <span class="bi-chip">Abrir propostas →</span>
         </a>

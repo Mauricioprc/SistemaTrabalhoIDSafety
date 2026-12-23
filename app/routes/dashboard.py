@@ -3,8 +3,10 @@ from datetime import date
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
 
+from app.config import DIAS_MINIMOS_COBRANCA, DIAS_RETORNO_APOS_OK
 from app.permissoes import exigir
 from app.services.backup import arquivo_sqlite_da_uri
+from app.services.cobranca import hoje_brasilia, resumo_abertas_e_fila
 from app.services.planejamento import cache
 from app.services.planejamento.conferencia import conferencia_no_sistema
 
@@ -97,6 +99,8 @@ def dashboard():
     return render_template('painel.html', linha=linha, desatualizado=desatualizado, bi=bi, s=secoes[canal],
                            canal=canal, canais=canais, nomes=nomes, ano=ano, ano_ant=comp, padrao=padrao,
                            anos=sorted(anos, reverse=True), comps=sorted(comps, reverse=True),
+                           propostas=resumo_abertas_e_fila(hoje_brasilia()),
+                           dias_minimos=DIAS_MINIMOS_COBRANCA, dias_retorno=DIAS_RETORNO_APOS_OK,
                            ano_em_andamento=ano == bi['ano'], MOTIVOS=MOTIVOS, TERMOMETROS=TERMOMETROS)
 
 

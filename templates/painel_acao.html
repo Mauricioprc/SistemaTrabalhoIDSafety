@@ -6,32 +6,36 @@
 {% macro tom_dias(d) -%}{{ 'verde' if d < 15 else 'amarelo' if d < 30 else 'queda' if d < 60 else 'vermelho' }}{%- endmacro %}
 
 {% block content %}
-{% set qtd_clientes = resumo_paradas.faixas | sum(attribute='qtd') %}
 <div class="bi-topo">
-    <h1>Propostas pendentes<small>Cotações que o cliente ainda não aprovou · valor das propostas</small></h1>
+    <h1>Propostas pendentes<small>Fila de cobrança: propostas criadas há {{ dias_minimos }} dias ou mais, da mais antiga para a mais nova</small></h1>
     <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalUpload">
         <i class="bi bi-file-earmark-arrow-up"></i> Importar planilha
     </button>
 </div>
 
-<section class="pp-faixas" aria-label="Valor pendente por tempo de espera">
-    <a class="bi-card pp-total {{ 'is-on' if not filtro }}" href="{{ url_for('cobranca.cobranca', q=q, ordenar=ordenar) }}"
+<section class="pp-faixas" aria-label="Fila de cobrança e total em aberto por idade">
+    <a class="bi-card pp-total {{ 'is-on' if not filtro }}" href="{{ url_for('cobranca.cobranca', q=q or None, ordenar=ordenar or None) }}"
        {% if not filtro %}aria-current="true"{% endif %}>
-        <span class="rot">Total pendente</span>
-        <span class="val">{{ resumo_paradas.total_pendente | moeda }}</span>
-        <span class="cmp">{{ qtd_clientes }} clientes com proposta em aberto</span>
+        <span class="rot">Na fila de cobrança hoje</span>
+        <span class="val">{{ resumo.fila.valor | moeda }}</span>
+        <span class="cmp">{{ resumo.fila.qtd }} proposta{{ 's' if resumo.fila.qtd != 1 }} de {{ resumo.fila.clientes }} cliente{{ 's' if resumo.fila.clientes != 1 }}</span>
     </a>
-    {% for faixa in resumo_paradas.faixas %}
-    {% set parte = (faixa.valor / resumo_paradas.total_pendente) if resumo_paradas.total_pendente else 0 %}
-    <a class="bi-card pp-faixa pp-{{ TOM[faixa.chave] }} {{ 'is-on' if filtro == faixa.chave }}"
-       href="{{ url_for('cobranca.cobranca', filtro=faixa.chave, q=q, ordenar=ordenar) }}"
-       {% if filtro == faixa.chave %}aria-current="true"{% endif %}>
-        <span class="rot"><i class="pp-ponto"></i>{{ faixa.rotulo }}</span>
-        <span class="val">{{ faixa.valor | moeda }}</span>
-        <span class="cmp">{{ faixa.qtd }} cliente{{ 's' if faixa.qtd != 1 }} · {{ (parte * 100) | round | int }}% do total</span>
-        <span class="pp-barra"><i style="width: {{ (parte * 100) | round(1) }}%"></i></span>
-    </a>
-    {% endfor %}
+    <div class="pp-geral">
+        <p class="bi-nota">Visão geral por idade · tudo em aberto no ID PRO: <b class="text-body">{{ resumo.abertas.valor | moeda }}</b> em {{ resumo.abertas.qtd }} propostas. A fila é só {{ dias_minimos }}+ dias.</p>
+        <div class="pp-geral-faixas">
+        {% for faixa in resumo.faixas %}
+        {% set parte = (faixa.valor / resumo.abertas.valor) if resumo.abertas.valor else 0 %}
+        <a class="bi-card pp-faixa pp-{{ TOM[faixa.chave] }} {{ 'is-on' if filtro == faixa.chave }}"
+           href="{{ url_for('cobranca.cobranca', filtro=faixa.chave, q=q or None, ordenar=ordenar or None) }}"
+           {% if filtro == faixa.chave %}aria-current="true"{% endif %}>
+            <span class="rot"><i class="pp-ponto"></i>{{ faixa.rotulo }}</span>
+            <span class="val">{{ faixa.valor | moeda }}</span>
+            <span class="cmp">{{ faixa.qtd }} proposta{{ 's' if faixa.qtd != 1 }} · {{ (parte * 100) | round | int }}%</span>
+            <span class="pp-barra"><i style="width: {{ (parte * 100) | round(1) }}%"></i></span>
+        </a>
+        {% endfor %}
+        </div>
+    </div>
 </section>
 
 <section class="bi-card">
@@ -43,28 +47,29 @@
             <button class="btn btn-sm btn-primary" type="submit">Buscar</button>
         </form>
         <nav class="bi-seg" aria-label="Ordenar">
-            <a class="{{ 'is-on' if not ordenar }}" href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q) }}">Prioridade</a>
-            <a class="{{ 'is-on' if ordenar == 'dias' }}" href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q, ordenar='dias') }}">Mais antigas</a>
-            <a class="{{ 'is-on' if ordenar == 'valor' }}" href="{{ url_for('cobranca.cobranca', filtro=filtro, q=q, ordenar='valor') }}">Maior valor</a>
+            <a class="{{ 'is-on' if not ordenar }}" href="{{ url_for('cobranca.cobranca', filtro=filtro or None, q=q or None) }}">Mais antigas</a>
+            <a class="{{ 'is-on' if ordenar == 'valor' }}" href="{{ url_for('cobranca.cobranca', filtro=filtro or None, q=q or None, ordenar='valor') }}">Maior valor</a>
+            <a class="{{ 'is-on' if ordenar == 'prioridade' }}" href="{{ url_for('cobranca.cobranca', filtro=filtro or None, q=q or None, ordenar='prioridade') }}">Prioridade</a>
         </nav>
-        <span class="ms-auto bi-nota">{{ clientes | length }} cliente{{ 's' if clientes | length != 1 }}{% if not filtro %} parados há mais de 15 dias (as recentes estão no card 0–15 dias){% endif %}{% if not ordenar %} · prioridade = valor × dias parado{% endif %}</span>
+        <span class="ms-auto bi-nota">{{ linhas | length }} cliente{{ 's' if linhas | length != 1 }}{% if fora_da_fila %} com propostas recentes, <b class="text-body">fora da fila</b>{% elif filtro %} na fila, só as propostas desta faixa{% else %} na fila{% endif %}{% if ordenar == 'prioridade' %} · prioridade = valor × dias{% endif %}</span>
     </div>
 
-    {% if clientes %}
+    {% if linhas %}
     <div class="table-responsive">
     <table class="bi-tabela pp-tabela">
         <thead><tr>
-            <th>Cliente</th><th class="n">Propostas</th><th>Mais antiga</th><th class="n">Valor pendente</th><th></th>
+            <th>Cliente</th><th class="n">{{ 'Propostas recentes' if fora_da_fila else 'Propostas na fila' }}</th><th>Mais antiga</th><th class="n">{{ 'Valor' if fora_da_fila else 'Valor na fila' }}</th><th></th>
         </tr></thead>
         <tbody>
-        {% for cliente in clientes %}
-        {% set d = cliente.dias_parado_maximo %}
+        {% for linha in linhas %}
+        {% set cliente = linha.cliente %}
+        {% set d = linha.dias %}
         <tr>
             <td class="nome"><a class="pp-link" href="{{ url_for('clientes.propostas_cliente', id=cliente.id, filtro=filtro or None, q=q or None, ordenar=ordenar or None) }}">{{ cliente.razao_social }}</a>
                 <span class="sec">{{ cliente.cnpj | cnpj }}</span></td>
-            <td class="n">{{ cliente.qtd_pendentes }}</td>
+            <td class="n">{{ linha.qtd }}</td>
             <td><span class="bi-st {{ tom_dias(d) }}">{{ d }} dias</span></td>
-            <td class="n"><b>{{ cliente.valor_pendente | moeda }}</b></td>
+            <td class="n"><b>{{ linha.valor | moeda }}</b></td>
             <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('clientes.propostas_cliente', id=cliente.id, filtro=filtro or None, q=q or None, ordenar=ordenar or None) }}">Abrir <i class="bi bi-arrow-right"></i></a></td>
         </tr>
         {% endfor %}
@@ -72,7 +77,7 @@
     </table>
     </div>
     {% else %}
-    <p class="bi-nota text-center py-4 mb-0">Nenhuma proposta pendente com esses filtros.</p>
+    <p class="bi-nota text-center py-4 mb-0">{{ 'Nenhuma proposta com esses filtros.' if filtro or q else 'Nenhuma proposta na fila de cobrança hoje.' }}</p>
     {% endif %}
 </section>
 

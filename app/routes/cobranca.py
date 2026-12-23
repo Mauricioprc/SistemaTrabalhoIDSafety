@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
 from sqlalchemy.orm import selectinload
 
+from app.config import DIAS_MINIMOS_COBRANCA, DIAS_RETORNO_APOS_OK
 from app.registro_importacao import registrar_importacao
 from app.extensions import db
 from app.permissoes import exigir
@@ -10,7 +11,9 @@ from app.models import Cliente, Proposta
 from app.models.proposta import STATUS_COBRANCA_VALIDOS
 from app.services.importacao.propostas import RemocaoGrandeDemais, importar_propostas
 from app.services.planejamento.cache import atualizar_apos_importacao
-from app.services.painel_acao import CRITICO_DIAS, montar_painel, resumo_propostas_paradas
+from app.services.cobranca import data_de_retorno, hoje_brasilia, proposta_na_fila
+from app.services.painel_acao import (CHAVES_FAIXAS_DIAS_PARADO, FAIXAS_FORA_DA_FILA, ORDENACAO_PADRAO, ORDENACOES,
+                                      montar_painel, resumo_propostas_paradas)
 
 bp = Blueprint('cobranca', __name__)
 
@@ -55,24 +58,25 @@ def processar_propostas(arquivo):
 
 @bp.route('/cobranca', methods=['GET', 'POST'])
 def cobranca():
-    """Propostas Paradas — página inicial do sistema. Um único propósito:
-    lembrar cliente que fez cotação e não deu andamento."""
+    """Fila de cobrança: clientes com proposta aberta há 30 dias ou mais, da mais antiga para a mais nova."""
     if request.method == 'POST':
         processar_propostas(request.files.get('planilha'))
         return redirect(url_for('cobranca.cobranca'))
 
     q = request.args.get('q', '')
-    filtro = request.args.get('filtro', '')  # faixa de dias parado (parada_0_15/15_30/30_60/60_mais)
-    ordenar = request.args.get('ordenar', '')  # '' (padrão valor*dias) / 'dias' / 'valor'
+    filtro = request.args.get('filtro', '')  # faixa de idade (parada_0_15/15_30/30_60/60_mais)
+    if filtro not in CHAVES_FAIXAS_DIAS_PARADO:
+        filtro = ''
+    ordenar = request.args.get('ordenar', '')  # '' (mais antigas) / 'valor' / 'prioridade'
+    if ordenar not in ORDENACOES or ordenar == ORDENACAO_PADRAO:
+        ordenar = ''
 
     todos_clientes = Cliente.query.options(selectinload(Cliente.propostas)).all()
 
-    clientes_parados = montar_painel(todos_clientes, filtro, q, ordenar=ordenar)
-    resumo_paradas = resumo_propostas_paradas(todos_clientes)
-
-    return render_template('painel_acao.html', clientes=clientes_parados,
-                           resumo_paradas=resumo_paradas,
-                           q=q, filtro=filtro, ordenar=ordenar, critico_dias=CRITICO_DIAS)
+    return render_template('painel_acao.html', linhas=montar_painel(todos_clientes, filtro, q, ordenar=ordenar),
+                           resumo=resumo_propostas_paradas(todos_clientes),
+                           q=q, filtro=filtro, ordenar=ordenar, fora_da_fila=filtro in FAIXAS_FORA_DA_FILA,
+                           dias_minimos=DIAS_MINIMOS_COBRANCA, dias_retorno=DIAS_RETORNO_APOS_OK)
 
 
 @bp.route('/proposta/<int:id>/status/<status>', methods=['POST'])
@@ -87,12 +91,17 @@ def marcar_status_proposta(id, status):
         p.status_cobranca = status
         p.data_ultima_mudanca_status = datetime.utcnow()
         db.session.commit()
-        flash(f'Proposta #{p.numero_proposta}: {status}.', 'info')
+        if status == 'Ok':
+            flash(f'Proposta #{p.numero_proposta} cobrada. Volta para a fila em '
+                  f'{data_de_retorno(p):%d/%m} se continuar aberta.', 'info')
+        else:
+            flash(f'Proposta #{p.numero_proposta}: {status}.', 'info')
     return redirect(request.referrer or url_for('cobranca.cobranca'))
 
 
 @bp.route('/cliente/<int:id>/propostas/status/<status>', methods=['POST'])
 def marcar_status_propostas_lote(id, status):
+    """"Todas OK": vale só para as propostas do cliente que estão na fila hoje (as mesmas da mensagem)."""
     exigir('operar')
     if status not in STATUS_COBRANCA_VALIDOS:
         flash(f'Status inválido: {status}.', 'danger')
@@ -101,11 +110,16 @@ def marcar_status_propostas_lote(id, status):
     cliente = Cliente.query.get_or_404(id)
     atualizadas = 0
     agora = datetime.utcnow()
+    hoje = hoje_brasilia()
     for p in cliente.propostas:
-        if p.status_cobranca == 'Pendente':
+        if proposta_na_fila(p, hoje):
             p.status_cobranca = status
             p.data_ultima_mudanca_status = agora
             atualizadas += 1
     db.session.commit()
-    flash(f'{atualizadas} proposta(s) marcadas como {status}.', 'info')
+    if status == 'Ok':
+        flash(f'{atualizadas} proposta(s) da fila marcadas como cobradas. Voltam em '
+              f'{hoje + timedelta(days=DIAS_RETORNO_APOS_OK):%d/%m} se continuarem abertas.', 'info')
+    else:
+        flash(f'{atualizadas} proposta(s) marcadas como {status}.', 'info')
     return redirect(request.referrer or url_for('clientes.propostas_cliente', id=id))
